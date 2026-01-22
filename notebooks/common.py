@@ -27,6 +27,22 @@ def load_tcga_brca_rna():
     tcgaBrcaNormDF = pd.DataFrame( norm.transform(tcgaBrcaDF), index=tcgaBrcaDF.index, columns=tcgaBrcaDF.columns)
     return tcgaBrcaNormDF
 
+def load_tcga_rna():
+    tcgaDF = pd.read_csv(BASEDIR + "../data/tcga.tumor.hugo.tsv", sep="\t", index_col=0)
+    tcgaDF = tcgaDF.rename(index=lambda x:x[:12])
+    tcgaDF = tcgaDF.loc[ ~tcgaDF.index.duplicated(keep="first") ]
+
+    norm = ExpMinMaxScaler()
+    norm.fit(tcgaDF)
+    tcgaNormDF = pd.DataFrame( norm.transform(tcgaDF), index=tcgaDF.index, columns=tcgaDF.columns)
+    return tcgaNormDF
+
+def load_tcga_types():
+    tcgaTypes = pd.read_csv(BASEDIR + "../data/gdan_labels.tsv", 
+                            sep="\t", index_col=0, 
+                            header=None, names=["type"])["type"]
+    return tcgaTypes    
+
 def load_metabric_rna():
     metabricDF = pd.read_csv(BASEDIR+ "../data/metabric.hugo.tsv", sep="\t", index_col=0)
     norm = MinMaxScaler()
