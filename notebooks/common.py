@@ -5,9 +5,25 @@ Helper functions that are used by multiple notebooks
 
 import os
 import pandas as pd
+import numpy as np
+
+from tqdm import tqdm
+
 from embkit.preprocessing import ExpMinMaxScaler, MinMaxScaler
 
+from sklearn.model_selection import StratifiedKFold
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import balanced_accuracy_score, f1_score
+
 BASEDIR = os.path.dirname( __file__ ) + "/"
+
+
+def load_expminmax_df(path):
+    df = pd.read_csv(path, sep="\t", index_col=0)
+    norm = ExpMinMaxScaler()
+    norm.fit(df)
+    normDF = pd.DataFrame( norm.transform(df), index=df.index, columns=df.columns )
+    return normDF
 
 def load_tcga_brca_rna():
 
@@ -88,3 +104,98 @@ def sample_train(X, y, samples):
         s = f1_score(labels, preds, average="weighted")
         scores.append(s)
     return scores
+
+def sample_train_transfer(X, y, samples, X_transfer, y_transfer, samples_transfer):
+    """
+    Train a classifier on the given samples and evaluate on the test fold and the transfer set.
+    """
+    kf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    folds = list(kf.split(X.loc[samples], y[samples] ))
+
+    scores = []
+    for train, test in tqdm(folds):
+        mb_X = X.loc[samples[train]]
+        mb_y = y[samples[train]]
+        cls = RandomForestClassifier()
+        cls.fit( mb_X, mb_y )
+    
+        preds = cls.predict( X.loc[samples[test]] )
+        test_labels = y[samples[test]]
+        s_test_balanced = balanced_accuracy_score(test_labels, preds)
+        s_test_f1 = f1_score(test_labels, preds, average="weighted")
+        train_labels = y[samples[train]]
+        s_train_balanced = balanced_accuracy_score(train_labels, cls.predict(mb_X))
+        s_train_f1 = f1_score(train_labels, cls.predict(mb_X), average="weighted")
+        s_full_balanced = balanced_accuracy_score(y[samples], cls.predict(X.loc[samples]))
+        s_full_f1 = f1_score(y[samples], cls.predict(X.loc[samples]), average="weighted")
+
+        preds_transfer = cls.predict( X_transfer.loc[samples_transfer] )
+        labels_transfer = y_transfer[samples_transfer]
+        s_transfer_balanced = balanced_accuracy_score(labels_transfer, preds_transfer)
+        s_transfer_f1 = f1_score(labels_transfer, preds_transfer, average="weighted")
+        scores.append({
+            "test_balanced": s_test_balanced, "test_f1": s_test_f1, 
+            "train_balanced": s_train_balanced, "train_f1": s_train_f1, 
+            "full_balanced": s_full_balanced, "full_f1": s_full_f1, 
+            "transfer_balanced": s_transfer_balanced, "transfer_f1": s_transfer_f1
+        })
+    return scores
+
+def sample_train_transfer_common(X, y, samples, X_transfer):
+    """
+    Train a classifier on the given samples and evaluate on the test fold and the transfer set.
+    Samples common to both sets are in samples parameter. X_transfer is the inputs from a transferd view of the dataset
+    """
+
+    kf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    folds = list(kf.split(X.loc[samples], y[samples] ))
+
+    scores = []
+    for train, test in tqdm(folds):
+        mb_X = X.loc[samples[train]]
+        mb_y = y[samples[train]]
+        cls = RandomForestClassifier()
+        cls.fit( mb_X, mb_y )
+    
+        preds = cls.predict( X.loc[samples[test]] )
+        test_labels = y[samples[test]]
+        train_labels = y[samples[train]]
+
+        s_test_balanced = balanced_accuracy_score(test_labels, preds)
+        s_test_f1 = f1_score(test_labels, preds, average="weighted")
+
+        s_train_balanced = balanced_accuracy_score(train_labels, cls.predict(mb_X))
+        s_train_f1 = f1_score(train_labels, cls.predict(mb_X), average="weighted")
+
+        s_full_balanced = balanced_accuracy_score(y[samples], cls.predict(X.loc[samples]))
+        s_full_f1 = f1_score(y[samples], cls.predict(X.loc[samples]), average="weighted")
+
+        preds_test_transfer = cls.predict( X_transfer.loc[samples[test]] )
+        labels_test_transfer = y[samples[test]]
+
+        preds_train_transfer = cls.predict( X_transfer.loc[samples[train]] )
+        labels_train_transfer = y[samples[train]]
+        
+        s_transfer_test_balanced = balanced_accuracy_score(labels_test_transfer, preds_test_transfer)
+        s_transfer_test_f1 = f1_score(labels_test_transfer, preds_test_transfer, average="weighted")
+        s_transfer_train_balanced = balanced_accuracy_score(labels_train_transfer, preds_train_transfer)
+        s_transfer_train_f1 = f1_score(labels_train_transfer, preds_train_transfer, average="weighted")
+        scores.append({
+            "test_balanced": s_test_balanced, "test_f1": s_test_f1, 
+            "train_balanced": s_train_balanced, "train_f1": s_train_f1, 
+            "full_balanced": s_full_balanced, "full_f1": s_full_f1, 
+            "transfer_test_balanced": s_transfer_test_balanced, "transfer_test_f1": s_transfer_test_f1,
+            "transfer_train_balanced": s_transfer_train_balanced, "transfer_train_f1": s_transfer_train_f1
+        })
+    return scores
+
+def rmsd(P, Q):
+    """
+    Calculate the standard RMSD between two sets of coordinates P and Q.
+    P and Q must be numpy arrays of the same shape (N, D).
+    """
+    # Calculate the differences
+    diff = P - Q
+    # Square the differences, sum them, divide by the number of points, and take the square root
+    rmsd_value = np.sqrt(np.sum(diff**2) / P.shape[0])
+    return rmsd_value

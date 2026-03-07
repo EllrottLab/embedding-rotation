@@ -126,14 +126,14 @@ var hm450_grid = [
         decode_layers: "2400",
         encode_layers: "2400",
         loss: "mse",
-        schedule: "20:0,20:0.1",
+        schedule: "20:0.1,20:0.3",
         zero_mask: 0.05
     ],[
         latent_dim: 768,
         decode_layers: "2400",
         encode_layers: "2400",
         loss: "mse",
-        schedule: "20:0,20:0.1",
+        schedule: "20:0.1,20:0.3",
         zero_mask: 0.05
     ]
 ]
