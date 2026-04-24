@@ -22,14 +22,14 @@ process geneSplit {
 
 workflow { 
     def seeds = [42, 123, 456, 789, 101112]
-    def dims = [64, 128, 256, 512]
+    def dims = [64, 128, 256, 512, 768, 1024, 1280] // full
 
     Channel.from(seeds)
         .map { seed -> 
             [
                 seed: seed,
                 input_file: file("./data/tcga.tumor.hugo.tsv"),
-                output_prefix: "gene_split_${seed}"
+                output_prefix: "TESTING_gene_split_${seed}"
             ]
         } | geneSplit
         
