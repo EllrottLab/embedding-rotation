@@ -12,8 +12,8 @@ process trainVAE {
     // ----- Output -------------------------------------------------------
     output:
     path "${params_map.name}.${params_map.latent_dim}.model"
-    path "*_kc_exploratory_stats.tsv", optional: true
-    path "*_feature_stats.tsv", optional: true
+    path "*.latent_stats.tsv", optional: true
+    path "*.stats.tsv", optional: true
     // ----- Script -------------------------------------------------------
     script:
     def norm_arg = (params_map.normalization) ? "-n ${params_map.normalization}" : ""
