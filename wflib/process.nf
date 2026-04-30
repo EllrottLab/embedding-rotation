@@ -3,7 +3,6 @@
 process trainVAE {
     maxForks 1 // Only one instance of this process runs at a time
     storeDir "${params.outdir}"
-    beforeScript 'export LD_LIBRARY_PATH=/gpfs/home/kcoulter/miniforge3/envs/format_tcga/lib:$LD_LIBRARY_PATH' // NEW TO FIX NUMPY... No Functional Differences
 
     input:
     // ----- Input --------------------------------------------------------
