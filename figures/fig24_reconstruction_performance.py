@@ -5,6 +5,8 @@ import pandas as pd
 import numpy as np
 import os 
 import matplotlib.pyplot as plt
+import umap
+from sklearn.preprocessing import StandardScaler
 np.random.seed(123)
 
 def get_args():
@@ -13,8 +15,10 @@ def get_args():
     parser.add_argument("-t", "--tsvpath", type=str, default="../results/tcga_genesplit_rmsd.{d}.tsv",help="TSV path template (use {d} for dim).")
     parser.add_argument("-of", "--figurepath", type=str, default="../figures/fig24_reconstruction_performance.svg",help="Path to save the figure.")
     parser.add_argument("-ot", "--tablepath", type=str, default="../benchmarking_stats/fig24_reconstruction_performance.tsv",help="Path to save the full table.")
+    parser.add_argument("-u", "--umapdata", type=str, default="../data/tcga.tumor.hugo.tsv", help="Path to the data for UMAP (Expecting: tcga.tumor.hugo.tsv or gene_split_<seed>.set<set>.<dim>.model.latent_stats.tsv.")
     parser.add_argument("--mode", choices=["table", "figure", "both"], default="both",help="Which outputs to create.")
-    parser.add_argument("--save", action="store_true", help="Save the requested outputs to disk.")
+    parser.add_argument("--embedded", action="store_true", help="Passing embedded stats rather than raw for UMAP (Ex: gene_split_<seed>.set<set>.<dim>.model.latent_stats.tsv)")
+    parser.add_argument("--save", action="store_true", help="Save the requested outputs.")
     parser.add_argument("--show", action="store_true", help="Show/print the requested outputs.")
     return parser.parse_args()
 
@@ -33,21 +37,20 @@ def prepare_data_24(
 
     stacked = np.stack([df.to_numpy() for df in all_samples])
     mean_pr = stacked.mean(axis=(0, 2))
-    bw_vals = pd.DataFrame({"Mean RMSD": mean_pr}, index=all_samples[0].index).sort_values("Mean RMSD", ascending=True)
-    return bw_vals
+    rmsd_vals = pd.DataFrame({"Mean RMSD": mean_pr}, index=all_samples[0].index).sort_values("Mean RMSD", ascending=True)
+    return rmsd_vals
 
 def create_table24(
-        bw_vals,
-        savetable:bool=False,
-        seetable:bool=True,
+        rmsd_vals,
+        save_table:bool=False,
         savepath:str="../benchmarking_stats/fig24_reconstruction_performance.tsv"):
     '''Creates a table summarizing the best and worst reconstruction performance as described in README.md 2.4. Pass the long-format DataFrame from the prepare_data_24 function.'''
-    print("\tCreating Table for 2.3...")
+    print("\tCreating Table for 2.4...")
 
-    bw = bw_vals.copy()
+    bw = rmsd_vals.copy()
     bw['Sample'] = bw.index
 
-    if savetable:
+    if save_table:
         print(f"\tSaving full reconstruction performance table to {savepath}")
         full = bw.sort_values("Mean RMSD", ascending=True).reset_index(drop=True)
         save_dir = os.path.dirname(savepath) or "../benchmarking_stats"
@@ -58,46 +61,71 @@ def create_table24(
     worst = bw.nlargest(1, 'Mean RMSD').reset_index(drop=True).assign(Model='Worst')
     bw_summary = pd.concat([best, worst], ignore_index=True)[['Model','Sample','Mean RMSD']]
 
-    if seetable:
-        print("\tBest and Worst Reconstruction Performance:")
-        print(bw_summary.to_string(index=False))
-
     return bw_summary
 
 def create_figure24(
-        bw_vals, 
-        seefig:bool=True,
-        savefig:bool=True,
+        rmsd_vals, 
+        umapdata:str="/projects/searcylab/kcoulter/embedding-rotation/data/tcga.tumor.hugo.tsv", # 
+        embedded:bool=True,
+        save_fig:bool=True,
         savepath:str="../figures/fig24_reconstruction_performance.svg",
-        color:str="forestgreen"):
+        palette:str="coolwarm",
+        ax=None, 
+        show_colorbar:bool=True):
     
-    '''Creates a histogram of the mean RMSD values across samples with gridlines and axis lines beneath the bars.'''
+    print("\tPreparing UMAP data for 2.4...")
+    '''Creates UMAPS.'''
+    tcga = pd.read_csv(umapdata, sep="\t", index_col=0)
+    tcga.index = tcga.index.astype(str).str[:12]
+
+    if embedded: #latent
+        tcga.drop(columns=[c for c in tcga.columns if c.startswith("std_")], inplace=True)
+
+    shared = tcga.index.intersection(rmsd_vals.index)
+    combined = tcga.join(rmsd_vals["Mean RMSD"], how = "inner")
+
+
+    if len(combined) != len(shared):
+        raise ValueError(
+            f"Join Mismatch. Expected {len(shared)} shared samples, got {len(combined)}.")
+
+    combined = combined.reindex(tcga.loc[shared].index) # Reindex to Match TCGA Order
+    reducer = umap.UMAP(random_state=123, n_jobs = 1)
+    scaled_no_rmsd = StandardScaler().fit_transform(tcga) # Reindexed Combined to Match TCGA Order 
+    embedding = reducer.fit_transform(scaled_no_rmsd)
+
     print("\tCreating Figure 2.4...")
-    fig, ax = plt.subplots(figsize=(8,5))
 
-    ax.hist(bw_vals["Mean RMSD"],
-            color=color,
-            bins=20,
-            alpha=1,
-            zorder=3,
-            edgecolor='black',
-            linewidth=1.5,
-            weights=np.ones(len(bw_vals)) / len(bw_vals))
+    created_fig = False # Allow paneling into fig if ax passed
+    if ax is None:
+        fig, ax = plt.subplots(figsize=(8, 5))
+        created_fig = True
+    else:
+        fig = ax.figure
 
-    ax.grid(True, axis='y', zorder=2, alpha=0.3, linestyle='--')
-    ax.set_axisbelow(True)
-    
-    ax.set_ylabel("Proportion", size=14)
-    ax.tick_params(axis='y', labelsize=12)
-    ax.tick_params(axis='x', labelsize=12)
-    ax.set_xlabel("Mean RMSD Across Samples", size=14)
-    
+
+    sc = ax.scatter(
+        embedding[:, 0],
+        embedding[:, 1],
+        c=combined["Mean RMSD"].values,
+        cmap=palette,
+        s=1)
+
+    ax.set_xticks([]) # If paneled, hide these
+    ax.set_yticks([])
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+
+    if show_colorbar: # Add colorbar and labels only if fig is not paneled
+        fig.colorbar(sc, ax=ax, label="RMSD")
+        ax.tick_params(axis='y', labelsize=12)
+        ax.tick_params(axis='x', labelsize=12)
+        ax.set_xlabel("UMAP1", size=14)
+        ax.set_ylabel("UMAP2", size=14)
+
     fig.tight_layout()
 
-    if seefig:
-        plt.show()
-
-    if savefig:
+    if save_fig:
         save_dir = os.path.dirname(savepath)
         if save_dir:
             os.makedirs(save_dir, exist_ok=True)
@@ -105,19 +133,19 @@ def create_figure24(
         print(f"\tSaving Figure 2.4 to {savepath}")
         fig.savefig(savepath, format="svg", bbox_inches="tight", dpi=dpi)
     
-    plt.close(fig)
-        
+    return(fig)
+
 def main():
     args = get_args()
-    bw_vals = prepare_data_24(dims=args.dims, tsvpath=args.tsvpath)
+    rmsd_vals = prepare_data_24(dims=args.dims, tsvpath=args.tsvpath)
 
     if args.mode in ("table", "both"):
-        bw_summary = create_table24(bw_vals, savetable=args.save, savepath=args.tablepath)
+        bw_summary = create_table24(rmsd_vals, save_table=args.save, savepath=args.tablepath)
         if args.show:
             print(bw_summary.to_string(index=False))
 
     if args.mode in ("figure", "both"):
-        create_figure24(bw_vals, seefig=args.show, savefig=args.save, savepath=args.figurepath)
+        create_figure24(rmsd_vals, save_fig=args.save, savepath=args.figurepath, umapdata=args.umapdata, embedded=args.embedded)
 
 if __name__ == "__main__":
     main()
