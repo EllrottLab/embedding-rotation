@@ -29,7 +29,7 @@ workflow {
             [
                 seed: seed,
                 input_file: file("./data/tcga.tumor.hugo.tsv"),
-                output_prefix: "TESTING_gene_split_${seed}"
+                output_prefix: "gene_split_${seed}"
             ]
         } | geneSplit
         
