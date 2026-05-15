@@ -13,6 +13,8 @@ import numpy as np
 import embkit.models.vae.vae
 import json 
 import argparse 
+import os
+import warnings
 
 np.random.seed(123) # Add a seed for reproducibility? Maybe not needed
 
@@ -22,26 +24,19 @@ def run_anchor_experiment(model1,
                           repeats,
                           align1,
                           align2,
-                          cls_array,
+                          cls_dict,
                           df1,
                           df2,
                           tcga_subtypes,
-                          df1_samples,
+                          test_indices_dict,
+                          tissues,
                           device,
                           dtype,
                           seed,
                           dim,
                           save_rotation:bool=False):
     
-    '''
-    ### Run an anchor-based alignment experiment and evaluate classification performance. ###
-
-    For each anchor count in experiment_range (-expr), and for a given latent dimensionality (-dims) and random seed (-seed), 
-    this function repeatedly (-reps) samples a subset of anchors, computes a Procrustes alignment between the encoded 
-    representations of two models, maps data from model1 into model2’s space, decodes it, and reports balanced 
-    accuracy using one or more provided classifiers.
-    '''
-
+    '''Run an anchor-based alignment experiment and evaluate classification performance per tissue.'''
     print("Running Anchor Experiment...")
     rows = []
 
@@ -51,17 +46,17 @@ def run_anchor_experiment(model1,
         model1Encoded = tensor_dataframe(model1.encoder(df1Tensor)[2], index=df1.index)
         model2Encoded = tensor_dataframe(model2.encoder(df2Tensor)[2], index=df2.index)
 
+    warning_printed = False
     for count in tqdm(experiment_range):
-        for repnum, blah in enumerate(range(repeats)):
+        for repnum in range(repeats):
                 
-                #idx = np.random.choice(len(align1), n_anchors, replace=False) # DO NOT USE SAME ANCHOR MORE THAN ONCE # Seed for reproducibility?
                 idx = np.random.choice(len(align1), count, replace=False)
         
-                anchor1 = align1[idx]
-                anchor2 = align2[idx]
+                anchor1_ids = align1[idx]
+                anchor2_ids = align2[idx]
                 R, k = procrustes_scale(
-                    model1Encoded.loc[anchor1],
-                    model2Encoded.loc[anchor2])
+                    model1Encoded.loc[anchor1_ids].values,
+                    model2Encoded.loc[anchor2_ids].values)
 
                 model1_rotate_tensor = dataframe_tensor(
                     ((model1Encoded.dot(R)) * k), 
@@ -73,43 +68,52 @@ def run_anchor_experiment(model1,
                     index=df1.index, 
                     columns=df2.columns)
 
-                to_eval = df1_samples
+                for tissue in tissues:
+                    tissue_test_indices_list = test_indices_dict[tissue]
+                    tissue_cls_array = cls_dict[tissue]
                     
-                model1X_full = model1_df2_full.loc[to_eval] 
-                model1Y = tcga_subtypes[to_eval]
+                    for clf_idx, (clf, test_indices) in enumerate(zip(tissue_cls_array, tissue_test_indices_list)):
+                        model1X_test = model1_df2_full.loc[test_indices] 
+                        model1Y_test = tcga_subtypes[test_indices]
+                        
+                        preds = clf.predict(model1X_test)
+                        with warnings.catch_warnings():
+                            warnings.filterwarnings("ignore", message="y_pred contains classes not in y_true")
 
-                # chosen_anchors = json.dumps(idx.tolist()) # Save mem
-                for clsnum, cls in enumerate(cls_array):
-                    preds = cls.predict(model1X_full)
-                    ba = float(balanced_accuracy_score(model1Y, preds))
+                            ba = float(balanced_accuracy_score(model1Y_test, preds))
 
-                    row = {
-                        "dim": dim,
-                        "seed": seed,
-                        "num_anchors": count,
-                        #"repeat": repnum,
-                        #"classifier": clsnum,
-                        "ba": ba,
-                        #"anchors": chosen_anchors, # save mem
-                        "rotation": R.tolist() if save_rotation else None # save mem
-                    }
-                    rows.append(row)
+                            if not warning_printed:
+                                print(f"!!! Suppressed Warning: YPrediction contains class not in YTrue, likley due to fold stratification. This warning will only be printed once...")
+                                warning_printed = True
+
+                        row = {
+                            "dim": dim,
+                            "seed": seed,
+                            "tissue": tissue,
+                            "num_anchors": count,
+                            "fold": clf_idx,  # Which of the 10 folds
+                            "ba": ba,
+                            "rotation": R.tolist() if save_rotation else None}
+                        rows.append(row)
 
                 del model1_rotate_tensor # save mem
                 del model1_df2_full
     
-    #df_long = pd.DataFrame(rows)
     return (pd.DataFrame(rows))
 
 def get_args():
     parser = argparse.ArgumentParser(description=" Anchor based alignment experiment for Base Genesplit. Iterates through dim, seed, anchors, classifiers, repeats. run_anchor_experiment -h for more details on the experiment function")
-    parser.add_argument("-seed", "--seeds", nargs="+", type=int, default=[42, 123, 456, 789, 101112], help="Random seeds to use for model training and evaluation (Ex: 42, 123, 456, 789, 101112).")
-    parser.add_argument("-dims", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512, 768, 1024, 1280).")
-    parser.add_argument("-reps", "--repeats", type=int, default=30, help="Number of repeats per anchor count.")
-    parser.add_argument("-expr", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 5)) + list(range(100, 950, 50))), help="List of anchor counts to evaluate (Ex: 10, 15, 20, ..., 100, 150, ..., 1000).")
-    parser.add_argument("-s", "--save_rotation", type = bool, default = False, help="Whether to save the computed rotation matrices in the output JSON (Consumes Memory - Not Reccomended).")
+    parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512).")
+    parser.add_argument("-m", "--models_dir", type=str, default="../models/genesplit", help="Path to models/data directory")
+    parser.add_argument("-r", "--rootname", type=str, default="gene_split_", help="Root part of the filename to build from (e.g. 'gene_split_').")
+    parser.add_argument("-s", "--seeds", nargs="+", type=str, default=[42, 123, 456, 789, 101112], help="Seeds to evaluate (Ex: 123 456).")
+    parser.add_argument("--sets", nargs="+", default=["1", "2"], help="Filename set suffixes to use when building filenames (default: set1 set2).")
+    parser.add_argument("-rp", "--repeats", type=int, default=30, help="Number of repeats per anchor count.")
+    parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 5)) + list(range(100, 950, 50))), help="List of anchor counts to evaluate (Ex: 10, 15, 20, ..., 100, 150, ..., 1000).")
+    parser.add_argument("-sr", "--save_rotation", type=bool, default=False, help="Whether to save the computed rotation matrices in the output JSON (Consumes Memory - Not Reccomended).")
+    parser.add_argument("-cf", "--checkpoint-file", type=str, default="../results/tcga_genesplit_alignment_learning_curve.json", help="Path to checkpoint JSON file to write progress to.")
+    parser.add_argument("--resume", action="store_true", help="If set and checkpoint file exists, load it and resume from saved progress.")
     return parser.parse_args()
-
 
 def __main__():
     args = get_args()
@@ -117,96 +121,119 @@ def __main__():
     dtype = torch.float32
     anchor_df_list = {}
 
+    checkpoint_path = args.checkpoint_file
+    if args.resume and os.path.exists(checkpoint_path):
+        try:
+            with open(checkpoint_path, "r") as _h:
+                loaded = json.load(_h)
+                anchor_df_list = loaded.get("data", {}) or {}
+            print(f"Loaded checkpoint from {checkpoint_path}. Resuming...")
+        except Exception as e:
+            print(f"No checkpoint found at {checkpoint_path}. Continuing...")
+            anchor_df_list = {}
+
     seeds = args.seeds
     dims = args.dims 
+    tcgaTypes = common.load_tcga_types()
+
     for snum, seed in enumerate(seeds):
         print(f"Running Experiment for Seed {seed} ({snum+1}/{len(seeds)})")
 
         print("Loading Data and Computing Alignment...")
-        df1 = common.load_expminmax_df(f"../models/genesplit/gene_split_{seed}.set1.tsv").rename(index=lambda x: x[:12]) # IS THIS THE ISSUE?
-        df2 = common.load_expminmax_df(f"../models/genesplit/gene_split_{seed}.set2.tsv").rename(index=lambda x: x[:12])
-        #df1 = common.load_tcga_brca_rna(f"../models/genesplit/gene_split_{seed}.set1.tsv") # This matches the metabric loading
-        #df2 = common.load_tcga_brca_rna(f"../models/genesplit/gene_split_{seed}.set2.tsv")
+        df1 = common.load_expminmax_df(f"{args.models_dir}/{args.rootname}{seed}.set{args.sets[0]}.tsv").rename(index=lambda x: x[:12])
+        df2 = common.load_expminmax_df(f"{args.models_dir}/{args.rootname}{seed}.set{args.sets[1]}.tsv").rename(index=lambda x: x[:12])
+        
+        shared_samples = df1.index.intersection(df2.index)
+        align1 = pd.Index(shared_samples)
+        align2 = pd.Index(shared_samples)
 
-        shared_genes = df1.columns.intersection(df2.columns)
-        
-        if len(shared_genes) < 1: # Aligning based on samples
-            shared_samples = df1.index.intersection(df2.index)
-            align1 = pd.Index(shared_samples)
-            align2 = pd.Index(shared_samples)
-        
-        else:
-            # Aligning based on genes. In Genesplit, this should not be the case 
-            ValueError("Aligning on shared genes, which is unexpected for Genesplit.")
-            #print("Aligning on shared genes, which is not expected for Genesplit. Continuing with alignment...")
-            align1, align2, _ = matrix_spearman_alignment_linear(df1, df2) #NOT FOR GENESPLIT!!
-            align1 = pd.Index(align1)
-            align2 = pd.Index(align2)
-        
-        """
-        # BRXA Subtypes
-        tcga_subtypes = common.load_tcga_brca_subtypes()
-        df1_samples = df1.index.intersection(tcga_subtypes.index)
-        df2_samples = df2.index.intersection(tcga_subtypes.index)
-        df2x = df2.loc[df2_samples]
-        df2y = tcga_subtypes.loc[df2_samples]   
-        """
-    
         # Pan-cancer tissue types
-        tcga_types = common.load_tcga_types()
-        isect = tcga_types.index.intersection(df1.index)
-        tcga_types = tcga_types[isect]
-        tcga_tissues = tcga_types.map(lambda x: x.split("_")[0])
+        isect = tcgaTypes.index.intersection(df1.index)
+        tcgaTypes = tcgaTypes[isect]
+        tissueMap = tcgaTypes.map(lambda x: x.split("_")[0])
+        tissues = tissueMap.unique()
         
-        df1_samples = df1.index.intersection(tcga_tissues.index)
-        df2_samples = df2.index.intersection(tcga_tissues.index)
-        df2x = df2.loc[df2_samples]
-        df2y = tcga_tissues.loc[df2_samples]
+        df1_samples = df1.loc[isect]
+        df2_samples = df2.loc[isect]
 
-        mbXtrain, mbXtest, mbytrain, mbytest = train_test_split( df2x, df2y, test_size=0.2, random_state=seed) 
+        print("Training Classifiers per tissue with 10-fold cross-validation...")
+        
+        cls_dict = {} 
+        test_indices_dict = {} 
+        
+        for tissue in tissues:
+            print(f"\tTraining classifiers for tissue: {tissue}")
+            
+            tissue_mask = tissueMap == tissue
+            tissue_samples_df2 = df2_samples[tissue_mask]
+            tissue_subtypes = tcgaTypes[tissue_mask]
+            
+            cls_array_tissue = []
+            test_indices_list = []
 
-        print("Training Classifiers...")
-        cls_array = []
-        for i in tqdm(range(20)):
-            clf = RandomForestClassifier(random_state=i) # Random State New
-            clf.fit(mbXtrain, mbytrain)
-            cls_array.append(clf)
+            folds = 10
+            for fold_idx in range(folds): # Set folds here
+                xtrain, xtest, ytrain, ytest = train_test_split(
+                    tissue_samples_df2, 
+                    tissue_subtypes, 
+                    test_size=0.2, 
+                    random_state=fold_idx)
+                
+                clf = RandomForestClassifier(random_state=fold_idx)
+                clf.fit(xtrain, ytrain)
+                cls_array_tissue.append(clf)
+                test_indices_list.append(xtest.index)
+            
+            cls_dict[tissue] = cls_array_tissue
+            test_indices_dict[tissue] = test_indices_list
 
         for dnum, dim in enumerate(dims): 
             print(f"Loading Models for {dim} Latent Dims ({dnum+1}/{len(dims)})")
-            model1 = factory.load((f"../models/genesplit/gene_split_{seed}.set1.{dim}.model"), device=device).eval() # Could add to argparse later
-            model2 = factory.load((f"../models/genesplit/gene_split_{seed}.set2.{dim}.model"), device=device).eval()  
+            model1 = factory.load((f"{args.models_dir}/{args.rootname}{seed}.set{args.sets[0]}.{dim}.model"), device=device).eval()
+            model2 = factory.load((f"{args.models_dir}/{args.rootname}{seed}.set{args.sets[1]}.{dim}.model"), device=device).eval()
 
-            df_long = run_anchor_experiment(model1=model1, 
-                                    model2=model2, 
-                                    experiment_range = args.experiment_range, 
-                                    repeats= args.repeats,
-                                    align1=align1,
-                                    align2=align2,
-                                    cls_array=cls_array,
-                                    df1=df1,
-                                    df2=df2,
-                                    #tcga_subtypes=tcga_subtypes, # BRCA Subtypes
-                                    tcga_subtypes = tcga_tissues, # Pan-cancer Subtypes
-                                    df1_samples=df1_samples,
-                                    device=device,
-                                    dtype=dtype,
-                                    seed=seed,
-                                    dim=dim,
-                                    save_rotation=args.save_rotation)
+            df_long = run_anchor_experiment(
+                model1=model1, 
+                model2=model2, 
+                experiment_range=args.experiment_range, 
+                repeats=args.repeats,
+                align1=align1,
+                align2=align2,
+                cls_dict=cls_dict,
+                df1=df1,
+                df2=df2,
+                tcga_subtypes=tcgaTypes,
+                test_indices_dict=test_indices_dict,
+                tissues=tissues,
+                device=device,
+                dtype=dtype,
+                seed=seed,
+                dim=dim,
+                save_rotation=args.save_rotation)
             
-            print(f"Completed Dimension {dim} and Seed {seed}. Appending Results...")
-            #anchor_df_list.append(df_long) # save mem
-            #anchor_df_list[(seed, dim)] = df_long.to_dict() 
+            print(f"Completed Dimension {dim} and Seed {seed}. Saving Results...")
             anchor_df_list.setdefault(str(dim), {})[str(seed)] = df_long.to_dict(orient="records")
 
+            try:
+                doc_partial = {
+                    "description": "Genesplit learning curves from increasing number of alignment points (per-tissue, 10-fold)",
+                    "source": "genesplit_alignment_learning_curve",
+                    "data": anchor_df_list,
+                }
+                with open(checkpoint_path, "w") as handle:
+                    json.dump(doc_partial, handle)
+            except Exception as e:
+                print(f"Error writing checkpoint {checkpoint_path}: {e}")
+
     doc = {
-        "description" : "Genesplit learning curves from increasing number of alignment points",
-        "source" : "genesplit_alignment_learning_curve",
-        "data" : anchor_df_list}
-    
-    with open("../results/tcga_genesplit_alignment_learning_curve.json", "w") as handle:
-        json.dump(doc, handle)
+        "description": "Genesplit learning curves from increasing number of alignment points (per-tissue, 10-fold)",
+        "source": "genesplit_alignment_learning_curve",
+        "data": anchor_df_list}
+    try:
+        with open(checkpoint_path, "w") as handle:
+            json.dump(doc, handle)
+    except Exception as e:
+        print(f"Error writing final results to {checkpoint_path}: {e}")
 
 if __name__ == "__main__":
     __main__()
