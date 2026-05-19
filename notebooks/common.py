@@ -321,13 +321,12 @@ def json_to_df(json_path: str):
     final_df["transfer_test_ratio"] = (final_df["transfer_test_balanced"] / final_df["test_balanced"])
     return final_df
 
-def rmsd(P, Q):
+def rmsd(P, Q): #From notebooks/calc_rmsd.ipynb
     """
-    Calculate the standard RMSD between two sets of coordinates P and Q.
-    P and Q must be numpy arrays of the same shape (N, D).
+    Calculates the Root Mean Squared Deviation (RMSD) between two sets of vectors P and Q.
+    P and Q must have the same shape (N, D), where N is the number of points and D is the dimension.
     """
     # Calculate the differences
     diff = P - Q
-    # Square the differences, sum them, divide by the number of points, and take the square root
-    rmsd_value = np.sqrt(np.sum(diff**2) / P.shape[0])
-    return rmsd_value
+    # Square the differences, calculate the mean of the squared differences across all elements, and take the square root of the mean
+    return np.sqrt(np.mean((diff) ** 2))

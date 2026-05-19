@@ -55,8 +55,8 @@ def run_anchor_experiment(model1,
                 anchor1_ids = align1[idx]
                 anchor2_ids = align2[idx]
                 R, k = procrustes_scale(
-                    model1Encoded.loc[anchor1_ids].values,
-                    model2Encoded.loc[anchor2_ids].values)
+                    model1Encoded.loc[anchor1_ids],#.values
+                    model2Encoded.loc[anchor2_ids])
 
                 model1_rotate_tensor = dataframe_tensor(
                     ((model1Encoded.dot(R)) * k), 
@@ -189,8 +189,13 @@ def __main__():
 
         for dnum, dim in enumerate(dims): 
             print(f"Loading Models for {dim} Latent Dims ({dnum+1}/{len(dims)})")
-            model1 = factory.load((f"{args.models_dir}/{args.rootname}{seed}.set{args.sets[0]}.{dim}.model"), device=device).eval()
+            model1 = factory.load((f"{args.models_dir}/{args.rootname}{seed}.set{args.sets[0]}.{dim}.model"), device=device)
+            model1._sampling = False
+            model1.eval()
+
             model2 = factory.load((f"{args.models_dir}/{args.rootname}{seed}.set{args.sets[1]}.{dim}.model"), device=device).eval()
+            model2._sampling = False
+            model2.eval()
 
             df_long = run_anchor_experiment(
                 model1=model1, 
@@ -218,8 +223,8 @@ def __main__():
                 doc_partial = {
                     "description": "Genesplit learning curves from increasing number of alignment points (per-tissue, 10-fold)",
                     "source": "genesplit_alignment_learning_curve",
-                    "data": anchor_df_list,
-                }
+                    "data": anchor_df_list,}
+                
                 with open(checkpoint_path, "w") as handle:
                     json.dump(doc_partial, handle)
             except Exception as e:

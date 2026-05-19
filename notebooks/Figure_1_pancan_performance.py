@@ -6,8 +6,8 @@ import common
 import torch
 import argparse 
 from pathlib import Path
-
 from glob import glob
+from tqdm import tqdm
 
 from embkit import dataframe_tensor, tensor_dataframe, get_device
 from embkit.models import VAE
@@ -16,7 +16,7 @@ from embkit.align import matrix_spearman_alignment_linear, procrustes, procruste
 np.random.seed(123)
 
 BASEDIR = Path(__file__).parent
-torch.no_grad()
+#torch.no_grad()
 device = get_device()
 dtype=torch.float32
 
@@ -27,7 +27,7 @@ def get_args():
     parser.add_argument("-r", "--rootname", type=str, default="gene_split_", help="Root part of the filename to build from (e.g. 'gene_split_').")
     parser.add_argument("-s", "--seeds", nargs="+", type=str, default=["42","123","456","789","101112"], help="Seeds to evaluate (Ex: 123 456).")
     parser.add_argument("--sets", nargs="+", default=["1", "2"], help="Filename set suffixes to use when building filenames (default: set1 set2).")
-    parser.add_argument("--nodecode", action="store_true", help="Compare in latent space without decoding (BA stats on latent space).")
+    parser.add_argument("--nodecode", action="store_true", help="RF trained and assessed in latent space without decoding (BA is expensive). RMSD metrics always computed (fast).")
     return parser.parse_args()
 
 def main():
@@ -67,8 +67,13 @@ def main():
         tissues = tissueMap.unique()
 
         for dim in dims:
-            model1 = factory.load( (pathbase[0].parent / (pathbase[0].stem + f".{dim}.model")), device=device ).eval()
-            model2 = factory.load( (pathbase[1].parent / (pathbase[1].stem + f".{dim}.model")), device=device ).eval()
+            model1 = factory.load( (pathbase[0].parent / (pathbase[0].stem + f".{dim}.model")), device=device )
+            model1._sampling = False # Deterministic. Should be set to False with eval (PR#62)
+            model1.eval()
+
+            model2 = factory.load( (pathbase[1].parent / (pathbase[1].stem + f".{dim}.model")), device=device )
+            model2._sampling = False
+            model2.eval()
 
             with torch.no_grad():
                 df1Embedded = model1.encode( df1Tensor )
@@ -88,7 +93,6 @@ def main():
                 df1EmbeddedRotatedDecoded = pd.DataFrame(model2.decoder(df1EmbeddedRotated).cpu().numpy(), index=df1.index, columns=df2.columns)
                 df1EmbeddedRotatedDecodedOwn = pd.DataFrame(model1.decoder(df1EmbeddedRotated).cpu().numpy(), index=df1.index, columns=df1.columns)
 
-                # pc_cols = [f"PC{i}" for i in range(df1EmbeddedRotated.shape[1])] # Identical to pc_cols above
                 df1EmbeddedRotated = pd.DataFrame(df1EmbeddedRotated.cpu().numpy(), index=df1.index, columns=pc_cols)
 
             ### NOTATION: ##################
@@ -100,19 +104,20 @@ def main():
             ################################
     
             rmsd_2raw_2embdec = [common.rmsd(df2.iloc[i].values, df2EmbeddedDecoded.iloc[i].values) for i in range(df2.shape[0])]
-            rmsd_2raw_1embrotdec = [common.rmsd(df2.iloc[i].values, df1EmbeddedRotatedDecoded.iloc[i].values) for i in range(df2.shape[0])]
-            rmsd_2emb_1embrot = [common.rmsd(df2Embedded.iloc[i].values, df1EmbeddedRotated.iloc[i].values) for i in range(df2.shape[0])]
+            rmsd_2raw_1embrotdec = [common.rmsd(df2.iloc[i].values, df1EmbeddedRotatedDecoded.iloc[i].values) for i in range(df2.shape[0])] #Standard
+            rmsd_2emb_1embrot = [common.rmsd(df2Embedded.iloc[i].values, df1EmbeddedRotated.iloc[i].values) for i in range(df2.shape[0])] # Nodecode
             rmsd_2embdec_1embrotdec = [common.rmsd(df2EmbeddedDecoded.iloc[i].values, df1EmbeddedRotatedDecoded.iloc[i].values) for i in range(df2.shape[0])]
             rmsd_1embdec_1embrotdecown = [common.rmsd(df1EmbeddedDecoded.iloc[i].values, df1EmbeddedRotatedDecodedOwn.iloc[i].values) for i in range(df2.shape[0])]
 
             results = {}
             
             if nodecode:
-                comp_dfs = (df2Embedded, df1EmbeddedRotated)
+                comp_dfs = (df2Embedded, df1EmbeddedRotated) # Embedded vs Embedded, Rotated
+
             else:
-                comp_dfs = (df2EmbeddedDecoded, df1EmbeddedRotatedDecoded)
+                comp_dfs = (df2, df1EmbeddedRotatedDecoded) # Raw vs Embedded, Rotated, Decoded (Transfer)
             
-            for t in tissues: 
+            for t in (tissues): 
                 curSet = tissueMap[ tissueMap[ isect ] == t ].index
                 r = common.sample_train_transfer_common_pc(comp_dfs[0], tcgaTypes, curSet, comp_dfs[1])
                 results[t] = r
@@ -129,8 +134,24 @@ def main():
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
 
+    all_rmsd_data = []
     for dim in dims:
-        pd.DataFrame(dim_rmsd_results[dim]).to_csv(BASEDIR / f"../{prefix}results/tcga_genesplit_rmsd.{dim}.tsv", sep="\t")
+        for seed_name, rmsd_df in dim_rmsd_results[dim].items():
+            rmsd_df_copy = rmsd_df.copy()
+            rmsd_df_copy['dim'] = dim  # Uncomment this!
+            rmsd_df_copy['seed'] = seed_name
+            rmsd_df_copy['sample'] = rmsd_df_copy.index
+            all_rmsd_data.append(rmsd_df_copy)
+
+    final_rmsd_df = pd.concat(all_rmsd_data, ignore_index=True)
+    final_rmsd_df = final_rmsd_df[['dim', 'seed', 'sample', 'rmsd_2raw_2embdec', 'rmsd_2raw_1embrotdec', 'rmsd_2emb_1embrot', 'rmsd_2embdec_1embrotdec', 'rmsd_1embdec_1embrotdecown']]
+    
+    # Save each dim to its own TSV
+    for dim in dims:
+        dim_data = final_rmsd_df[final_rmsd_df['dim'] == dim]
+        dim_data.to_csv(BASEDIR / f"../{prefix}results/tcga_genesplit_rmsd.{dim}.tsv", sep="\t", index=False)
+    
+    for dim in dims:
         with open(BASEDIR / f"../{prefix}results/tcga_genesplit.{dim}.json", "wt") as handle:
             json.dump(dim_results[dim], handle)
 
