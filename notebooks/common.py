@@ -142,20 +142,20 @@ def sample_train_transfer(X, y, samples, X_transfer, y_transfer, samples_transfe
         })
     return scores
 
-def sample_train_transfer_common(X, y, samples, X_transfer):
+def sample_train_transfer_common(X, y, samples, X_transfer, seed):
     """
     Train a classifier on the given samples and evaluate on the test fold and the transfer set.
     Samples common to both sets are in samples parameter. X_transfer is the inputs from a transferd view of the dataset
     """
 
-    kf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    kf = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
     folds = list(kf.split(X.loc[samples], y[samples] ))
 
     scores = []
-    for train, test in tqdm(folds):
+    for fold_i, (train, test) in enumerate(tqdm(folds)):
         mb_X = X.loc[samples[train]]
         mb_y = y[samples[train]]
-        cls = RandomForestClassifier(random_state=42)
+        cls = RandomForestClassifier(random_state= int(seed + fold_i))
         cls.fit( mb_X, mb_y )
     
         preds = cls.predict( X.loc[samples[test]] )
@@ -191,21 +191,21 @@ def sample_train_transfer_common(X, y, samples, X_transfer):
 
     return scores
 
-def sample_train_transfer_common_pc(X, y, samples, X_transfer):
+def sample_train_transfer_common_pc(X, y, samples, X_transfer, seed):
     """
     Train a classifier on the given samples and evaluate on the test fold and the transfer set.
     Samples common to both sets are in samples parameter. X_transfer is the inputs from a transferred view of the dataset.
     Also computes per-class metrics aggregated by tissue type.
     """
 
-    kf = StratifiedKFold(n_splits=10, shuffle=True, random_state=42)
+    kf = StratifiedKFold(n_splits=10, shuffle=True, random_state=seed)
     folds = list(kf.split(X.loc[samples], y[samples]))
 
     scores = []
-    for train, test in tqdm(folds):
+    for fold_i, (train, test) in enumerate(tqdm(folds)):
         mb_X = X.loc[samples[train]]
         mb_y = y[samples[train]]
-        cls = RandomForestClassifier(random_state=42)
+        cls = RandomForestClassifier(random_state= int(seed + fold_i))
         cls.fit(mb_X, mb_y)
 
         preds = cls.predict(X.loc[samples[test]])

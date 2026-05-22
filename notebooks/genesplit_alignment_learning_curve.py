@@ -16,8 +16,6 @@ import argparse
 import os
 import warnings
 
-np.random.seed(123) # Add a seed for reproducibility? Maybe not needed
-
 def run_anchor_experiment(model1,
                           model2, 
                           experiment_range,
@@ -137,8 +135,10 @@ def __main__():
     tcgaTypes = common.load_tcga_types()
 
     for snum, seed in enumerate(seeds):
-        print(f"Running Experiment for Seed {seed} ({snum+1}/{len(seeds)})")
+        rand_seed = int(seed)
+        np.random.seed(rand_seed)
 
+        print(f"Running Experiment for Seed {seed} ({snum+1}/{len(seeds)})")
         print("Loading Data and Computing Alignment...")
         df1 = common.load_expminmax_df(f"{args.models_dir}/{args.rootname}{seed}.set{args.sets[0]}.tsv").rename(index=lambda x: x[:12])
         df2 = common.load_expminmax_df(f"{args.models_dir}/{args.rootname}{seed}.set{args.sets[1]}.tsv").rename(index=lambda x: x[:12])
@@ -177,9 +177,9 @@ def __main__():
                     tissue_samples_df2, 
                     tissue_subtypes, 
                     test_size=0.2, 
-                    random_state=fold_idx)
+                    random_state=fold_idx) # THIS CANNOT INCLUDE THE OVERALL SEED
                 
-                clf = RandomForestClassifier(random_state=fold_idx)
+                clf = RandomForestClassifier(random_state=int(rand_seed + fold_idx))
                 clf.fit(xtrain, ytrain)
                 cls_array_tissue.append(clf)
                 test_indices_list.append(xtest.index)
