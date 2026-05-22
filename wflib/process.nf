@@ -3,7 +3,7 @@
 process trainVAE {
     maxForks 1 // Only one instance of this process runs at a time
     storeDir "${params.outdir}"
-
+    
     input:
     // ----- Input --------------------------------------------------------
     val params_map
@@ -18,6 +18,7 @@ process trainVAE {
     def norm_arg = (params_map.normalization) ? "-n ${params_map.normalization}" : ""
     def zero_arg = (params_map.zero_mask) ? "--zero-mask ${params_map.zero_mask}" : ""
     def group_arg = (params_map.group) ? "-g ${params_map.group}" : ""
+    def sampling_arg = (params_map.sampling) ? "--sampling" : "--no-sampling"
 
     """
     embkit model train-vae \
@@ -28,6 +29,7 @@ process trainVAE {
         $zero_arg \
         --loss ${params_map.loss} \
         --schedule ${params_map.schedule} \
+        $sampling_arg \
         ${params_map.input_file} \
         $group_arg \
         --save-stats \

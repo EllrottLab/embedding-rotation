@@ -1,5 +1,4 @@
 
-
 splitScript = file("./scripts/gene-split.py")
 
 include { trainVAE } from "./wflib/process.nf"
@@ -46,7 +45,8 @@ workflow {
                 encode_layers: "5120,2048",
                 normalization: "expMinMax",
                 loss: "mse",
-                schedule: "20:0,20:0.1,40:.3,40:.4,80:.5"
+                schedule: "300:0.01",
+                sampling: true
             ]
         } | trainVAE
 
