@@ -131,7 +131,8 @@ def main():
                 "rmsd_2raw_2embdec": rmsd_2raw_2embdec,
                 "rmsd_2raw_1embrotdec": rmsd_2raw_1embrotdec,
                 "rmsd_2emb_1embrot": rmsd_2emb_1embrot,
-                "rmsd_2embdec_1embrotdec": rmsd_2embdec_1embrotdec})
+                "rmsd_2embdec_1embrotdec": rmsd_2embdec_1embrotdec},
+                index=df2.index)
 
     all_rmsd_data = []
     for dim in dims:
