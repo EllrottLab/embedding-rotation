@@ -97,11 +97,11 @@ def create_figure21(combined,
         seed_data = combined[combined.index == seed].set_index("dim")
         x = seed_data.index.tolist()
         
-        ax1.plot(x, seed_data[rmsd_option], color=color_b, alpha=0.1, linewidth=0.8)
-        ax1.scatter(x, seed_data[rmsd_option], color=color_b, alpha=0.15, s=20)
+        ax1.plot(x, seed_data[rmsd_option], color=color_a, alpha=0.1, linewidth=0.8)
+        ax1.scatter(x, seed_data[rmsd_option], color=color_a, alpha=0.15, marker = "o", s=20)
         
         ax2.plot(x, seed_data["transfer_test_balanced"], color=color_b, alpha=0.1, linewidth=0.8)
-        ax2.scatter(x, seed_data["transfer_test_balanced"], color=color_b, alpha=0.15, s=20)
+        ax2.scatter(x, seed_data["transfer_test_balanced"], color=color_b, alpha=0.15, marker = "D", s=20)
 
     ax1.plot(dims, means.loc[dims, rmsd_option], color=color_a, linewidth=2.5, zorder=5, linestyle="--")
     ax2.plot(dims, means.loc[dims, "transfer_test_balanced"], color=color_b, linewidth=2.5, zorder=5)

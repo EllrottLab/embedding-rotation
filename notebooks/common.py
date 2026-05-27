@@ -326,7 +326,5 @@ def rmsd(P, Q): #From notebooks/calc_rmsd.ipynb
     Calculates the Root Mean Squared Deviation (RMSD) between two sets of vectors P and Q.
     P and Q must have the same shape (N, D), where N is the number of points and D is the dimension.
     """
-    # Calculate the differences
-    diff = P - Q
-    # Square the differences, calculate the mean of the squared differences across all elements, and take the square root of the mean
-    return np.sqrt(np.mean((diff) ** 2))
+    # Calculate the differences, Square the differences, calculate the mean of the squared differences across all elements, and take the square root of the mean
+    return np.sqrt(np.mean((P - Q) ** 2))

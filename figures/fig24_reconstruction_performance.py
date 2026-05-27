@@ -31,8 +31,15 @@ def prepare_data_24(
     all_samples = []
     for dim in dims:
         path = tsvpath.format(d=dim)
-        sample = pd.read_csv(path, sep="\t", index_col=0)
-        all_samples.append(sample)
+        df = pd.read_csv(path, sep="\t")
+        numeric_cols = df.select_dtypes(include=[np.number]).columns.drop("dim", errors="ignore").tolist()
+        per_sample = df.groupby("sample")[numeric_cols].mean()
+        all_samples.append(per_sample)
+
+    common_idx = all_samples[0].index
+    for s in all_samples[1:]:
+        common_idx = common_idx.intersection(s.index)
+    all_samples = [s.loc[common_idx] for s in all_samples]
 
     stacked = np.stack([df.to_numpy() for df in all_samples])
     mean_pr = stacked.mean(axis=(0, 2))
@@ -76,18 +83,6 @@ def create_figure24(
     '''Creates UMAPS.'''
     tcga = pd.read_csv(umapdata, sep="\t", index_col=0)
     tcga.index = tcga.index.astype(str).str[:12]
-
-    #if embedded: #latent: gene_split_<seed>.set<set>.<dim>.model.latent_stats.tsv
-    #    tcga.drop(columns=[c for c in tcga.columns if c.startswith("std_")], inplace=True) # Should not be necessary
-
-    """
-    shared = tcga.index.intersection(rmsd_vals.index)
-    combined = tcga.join(rmsd_vals["Mean RMSD"], how = "inner")
-    combined = combined.reindex(tcga.loc[shared].index) # Reindex to Match TCGA Order
-    reducer = umap.UMAP(random_state=123, n_jobs = 1)
-    scaled_no_rmsd = StandardScaler().fit_transform(tcga) # Reindexed Combined to Match TCGA Order 
-    embedding = reducer.fit_transform(scaled_no_rmsd)
-    """
     
     shared = tcga.index.intersection(rmsd_vals.index)
     tcga = tcga.loc[shared]
@@ -98,10 +93,8 @@ def create_figure24(
 
     print("Creating Figure 2.4...")
 
-    created_fig = False # Allow paneling into fig if ax passed
     if ax is None:
         fig, ax = plt.subplots(figsize=(8, 5))
-        created_fig = True
     else:
         fig = ax.figure
 
@@ -109,7 +102,6 @@ def create_figure24(
     sc = ax.scatter(
         embedding[:, 0],
         embedding[:, 1],
-        #c=combined["Mean RMSD"].values,
         c = rmsd,
         cmap=palette,
         s=1)
