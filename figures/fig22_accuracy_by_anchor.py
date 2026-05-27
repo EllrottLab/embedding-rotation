@@ -76,7 +76,7 @@ def create_figure22(df,
         plt.legend(title='Latent Dim', loc='lower right')
 
     plt.xlabel("Anchors for Rotational Alignment", size = 14)
-    plt.ylabel("Mean Balanced Accuracy (BA)", size = 14)
+    plt.ylabel("Subtype Recognition (Mean BA)", size = 14)
     plt.yticks(size=12)
     plt.xticks(size=12)
     plt.grid(color="lightgrey")

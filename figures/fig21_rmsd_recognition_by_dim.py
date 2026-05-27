@@ -123,7 +123,7 @@ def create_figure21(combined,
     else:
         ax1.set_ylabel("Reconstruction Error (RMSD)", color=color_a, fontsize=14)
 
-    ax2.set_ylabel("Subtype Recognition (BA)", color=color_b, fontsize=14)
+    ax2.set_ylabel("Subtype Recognition (Mean BA)", color=color_b, fontsize=14)
 
     ax1.tick_params(axis="y", labelcolor=color_a, labelsize=12)
     ax2.tick_params(axis="y", labelcolor=color_b, labelsize=12)
