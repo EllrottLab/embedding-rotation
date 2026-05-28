@@ -60,8 +60,7 @@ Generate performance statistics (for decode and nodecode). Note that genesplit_a
     -s 42 123 456 789 101112 \ # seeds (default)
     --sets 1 2 \ # sets (default)
     -rp 30 \ # anchor sampling repeats (default)
-    -cf ../results/tcga_genesplit_alignment_learning_curve.json \ # checkpoint/out file (default)
-    --resume \ # Optional: resume from checkpoint (if it exists)
+    -o ../results/tcga_genesplit_alignment_learning_curve.json \ # outfile (default)
 ```
 ## Panel 1: RMSD & subtype recognition (pan cancer) vs dimensions of VAE
 

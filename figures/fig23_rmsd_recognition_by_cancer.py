@@ -33,10 +33,6 @@ def prepare_data_23(
     all_dfs = []
     all_rmsd_dfs = []
 
-    # F1 Balanced,
-    # Recall missing a case bad
-    # ovrba: One vs rest balanced accuracy
-
     for dim in dims:
         df = json_to_df(jsonpath.format(d=dim))
         df["dim"] = dim
@@ -83,9 +79,10 @@ def prepare_data_23(
     rmsd_pancan_with_tissue["tissue"] = rmsd_pancan_with_tissue.index.map(tcga_types.map(lambda x: x.split("_")[0]))
 
     rmsd_pancan_with_tissue["seed"] = rmsd_pancan_with_tissue["seed"].str.replace("gene_split_", "")
-    rmsd_pancan_with_tissue = rmsd_pancan_with_tissue.groupby(['tissue','seed','dim']).mean().reset_index()
+    rmsd_cols = [col for col in rmsd_pancan_with_tissue.columns if col.startswith('rmsd_')]
+    rmsd_pancan_with_tissue = rmsd_pancan_with_tissue.groupby(['tissue','seed','dim'])[rmsd_cols].agg(lambda x: np.sqrt((x.values ** 2).mean())).reset_index()
 
-    stats_long = latentstats_long.merge(rmsd_pancan_with_tissue, on=["seed", "dim", "tissue"], how="inner").sort_values(["rmsd_2raw_2embdec"], ascending=True).reset_index(drop=True)
+    stats_long = latentstats_long.merge(rmsd_pancan_with_tissue, on=["seed", "dim", "tissue"], how="inner").sort_values(["rmsd_2raw_1embrotdec"], ascending=True).reset_index(drop=True)
 
     if savestats:
         if not os.path.exists("../benchmarking_stats"): 
@@ -105,7 +102,7 @@ def create_figure23(
     '''Creates a dual-axis plot as desribed in README.md 2.3. Pass the long-format DataFrames from the prepare_data_23 function.'''
     print("Creating Figure 2.3...")
 
-    tissues = stats_long.groupby("tissue")["rmsd_2raw_2embdec"].mean().sort_values().index
+    tissues = stats_long.groupby("tissue")["rmsd_2raw_1embrotdec"].mean().sort_values().index
 
     x = np.arange(len(tissues))
     offset = 0 # Gap between points
@@ -113,7 +110,7 @@ def create_figure23(
     fig, ax2 = plt.subplots(figsize=(8, 5))
     ax1 = ax2.twinx()
     for i, tissue in enumerate(tissues):
-        y = stats_long[stats_long["tissue"] == tissue]["rmsd_2raw_2embdec"]
+        y = stats_long[stats_long["tissue"] == tissue]["rmsd_2raw_1embrotdec"]
         x_vals = np.full(len(y), x[i] - offset)
         
         ax2.scatter(x_vals, y, alpha=0.3, color=color_a, s=5)
@@ -135,7 +132,7 @@ def create_figure23(
     ax2.grid(color="lightgrey", axis="x")
     ax1.set_ylabel(f"Δ Mean {metric.upper()}", color=color_b, size=14)
     ax1.tick_params(axis='y', labelcolor=color_b, labelsize=12)
-    ax2.set_ylabel("Mean RMSD", color=color_a, size=14)
+    ax2.set_ylabel("Mean Reconstruction Error (RMSD)", color=color_a, size=14)
     ax2.tick_params(axis='y', labelcolor=color_a, labelsize=12)
     ax2.set_xticks(x)
     ax2.set_xticklabels(tissues, size=12, rotation=90)

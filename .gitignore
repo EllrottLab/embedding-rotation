@@ -5,3 +5,8 @@ work
 .ipynb_checkpoints
 notebooks/.ipynb_checkpoints
 __pycache__
+results/
+*out.log
+*err.log
+*.svg
+.vscode/
