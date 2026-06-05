@@ -1,151 +1,87 @@
 #!/usr/bin/env nextflow
 
-
 include { trainVAE } from "./wflib/process.nf"
 
-
-var rna_grid = [
-    [
-        latent_dim: 64,
-        decode_layers: "2048,5120",
-        encode_layers: "5120,2048",
-        normalization: "expMinMax",
-        loss: "mse",
-        schedule: "20:0,20:0.1,40:.3,40:.4,80:.5"
-    ],[
-        latent_dim: 128,
-        decode_layers: "2048,5120",
-        encode_layers: "5120,2048",
-        normalization: "expMinMax",
-        loss: "mse",
-        schedule: "20:0,20:0.1,40:.3,40:.4,80:.5"
-    ],[
-        latent_dim: 256,
-        decode_layers: "2048,5120",
-        encode_layers: "5120,2048",
-        normalization: "expMinMax",
-        loss: "mse",
-        schedule: "20:0,20:0.1,40:.3,40:.4,80:.5"
-    ],[
-        latent_dim: 512,
-        decode_layers: "2048,5120",
-        encode_layers: "5120,2048",
-        normalization: "expMinMax",
-        loss: "mse",
-        schedule: "20:0,20:0.1,40:.3,40:.4,80:.5"
-    ],[
-        latent_dim: 768,
-        decode_layers: "2048,5120",
-        encode_layers: "5120,2048",
-        normalization: "expMinMax",
-        loss: "mse",
-        schedule: "20:0,20:0.1,40:.3,40:.4,80:.5"
-    ]
+var rna_base = [
+    decode_layers: "2048,5120",
+    encode_layers: "5120,2048",
+    normalization: "expMinMax",
+    loss: "mse",
+    schedule: "350:0.01"
 ]
 
-var rppa_grid = [
-    [
-        latent_dim: 32,
-        decode_layers: "512,512",
-        encode_layers: "512,512",
-        normalization: "minMax",
-        loss: "mse",
-        schedule: "20:0,20:0.1,40:.3,40:.4,80:.5"
-    ], [
-        latent_dim: 64,
-        decode_layers: "512,512",
-        encode_layers: "512,512",
-        normalization: "minMax",
-        loss: "mse",
-        schedule: "20:0,20:0.1,40:.3,40:.4,80:.5"
-    ], [
-        latent_dim: 128,
-        decode_layers: "512,512",
-        encode_layers: "512,512",
-        normalization: "minMax",
-        loss: "mse",
-        schedule: "20:0,20:0.1,40:.3,40:.4,80:.5"
-    ], [
-        latent_dim: 256,
-        decode_layers: "512,512",
-        encode_layers: "512,512",
-        normalization: "minMax",
-        loss: "mse",
-        schedule: "20:0,20:0.1,40:.3,40:.4,80:.5"
-    ], [
-        latent_dim: 512,
-        decode_layers: "512,512",
-        encode_layers: "512,512",
-        normalization: "minMax",
-        loss: "mse",
-        schedule: "20:0,20:0.1,40:.3,40:.4,80:.5"
-    ], [
-        latent_dim: 768,
-        decode_layers: "512,512",
-        encode_layers: "512,512",
-        normalization: "minMax",
-        loss: "mse",
-        schedule: "20:0,20:0.1,40:.3,40:.4,80:.5"
-    ],
+var rppa_base = [
+    decode_layers: "512,512",
+    encode_layers: "512,512",
+    normalization: "minMax",
+    loss: "mse",
+    schedule: "350:0.01"
 ]
 
-var hm450_grid = [
-    [
-        latent_dim: 512,
-        decode_layers: "2400",
-        encode_layers: "2400",
-        loss: "mse",
-        schedule: "20:0.1,20:0.3",
-        zero_mask: 0.05
-    ],[
-        latent_dim: 768,
-        decode_layers: "2400",
-        encode_layers: "2400",
-        loss: "mse",
-        schedule: "20:0.1,20:0.3",
-        zero_mask: 0.05
-    ]
+var hm450_base = [
+    decode_layers: "2400",
+    encode_layers: "2400",
+    loss: "mse", // No Normalization
+    schedule: "350:0.01",
+    zero_mask: 0.05
 ]
 
-workflow { 
-    rna_grid_channel = Channel.from(rna_grid)
-    tcga_training = rna_grid_channel.map( {
-        item -> 
-            return item + [ 
+workflow trainRNA {
+    take: dims
+
+    main:
+        grid = Channel.from(dims.collect { dim -> rna_base + [latent_dim: dim] })
+        tcga = grid.map { item ->
+            item + [
                 input_file: file("./data/tcga.tumor.hugo.tsv"),
-                name: "tcga.rna_tumor"
+                name: "tcga.rna_tumor",
+                sampling: true
             ]
-    })
+        }
 
-    metabric_training = rna_grid_channel.map( {
-        item -> 
-            return item + [ 
+        metabric = grid.map { item ->
+            item + [
                 input_file: file("./data/metabric.hugo.tsv"),
-                name: "metabric.rna_tumor"
-            ]
-    })
-
-    rppa_training_channel = Channel.from(rppa_grid)
-    rppa_training = rppa_training_channel.map( {
-        item -> {
-            return item + [
-                input_file: file("./data/rppa.tsv"), 
-                name: "tcga.rppa_tumor"
+                name: "metabric.rna_tumor",
+                sampling: true
             ]
         }
-    })
 
-    hm450_training_channel = Channel.from(hm450_grid)
-    hm450_training = hm450_training_channel.map( {
-        item -> {
-            return item + [
-                input_file: file("./data/tcga_HM450.hdf5"),
-                group: "hm450",
-                name: "tcga.hm450_tumor"
-            ]
-        }
-    })
-
-    tcga_training.concat( metabric_training, rppa_training, hm450_training ) | trainVAE
+        tcga.concat(metabric) | trainVAE
 }
-    
+
+workflow trainRPPA {
+    take: dims
+
+    main:
+        Channel.from(dims.collect { dim -> rppa_base + [latent_dim: dim] })
+            .map { item ->
+                item + [
+                    input_file: file("./data/rppa.tsv"),
+                    name: "tcga.rppa_tumor",
+                    sampling: true
+                ]
+            } | trainVAE
+}
+
+workflow trainHM450 {
+    take: dims
+
+    main:
+        Channel.from(dims.collect { dim -> hm450_base + [latent_dim: dim] })
+            .map { item ->
+                item + [
+                    input_file: file("./data/tcga_HM450.hdf5"),
+                    group: "hm450",
+                    name: "tcga.hm450_tumor",
+                    sampling: true
+                ]
+            } | trainVAE
+}
+
+workflow {
+    def dims = [64, 128, 256, 512, 768, 1024, 1280]
+    trainRNA(dims)
+    trainRPPA(dims)
+    trainHM450(dims)
+}

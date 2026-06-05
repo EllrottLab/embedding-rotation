@@ -1,5 +1,3 @@
-
-
 process trainVAE {
     maxForks 1 // Only one instance of this process runs at a time
     storeDir "${params.outdir}"
@@ -11,14 +9,17 @@ process trainVAE {
     // ----- Output -------------------------------------------------------
     output:
     path "${params_map.name}.${params_map.latent_dim}.model"
-    path "*.latent_stats.tsv", optional: true
+    path "*.losses_stats.tsv", optional: true
+    path "*.latent_mu.tsv", optional: true
+    path "*.latent_std.tsv", optional: true
     path "*.stats.tsv", optional: true
     // ----- Script -------------------------------------------------------
     script:
     def norm_arg = (params_map.normalization) ? "-n ${params_map.normalization}" : ""
     def zero_arg = (params_map.zero_mask) ? "--zero-mask ${params_map.zero_mask}" : ""
     def group_arg = (params_map.group) ? "-g ${params_map.group}" : ""
-    def sampling_arg = (params_map.sampling) ? "--sampling" : "--no-sampling"
+    def sampling_arg = (params_map.sampling != false) ? "--sampling" : "--no-sampling" // Default to sampling. This should not be necessary, 
+
 
     """
     embkit model train-vae \
