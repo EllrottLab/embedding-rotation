@@ -22,9 +22,9 @@ def get_args():
     parser = argparse.ArgumentParser(description="")
     parser.add_argument("-d", "--dims", nargs="+", type=str, default=["64","128","256","512","768","1024","1280"], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/genesplit", help="Path to models/data directory")
-    parser.add_argument("-r", "--rootname", type=str, default="gene_split_", help="Root part of the filename to build from (e.g. 'gene_split_').")
     parser.add_argument("-s", "--seeds", nargs="+", type=str, default=["42","123","456","789","101112"], help="Seeds to evaluate (Ex: 123 456).")
-    parser.add_argument("--sets", nargs="+", default=["1", "2"], help="Filename set suffixes to use when building filenames (default: set1 set2).")
+    parser.add_argument("-a", "--anchors", type=int, default=100, help="Number of anchors to use for Procrustes alignment (default: 100).")
+    parser.add_argument("-o", "--output_dir", type=str, default="../results", help="Directory to save results (default: ../results).")
     parser.add_argument("--nodecode", action="store_true", help="In addition to standard decode, RF trained and assessed in latent space without decoding (BA is expensive). Full RMSD metrics always computed.")
     return parser.parse_args()
 
@@ -36,8 +36,8 @@ def main():
 
     mapping = {}
     for seed in args.seeds:
-        name = f"{args.rootname}{seed}"
-        pathbase = [Path(args.models_dir) / f"{name}.set{s}.tsv" for s in args.sets]
+        name = f"gene_split_{seed}"
+        pathbase = [Path(args.models_dir) / f"{name}.set{s}.tsv" for s in ["1", "2"]]
         missing = [p for p in pathbase if not p.exists()]
         if missing:
             raise FileNotFoundError(f"Expected files not found for {name}: {missing}")
@@ -46,9 +46,13 @@ def main():
 
     (BASEDIR / f"../results").mkdir(exist_ok=True, parents=True) # Make sure a results exists
 
-    dim_results = {dim: {} for dim in dims}
+    transfer_dim_results = {dim: {} for dim in dims}
     nodecode_dim_results = {dim: {} for dim in dims}
+    set1comp_dim_results = {dim: {} for dim in dims}
+    set2comp_dim_results = {dim: {} for dim in dims}
+
     dim_rmsd_results = {dim: {} for dim in dims}
+    dim_gene_recon_results = {dim: {} for dim in dims}
 
     for name, pathbase in mapping.items():
         rand_seed = int(name.replace("gene_split_", ""))
@@ -80,7 +84,7 @@ def main():
                 df1Embedded = model1.encode( df1Tensor )
                 df2Embedded = model2.encode( df2Tensor )
 
-            alignSet = np.random.choice( len(df1), 100, replace = False) # Do not want the same anchors
+            alignSet = np.random.choice( len(df1), args.anchors, replace = False) # Do not want the same anchors
             R, k = procrustes_scale( df1Embedded[alignSet].cpu().numpy(), df2Embedded[alignSet].cpu().numpy() )
 
             df1EmbeddedRotated = torch.matmul( df1Embedded, torch.tensor(R, dtype=dtype).to(device) ) * torch.tensor(k, dtype=dtype).to(device)
@@ -105,11 +109,11 @@ def main():
 
                 results_dict[dim][name] = results
 
-            train_rfs_calc_ba(dim_results, training_df=df2, transfer_df=df1EmbeddedRotatedDecoded)
-
-            if nodecode:
-                train_rfs_calc_ba(nodecode_dim_results, training_df=df2Embedded, transfer_df=df1EmbeddedRotated)
-
+            train_rfs_calc_ba(transfer_dim_results, training_df=df2, transfer_df=df1EmbeddedRotatedDecoded)
+            train_rfs_calc_ba(nodecode_dim_results, training_df=df2Embedded, transfer_df=df1EmbeddedRotated)
+            train_rfs_calc_ba(set1comp_dim_results, training_df = df1, transfer_df = df1EmbeddedDecoded) # Check df1 performance to later compare to df2, then see how df1 to df1EmbeddedDecoded compares to df1
+            train_rfs_calc_ba(set2comp_dim_results, training_df = df2, transfer_df = df2EmbeddedDecoded) # As long as df1 and df2 performance is similar, Isolate rotation. 
+            
             del model1, model2 # CLEAR MEM
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
@@ -122,17 +126,19 @@ def main():
             # own: Own Decoder Used        #
             ################################
     
-            rmsd_2raw_2embdec = [common.rmsd(df2.iloc[i].values, df2EmbeddedDecoded.iloc[i].values) for i in range(df2.shape[0])]
+            rmsd_1raw_1embdec = [common.rmsd(df1.iloc[i].values, df1EmbeddedDecoded.iloc[i].values) for i in range(df1.shape[0])]
             rmsd_2raw_1embrotdec = [common.rmsd(df2.iloc[i].values, df1EmbeddedRotatedDecoded.iloc[i].values) for i in range(df2.shape[0])] # Standard
             rmsd_2emb_1embrot = [common.rmsd(df2Embedded.iloc[i].values, df1EmbeddedRotated.iloc[i].values) for i in range(df2.shape[0])] # Nodecode
             rmsd_2embdec_1embrotdec = [common.rmsd(df2EmbeddedDecoded.iloc[i].values, df1EmbeddedRotatedDecoded.iloc[i].values) for i in range(df2.shape[0])]
 
             dim_rmsd_results[dim][name] = pd.DataFrame({
-                "rmsd_2raw_2embdec": rmsd_2raw_2embdec,
+                "rmsd_1raw_1embdec": rmsd_1raw_1embdec,
                 "rmsd_2raw_1embrotdec": rmsd_2raw_1embrotdec,
                 "rmsd_2emb_1embrot": rmsd_2emb_1embrot,
                 "rmsd_2embdec_1embrotdec": rmsd_2embdec_1embrotdec},
                 index=df2.index)
+
+            dim_gene_recon_results[dim][name] = (df2 - df1EmbeddedRotatedDecoded).abs().mean(axis=0)
 
     all_rmsd_data = []
     for dim in dims:
@@ -144,19 +150,31 @@ def main():
             all_rmsd_data.append(rmsd_df_copy)
 
     final_rmsd_df = pd.concat(all_rmsd_data, ignore_index=True) # RMSD
-    final_rmsd_df = final_rmsd_df[['dim', 'seed', 'sample', 'rmsd_2raw_2embdec', 'rmsd_2raw_1embrotdec', 'rmsd_2emb_1embrot', 'rmsd_2embdec_1embrotdec']]
+    final_rmsd_df = final_rmsd_df[['dim', 'seed', 'sample', 'rmsd_1raw_1embdec', 'rmsd_2raw_1embrotdec', 'rmsd_2emb_1embrot', 'rmsd_2embdec_1embrotdec']]
     
     for dim in dims: # RMSD
         dim_data = final_rmsd_df[final_rmsd_df['dim'] == dim]
-        dim_data.to_csv(BASEDIR / f"../results/tcga_genesplit_rmsd.{dim}.tsv", sep="\t", index=False)
-    
-    for dim in dims:
-        if nodecode:
-            with open(BASEDIR / f"../results/tcga_genesplit_nodecode.{dim}.json", "wt") as handle:
-                json.dump(nodecode_dim_results[dim], handle)
+        dim_data.to_csv(BASEDIR / f"{args.output_dir}/tcga_genesplit_rmsd.{dim}.tsv", sep="\t", index=False)
 
-        with open(BASEDIR / f"../results/tcga_genesplit.{dim}.json", "wt") as handle:
-            json.dump(dim_results[dim], handle)
+        # Gene reconstruction
+        mean_diff = pd.DataFrame(dim_gene_recon_results[dim]).mean(axis=1)
+        gene_recon_df = pd.DataFrame(
+            [mean_diff, mean_diff - mean_diff.mean()],
+            index=["mean_diff", "delta"])
+        gene_recon_df.to_csv(BASEDIR / f"{args.output_dir}/tcga_genesplit_gene_reconstruction.{dim}.tsv", sep="\t")
+
+    for dim in dims:
+        with open(BASEDIR / f"{args.output_dir}/tcga_genesplit_nodecode.{dim}.json", "wt") as handle:
+            json.dump(nodecode_dim_results[dim], handle)
+
+        with open(BASEDIR / f"{args.output_dir}/tcga_genesplit_set1comp.{dim}.json", "wt") as handle:
+            json.dump(set1comp_dim_results[dim], handle)
+
+        with open(BASEDIR / f"{args.output_dir}/tcga_genesplit_set2comp.{dim}.json", "wt") as handle:
+            json.dump(set2comp_dim_results[dim], handle)
+
+        with open(BASEDIR / f"{args.output_dir}/tcga_genesplit.{dim}.json", "wt") as handle:
+            json.dump(transfer_dim_results[dim], handle)
 
 if __name__ == "__main__":
     main()

@@ -20,9 +20,7 @@ def get_args():
     parser = argparse.ArgumentParser(description=" Anchor based alignment experiment for Base Genesplit. Iterates through dim, seed, anchors, classifiers, repeats. run_anchor_experiment -h for more details on the experiment function")
     parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/genesplit", help="Path to models/data directory")
-    parser.add_argument("-r", "--rootname", type=str, default="gene_split_", help="Root part of the filename to build from (e.g. 'gene_split_').")
-    parser.add_argument("-s", "--seeds", nargs="+", type=str, default=[42, 123, 456, 789, 101112], help="Seeds to evaluate (Ex: 123 456).")
-    parser.add_argument("--sets", nargs="+", default=["1", "2"], help="Filename set suffixes to use when building filenames (default: set1 set2).")
+    parser.add_argument("-se", "--seeds", nargs="+", type=str, default=[42, 123, 456, 789, 101112], help="Seeds to evaluate (Ex: 123 456).")
     parser.add_argument("-rp", "--repeats", type=int, default=30, help="Number of repeats (anchor sampling).")
     parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 5)) + list(range(100, 950, 50))), help="List of anchor counts to evaluate (Ex: 10, 15, 20, ..., 100, 150, ..., 1000).")
     parser.add_argument("-sr", "--save_rotation", type=bool, default=False, help="Whether to save the computed rotation matrices in the output JSON (Consumes Memory - Not Reccomended).")
@@ -126,8 +124,8 @@ def __main__():
 
         print(f"Running Experiment for Seed {seed} ({snum+1}/{len(seeds)})")
         print("Loading Data and Computing Alignment...")
-        df1 = common.load_expminmax_df(f"{args.models_dir}/{args.rootname}{seed}.set{args.sets[0]}.tsv").rename(index=lambda x: x[:12])
-        df2 = common.load_expminmax_df(f"{args.models_dir}/{args.rootname}{seed}.set{args.sets[1]}.tsv").rename(index=lambda x: x[:12])
+        df1 = common.load_expminmax_df(f"{args.models_dir}/gene_split_{seed}.set1.tsv").rename(index=lambda x: x[:12])
+        df2 = common.load_expminmax_df(f"{args.models_dir}/gene_split_{seed}.set2.tsv").rename(index=lambda x: x[:12])
 
         sharedSamples = df1.index.intersection(df2.index)
         align1 = pd.Index(sharedSamples)
@@ -175,10 +173,10 @@ def __main__():
 
         for dnum, dim in enumerate(dims):
             print(f"Loading Models for {dim} Latent Dims ({dnum+1}/{len(dims)})")
-            model1 = factory.load(f"{args.models_dir}/{args.rootname}{seed}.set{args.sets[0]}.{dim}.model", device=device, dtype=dtype).eval()
+            model1 = factory.load(f"{args.models_dir}/gene_split_{seed}.set1.{dim}.model", device=device, dtype=dtype).eval()
             model1._sampling = False
 
-            model2 = factory.load(f"{args.models_dir}/{args.rootname}{seed}.set{args.sets[1]}.{dim}.model", device=device, dtype=dtype).eval()
+            model2 = factory.load(f"{args.models_dir}/gene_split_{seed}.set2.{dim}.model", device=device, dtype=dtype).eval()
             model2._sampling = False
 
             dfLong = run_anchor_experiment(

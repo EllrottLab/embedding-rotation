@@ -10,24 +10,16 @@ from notebooks.common import json_to_df
 import matplotlib.pyplot as plt
 
 def get_args():
-    parser = argparse.ArgumentParser(description=" ")
+    parser = argparse.ArgumentParser(description="Add LAter")
     parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512, 768, 1024, 1280).")
     parser.add_argument("-j", "--jsonpath", type=str, default="../results/tcga_genesplit.{d}.json", help="Path to the json files output from Figure_1_pancan_performance.py (Ex: ../results/tcga_genesplit.{d}.json).")
     parser.add_argument("-t", "--tsvpath", type=str, default="../results/tcga_genesplit_rmsd.{d}.tsv", help="Path to the tsv files output from Figure_1_pancan_performance.py (Ex: ../results/tcga_genesplit_rmsd.{d}.tsv).")
-    parser.add_argument("-o", "--savepath", type=str, default="../figures/fig21_rmsd_recognition_by_dim.svg", help="Path to save the figure (Ex: ../figures/fig21_rmsd_recognition_by_dim.svg).")
+    parser.add_argument("-o", "--outfile", type=str, default="../figures/fig21_rmsd_recognition_by_dim.svg", help="Path to save the figure (Ex: ../figures/fig21_rmsd_recognition_by_dim.svg).")
     parser.add_argument("--nodecode", action="store_true", help="Flag to indicate if the json files passed to the jsonpath argument are from the nodecode experiment. Othersie, assumes regular (with reconstruction).")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
     return parser.parse_args()
 
-
-def prepare_data_21(dims = [64, 128, 256, 512, 768, 1024, 1280], 
-                 jsonpath = "../results/tcga_genesplit.{d}.json",
-                 tsvpath = "../results/tcga_genesplit_rmsd.{d}.tsv",
-                 savestats = False,
-                 nodecode:bool = False):
-    '''Prepares the data for Figure 2.1 by creating a combined DataFrame. Please pass the json and tsv pahts output from Figure_1_pancan_performance.py.'''
-    
-    def create_joined_df(json_path:str, tsv_path:str):
+def create_joined_df(json_path:str, tsv_path:str):
         '''Creates df containing the RMSD and the Transfer-Test-Balanced (Subtype Recognition) for each seed using the tcga_genesplit outputs from the Figure_1_pancan_performance.py'''
         df = json_to_df(json_path)
         counts = df.groupby("seed").size().to_frame("n")
@@ -36,20 +28,22 @@ def prepare_data_21(dims = [64, 128, 256, 512, 768, 1024, 1280],
         rmsd_df = pd.read_csv(tsv_path, delimiter="\t")
         rmsd_df["seed"] = rmsd_df["seed"].str.replace(r'^gene_split_', '', regex=True)
         rmsd_cols = [col for col in rmsd_df.columns if col.startswith('rmsd_')]
-        rmsd_series = rmsd_df.groupby('seed')[rmsd_cols].agg(lambda x: np.sqrt((x.values ** 2).mean()))
+        rmsd_series = rmsd_df.groupby('seed')[rmsd_cols].agg(lambda x: np.sqrt((x.values ** 2).mean())) # RMSD agg = RMSD Global. tsv has sample rows with rmsd cols already being per samp
         joined = sub_df.join(rmsd_series, on="seed")
         joined = joined.join(counts)
         return joined
 
-    """
-    def weighted_mean(df, value_cols, weight_col): # Should not need to be weighted, but just in case
-        '''Calculates weighted mean for the specified value columns using the specified weight column.'''
-        return pd.Series({
-            col: (df[col] * df[weight_col]).sum() / df[weight_col].sum()
-            for col in value_cols})
-    """
-
-    print("Preparing data for Figure 2.1...")
+def prepare_data_21(dims = [64, 128, 256, 512, 768, 1024, 1280], 
+                 jsonpath = "../results/tcga_genesplit.{d}.json",
+                 tsvpath = "../results/tcga_genesplit_rmsd.{d}.tsv",
+                 savestats = False,
+                 nodecode:bool = False):
+    '''
+    Prepares data for Figure 2.1. Returns (combined, means) DataFrames of per-seed RMSD and BA by dim.
+        - jsonpath/tsvpath: Path templates with {d} placeholder for Figure_1_pancan_performance.py outputs
+        - nodecode: Set True if using nodecode experiment JSON (default: False)
+        - savestats: Save means DataFrame as TSV (default: False)
+    '''
     dfs = {}
     for d in dims:
         json = jsonpath.format(d=d)
@@ -72,17 +66,18 @@ def prepare_data_21(dims = [64, 128, 256, 512, 768, 1024, 1280],
 
     return combined, means
 
-def create_figure21(combined,
+def create_figure_21(combined,
                      means, 
-                     savepath = "../figures/fig21_rmsd_recognition_by_dim.svg",
-                     pad = 0.01, 
+                     outfile = None, #"../figures/fig21_rmsd_recognition_by_dim.svg",
                      nodecode:bool = False,
                      color_a = "#d62728",
-                     color_b = "#1f77b4",
-                     save_fig: bool = True):
-    '''Cretes a dual-axis plot as described in README.md 2.1. Pass the combined and means df from the prepare_data_21 function. If a nodecode result (json) was passed to the prepare_data_21 function, set nodecode to True.'''
-
-    print("Creating Figure 2.1...")
+                     color_b = "#1f77b4"):
+    '''
+    Creates a dual-axis RMSD vs. subtype recognition plot as described in README.md 2.1.
+        - combined, means: DataFrames from prepare_data_21
+        - nodecode: Set True if nodecode results were passed to prepare_data_21 (default: False)
+        - outfile: Path to save figure (default: None -> No Save)
+    '''
     dims = combined["dim"].unique()
     seeds = combined.index.unique()
 
@@ -103,7 +98,7 @@ def create_figure21(combined,
         ax2.plot(x, seed_data["transfer_test_balanced"], color=color_b, alpha=0.1, linewidth=0.8)
         ax2.scatter(x, seed_data["transfer_test_balanced"], color=color_b, alpha=0.15, marker = "D", s=20)
 
-    ax1.plot(dims, means.loc[dims, rmsd_option], color=color_a, linewidth=2.5, zorder=5, linestyle="--")
+    ax1.plot(dims, means.loc[dims, rmsd_option], color=color_a, linewidth=2.5, zorder=5)
     ax2.plot(dims, means.loc[dims, "transfer_test_balanced"], color=color_b, linewidth=2.5, zorder=5)
 
     ax1.scatter(dims, means.loc[dims, rmsd_option], color=color_a, s=70, marker="o", zorder=6,
@@ -111,15 +106,17 @@ def create_figure21(combined,
                 
     ax2.scatter(dims, means.loc[dims, "transfer_test_balanced"], color=color_b, s=70, marker="D", zorder=6,
                 label="Mean BA (Transfer Test)")
+    
+    ax2.axhline(y=combined["test_balanced"].max(), color=color_b, linewidth=1.5, linestyle="--", label=f'Max Achieved BA {round(combined["test_balanced"].max(),3)}', zorder=4)
 
-    ax1.set_ylim(combined[rmsd_option].min() - pad, combined[rmsd_option].max() + pad)
-    ax2.set_ylim(combined["transfer_test_balanced"].min() - pad, combined["transfer_test_balanced"].max() + pad)
+    ax1.set_ylim(0.04, 0.2)  # combined[rmsd_option].min() - pad, combined[rmsd_option].max() + pad
+    ax2.set_ylim(0.4, 0.8)  # combined["transfer_test_balanced"].min() - pad, combined["transfer_test_balanced"].max() + pad
 
     ax1.set_xlabel("VAE Latent Dimensions", fontsize=14)
 
-    if nodecode:
+    if nodecode and (outfile is not None):
         ax1.set_ylabel("Alignment Error (RMSD)", color=color_a, fontsize=14)
-        savepath = savepath.replace(".svg", "_nodecode.svg")
+        outfile= outfile.replace(".svg", "_nodecode.svg")
     else:
         ax1.set_ylabel("Reconstruction Error (RMSD)", color=color_a, fontsize=14)
 
@@ -132,23 +129,23 @@ def create_figure21(combined,
 
     h1, l1 = ax1.get_legend_handles_labels()
     h2, l2 = ax2.get_legend_handles_labels()
-    ax1.legend(h1 + h2, l1 + l2, fontsize=10, loc="upper left")
+    fig.legend(h1 + h2, l1 + l2, fontsize=10, loc="lower center",
+               bbox_to_anchor=(0.5, -0.12), ncol=3, frameon=False)
 
     plt.grid(axis="y", color="lightgrey", alpha=0.5)
     plt.tight_layout()
 
-    if save_fig:
+    if outfile is not None:
         dpi = 300
-        print(f"Saving Figure 2.1 to {savepath}")
-        fig.savefig(savepath, dpi=dpi, bbox_inches="tight", format="svg")
+        fig.savefig(outfile, dpi=dpi, bbox_inches="tight", format="svg")
+        print(f"Saved Figure 2.1 to {outfile}")
 
     return fig
 
 def main():
-    """Main function to prepare data and create Figure 2.1. Please run Figure_1_pancan_performance.py first."""
     args = get_args()
     combined, means = prepare_data_21(dims=args.dims, jsonpath=args.jsonpath, tsvpath=args.tsvpath, savestats=args.savestats, nodecode=args.nodecode)
-    create_figure21(combined, means, savepath=args.savepath, nodecode=args.nodecode, save_fig=True)
+    create_figure_21(combined, means, outfile = args.outfile, nodecode=args.nodecode)
 
 if __name__ == "__main__":
     main()

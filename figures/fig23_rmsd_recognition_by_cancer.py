@@ -1,80 +1,146 @@
 #!/usr/bin/env python3
 
 import argparse
-import os 
-import sys 
+import os
+import sys
 import pandas as pd
-import numpy as np 
+import numpy as np
+import matplotlib.patches as mpatches
+from matplotlib.lines import Line2D
 sys.path.append(os.path.abspath(".."))
 from notebooks.common import load_tcga_types, json_to_df
 import matplotlib.pyplot as plt
 
 def get_args():
-    parser = argparse.ArgumentParser(description=" ")
+    parser = argparse.ArgumentParser(description="Add Later")
     parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512, 768, 1024, 1280).")
-    parser.add_argument("-j", "--jsonpath", type=str, default="../results/tcga_genesplit.{d}.json", help="Path to the json files output from Figure_1_pancan_performance.py (Ex: ../results/tcga_genesplit.{d}.json).")
-    parser.add_argument("-t", "--tsvpath", type=str, default="../results/tcga_genesplit_rmsd.{d}.tsv", help="Path to the tsv files output from Figure_1_pancan_performance.py (Ex: ../results/tcga_genesplit_rmsd.{d}.tsv).")
-    parser.add_argument("-o", "--savepath", type=str, default="../figures/fig23_rmsd_recognition_by_cancer.svg", help="Path to save the figure (Ex: ../figures/fig23_rmsd_recognition_by_cancer.svg).")
+    parser.add_argument("-r", "--resultsdir", type=str, default="../results", help="Directory containing json and tsv result files (Ex: ../results).")
+    parser.add_argument("-o", "--outfile", type=str, default="../figures/fig23_rmsd_recognition_by_cancer.svg", help="Path to save the figure (default: None -> No Save).")
     parser.add_argument("-m", "--metric", type=str, default="f1", help="Metric to evaluate for recognition (Currently: f1, recall).")
+    parser.add_argument("-s", "--s4path", type=str, default="../data/S4.csv", help="Path to Table S4 CSV (Ex: ../data/S4.csv).")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
+    parser.add_argument("-p", "--panel", type=str, default="original", choices=["original", "top"], help="Which panel to orient x-axis grouping with: 'original' (Original Diagnosis) or 'top' (Top Data Type). Default: original.")
     return parser.parse_args()
 
+def get_cancer_datatypes(s4path: str = "../data/S4.csv"):
+    '''Returns a DataFrame joining Top Model Input Data Type and Original Data Type per TCGA cancer cohort.'''
+    
+    original_diagnosis = {
+    "ESCC":     "iCluster",
+    "KIRCKICH": "Histology",
+    "UVM":      "COCA",
+    "PAAD":     "Other",
+    "TGCT":     "Histology",
+    "PRAD":     "Multiple",
+    "MESO":     "iCluster",
+    "CESC":     "iCluster",
+    "SKCM":     "Mutation",
+    "SARC":     "Histology",
+    "THYM":     "COCA",
+    "ACC":      "COCA",
+    "PCPG":     "mRNA",
+    "UCEC":     "Multiple",
+    "KIRP":     "COCA",
+    "LGGGBM":   "Multiple",
+    "BRCA":     "mRNA",
+    "OV":       "mRNA",
+    "LIHCCHOL": "Other",
+    "HNSC":     "Multiple",
+    "LUAD":     "mRNA",
+    "BLCA":     "mRNA",
+    "THCA":     "Mutation",
+    "LUSC":     "mRNA",
+    "GEA":      "Multiple",
+    "COADREAD": "Multiple"
+    }  # https://www.sciencedirect.com/science/article/pii/S153561082400477X?via%3Dihub#fig4
+    
+    tcga = pd.DataFrame(load_tcga_types())["type"].values
+    tcga = list(set([entry.split("_")[0] for entry in tcga]))
+
+    S4 = pd.read_csv(s4path, header=1)  # wget -O ../data/S4.xlsx https://ars.els-cdn.com/content/image/1-s2.0-S153561082400477X-mmc5.xlsx
+    S4 = S4[S4["Cancer Cohort"].isin(tcga)][["Cancer Cohort", "Top Model Input Data Type"]]
+
+    original_df = (pd.DataFrame(original_diagnosis.items(), columns=["Cancer Cohort", "Original Data Type"])
+                   .set_index("Cancer Cohort"))
+    joined = S4.join(original_df, on="Cancer Cohort")
+
+    missing = joined[joined["Original Data Type"].isna()]["Cancer Cohort"].tolist()
+    if missing:
+        raise ValueError(f"Missing original_diagnosis entries for: {missing}.\nDownload (wget -O ../data/S4.xlsx https://ars.els-cdn.com/content/image/1-s2.0-S153561082400477X-mmc5.xlsx) and convert to csv")
+
+    return joined
+
 def prepare_data_23(
-        dims:list = [1024],# Single Seed #[64, 128, 256, 512, 768, 1024, 1280],
-        jsonpath:str = "../results/tcga_genesplit.{d}.json",
-        tsvpath:str = "../results/tcga_genesplit_rmsd.{d}.tsv",
+        dims:list = [1024],
+        resultsdir:str = "../results",
+        jsonbase:str = "tcga_genesplit",
+        tsvbase:str = "tcga_genesplit_rmsd",
         metric:str = "f1",
         savestats:bool = False):
-    '''Prepares the data for Figure 2.3 by creating long-format DataFrames for the specified metric and RMSD. Please pass the json and tsv paths output from Figure_1_pancan_performance.py.'''
+    '''
+    Prepares data for Figure 2.3. Returns a DataFrame of per-tissue delta metric and RMSD across dims.
+        - resultsdir: Directory containing JSON and TSV outputs from Figure_1_pancan_performance.py
+        - metric: Recognition metric to evaluate; "f1" or "recall" (default: "f1")
+        - savestats: Save stats DataFrame as TSV (default: False)
+    '''    
     if metric not in ["f1", "recall"]:
         raise ValueError("Invalid metric specified. Please select 'f1' or 'recall'.")
 
-    print("Preparing data for Figure 2.3...")
     all_dfs = []
+    all_dfs_set1comp = []
     all_rmsd_dfs = []
 
     for dim in dims:
-        df = json_to_df(jsonpath.format(d=dim))
+        df = json_to_df(f"{resultsdir}/{jsonbase}.{dim}.json")
         df["dim"] = dim
         all_dfs.append(df)
-        
-        rmsd_df = pd.read_csv(tsvpath.format(d=dim), sep="\t", index_col=0)
+
+        df_s1c = json_to_df(f"{resultsdir}/{jsonbase}_set1comp.{dim}.json")
+        df_s1c["dim"] = dim
+        all_dfs_set1comp.append(df_s1c)
+
+        rmsd_df = pd.read_csv(f"{resultsdir}/{tsvbase}.{dim}.tsv", sep="\t", index_col=0)
         rmsd_df["dim"] = dim
         all_rmsd_dfs.append(rmsd_df)
 
-    all_dfs = pd.concat(all_dfs)
-    all_dfs.rename(columns={"cancer": "tissue"}, inplace=True)
+    def compute_delta(all_dfs_list):
+        all_dfs_concat = pd.concat(all_dfs_list)
+        all_dfs_concat.rename(columns={"cancer": "tissue"}, inplace=True)
 
-    test_cols = [c for c in all_dfs.columns if f"test_per_class_" in c and "transfer" not in c and c.endswith(f"_{metric}")]
-    transfer_cols = [c for c in all_dfs.columns if f"transfer_test_per_class_" in c and c.endswith(f"_{metric}")]
+        test_cols = [c for c in all_dfs_concat.columns if "test_per_class_" in c and "transfer" not in c and c.endswith(f"_{metric}")]
+        transfer_cols = [c for c in all_dfs_concat.columns if "transfer_test_per_class_" in c and c.endswith(f"_{metric}")]
 
-    test_long = all_dfs.melt(
-        id_vars=["seed", "fold", "dim", "tissue"], 
-        value_vars=test_cols, 
-        var_name="subtype", 
-        value_name="test")
+        test_long = all_dfs_concat.melt(
+            id_vars=["seed", "fold", "dim", "tissue"],
+            value_vars=test_cols,
+            var_name="subtype",
+            value_name="test")
 
-    transfer_long = all_dfs.melt(
-        id_vars=["seed", "fold", "dim", "tissue"], 
-        value_vars=transfer_cols, 
-        var_name="subtype", 
-        value_name="trans")
+        transfer_long = all_dfs_concat.melt(
+            id_vars=["seed", "fold", "dim", "tissue"],
+            value_vars=transfer_cols,
+            var_name="subtype",
+            value_name="trans")
 
-    test_long["subtype"] = test_long["subtype"].str.replace(f"test_per_class_", "").str.replace(f"_{metric}", "")
-    test_long = test_long[["seed", "fold", "dim", "tissue", "subtype", "test"]]
-    transfer_long["subtype"] = transfer_long["subtype"].str.replace(f"transfer_test_per_class_", "").str.replace(f"_{metric}", "")
-    transfer_long = transfer_long[["seed", "fold", "dim", "tissue", "subtype", "trans"]]
+        test_long["subtype"] = test_long["subtype"].str.replace("test_per_class_", "").str.replace(f"_{metric}", "")
+        test_long = test_long[["seed", "fold", "dim", "tissue", "subtype", "test"]]
+        transfer_long["subtype"] = transfer_long["subtype"].str.replace("transfer_test_per_class_", "").str.replace(f"_{metric}", "")
+        transfer_long = transfer_long[["seed", "fold", "dim", "tissue", "subtype", "trans"]]
 
-    latentstats_long = test_long.merge(transfer_long, on=["seed", "fold", "dim", "tissue", "subtype"], how="inner")
-    latentstats_long["delta"] = latentstats_long["trans"] - latentstats_long["test"] # NaN present for NA subtypes, but will be ignored in mean() below.
-    latentstats_long = latentstats_long.groupby(["tissue", "seed", "dim"])[["test", "trans", "delta"]].mean().reset_index() # Average to tissue, seed, dim level
+        merged = test_long.merge(transfer_long, on=["seed", "fold", "dim", "tissue", "subtype"], how="inner")
+        merged["delta"] = merged["trans"] - merged["test"]
+        return merged.groupby(["tissue", "seed", "dim"])[["test", "trans", "delta"]].mean().reset_index()
+
+    latentstats_long = compute_delta(all_dfs).rename(columns={"test": "test_standard", "trans": "trans_standard", "delta": "delta_standard"})
+    latentstats_set1comp = compute_delta(all_dfs_set1comp)[["tissue", "seed", "dim", "delta"]].rename(columns={"delta": "delta_set1comp"})
+    latentstats_long = latentstats_long.merge(latentstats_set1comp, on=["tissue", "seed", "dim"], how="left")
 
     rmsd_df = pd.concat(all_rmsd_dfs)
     rmsd_df.set_index("sample", inplace=True)
 
     tcga_types = load_tcga_types()
     pancan_samples = tcga_types.index.intersection(rmsd_df.index)
-    rmsd_pancan = rmsd_df.loc[rmsd_df.index.isin(pancan_samples)]#.drop(["seed"], axis=1) # RMSD
+    rmsd_pancan = rmsd_df.loc[rmsd_df.index.isin(pancan_samples)]
     rmsd_pancan_with_tissue = rmsd_pancan.copy()
     rmsd_pancan_with_tissue["tissue"] = rmsd_pancan_with_tissue.index.map(tcga_types.map(lambda x: x.split("_")[0]))
 
@@ -85,71 +151,155 @@ def prepare_data_23(
     stats_long = latentstats_long.merge(rmsd_pancan_with_tissue, on=["seed", "dim", "tissue"], how="inner").sort_values(["rmsd_2raw_1embrotdec"], ascending=True).reset_index(drop=True)
 
     if savestats:
-        if not os.path.exists("../benchmarking_stats"): 
+        if not os.path.exists("../benchmarking_stats"):
             os.makedirs("../benchmarking_stats")
         stats_long.to_csv("../benchmarking_stats/fig23_rmsd_recognition_by_cancer_stats.tsv", sep="\t", index=False)
 
-    return(stats_long)
+    return stats_long
 
-def create_figure23(
-        stats_long:pd.DataFrame,
-        metric:str = "f1",
-        savepath:str = "../figures/fig23_rmsd_recognition_by_cancer.svg",
+def create_figure_23(
+        df: pd.DataFrame,
+        metric: str = "f1",
+        outfile = None, #"../figures/fig23_rmsd_recognition_by_cancer.svg",
         color_a = "#d62728",
         color_b = "#1f77b4",
-        savefig:bool = True):
-    
-    '''Creates a dual-axis plot as desribed in README.md 2.3. Pass the long-format DataFrames from the prepare_data_23 function.'''
-    print("Creating Figure 2.3...")
+        color_c = "#2ca02c",
+        panel: str = "original"):
 
-    tissues = stats_long.groupby("tissue")["rmsd_2raw_1embrotdec"].mean().sort_values().index
+    '''
+    Creates a stacked subplot of per-cancer delta recognition and RMSD as described in README.md 2.3.
+        - df: DataFrame from prepare_data_23 (stats_long)
+        - metric: Metric label for y-axis (default: "f1")
+        - panel: X-axis grouping; "original" (Original Diagnosis) or "top" (Top Data Type In Prediction Tasks) (default: "original")
+        - outfile: Path to save figure (default: None -> No Save)
+    '''
+
+    datatype_colors = {
+    "iCluster":       "#4d4d4d",
+    "Histology":      "#f669b3",
+    "COCA":           "#999999",
+    "Mutation":       "#42bffe",
+    "mRNA":           "#f8a501",
+    "Other":          "#e5e5e5",
+    "Copy number":    "#20688b",
+    "DNA Methylation":"#43cd80",
+    "microRNA":       "#f67f04",
+    "Multiple":       "#d63939"
+    }  # https://www.sciencedirect.com/science/article/pii/S153561082400477X?via%3Dihub#fig4
+
+
+    FS_LABEL  = 11
+    FS_TICK   = 10
+    FS_LEGEND = 9
+
+    tissue_rmsd = df.groupby("tissue")["rmsd_2raw_1embrotdec"].mean()
+
+    joined = get_cancer_datatypes()
+    j = joined.set_index("Cancer Cohort")
+    tissue_df = pd.DataFrame({"rmsd": tissue_rmsd})
+    tissue_df["orig_diag"] = tissue_df.index.map(j["Original Data Type"])
+    tissue_df["top_diag"] = tissue_df.index.map(j["Top Model Input Data Type"])
+    sort_col = "top_diag" if panel == "top" else "orig_diag"
+    tissues = tissue_df.sort_values([sort_col, "rmsd"]).index
 
     x = np.arange(len(tissues))
-    offset = 0 # Gap between points
+    xlim = (-0.5, len(tissues) - 0.5)
 
-    fig, ax2 = plt.subplots(figsize=(8, 5))
-    ax1 = ax2.twinx()
-    for i, tissue in enumerate(tissues):
-        y = stats_long[stats_long["tissue"] == tissue]["rmsd_2raw_1embrotdec"]
-        x_vals = np.full(len(y), x[i] - offset)
-        
-        ax2.scatter(x_vals, y, alpha=0.3, color=color_a, s=5)
-        ax2.plot([x[i] - offset], [y.mean()], marker="_",
-                markersize=8, markeredgewidth=3, color=color_a)
-        
-    for i, tissue in enumerate(tissues):
-        # Delta on ax1 (right side)
-        y = stats_long[stats_long["tissue"] == tissue]["delta"]
-        x_vals = np.full(len(y), x[i] + offset)
-        
-        ax1.scatter(x_vals, y, alpha=0.3, color=color_b, s=5)
-        ax1.plot([x[i] + offset], [y.mean()], marker="_",
-                markersize=8, markeredgewidth=3, color=color_b)
-        ax1.axhline(y=0, color="grey", linestyle="--", linewidth=0.2, alpha=0.5)
+    with plt.rc_context({"font.family": "sans-serif", "font.size": FS_TICK}):
+        fig, axes = plt.subplots(
+            4, 1, figsize=(10, 6), sharex=True,
+            gridspec_kw={"height_ratios": [1.2, 1.2, 0.35, 0.35], "hspace": 0})
+        ax1, ax2, ax3, ax4 = axes
+        fig.subplots_adjust(top=0.97)
 
-    ax1.set_axisbelow(True)
-    ax2.set_axisbelow(True)
-    ax2.grid(color="lightgrey", axis="x")
-    ax1.set_ylabel(f"Δ Mean {metric.upper()}", color=color_b, size=14)
-    ax1.tick_params(axis='y', labelcolor=color_b, labelsize=12)
-    ax2.set_ylabel("Mean Reconstruction Error (RMSD)", color=color_a, size=14)
-    ax2.tick_params(axis='y', labelcolor=color_a, labelsize=12)
-    ax2.set_xticks(x)
-    ax2.set_xticklabels(tissues, size=12, rotation=90)
-    plt.tight_layout()
-    
-    if savefig:
-        dpi = 300
-        print(f"Saving Figure 2.3 to {savepath}")
-        fig.savefig(savepath, format="svg",bbox_inches="tight", dpi=dpi)
-    
+        for i, tissue in enumerate(tissues):
+            y = df[df["tissue"] == tissue]["delta_standard"]
+            ax1.scatter(np.full(len(y), x[i]), y, alpha=0.3, color=color_b, s=7)
+            ax1.hlines(y.mean(), x[i] - 0.5, x[i] + 0.5, colors=color_b, linewidth=3)
+
+        for i, tissue in enumerate(tissues):
+            y = df[df["tissue"] == tissue]["delta_set1comp"]
+            ax1.scatter(np.full(len(y), x[i]), y, alpha=0.3, color=color_c, s=7)
+            ax1.hlines(y.mean(), x[i] - 0.5, x[i] + 0.5, colors=color_c, linewidth=3)
+
+        ax1.axhline(y=0, color="black", linestyle="--", linewidth=1.5, alpha=0.8)
+
+        for i, tissue in enumerate(tissues):
+            y = df[df["tissue"] == tissue]["rmsd_2raw_1embrotdec"]
+            ax2.scatter(np.full(len(y), x[i]), y, alpha=0.3, color=color_a, s=7)
+            ax2.hlines(y.mean(), x[i] - 0.5, x[i] + 0.5, colors=color_a, linewidth=3)
+
+        ax1.set_ylim(bottom=np.floor(ax1.get_ylim()[0] * 10) / 10)
+        ax2.set_ylim(top=np.ceil(ax2.get_ylim()[1] * 100) / 100)
+
+        boundaries = np.arange(len(tissues) + 1) - 0.5
+        for ax in [ax1, ax2]:
+            ax.set_axisbelow(True)
+            ax.set_xlim(xlim)
+            ax.set_xticks(boundaries, minor=True)
+            ax.tick_params(axis="x", which="minor", length=0)
+            ax.grid(axis="x", which="minor", color="lightgrey", linewidth=0.5)
+
+
+        ax1.set_ylabel(f"Δ Mean {metric.upper()}", color="black", size=FS_LABEL)
+        ax1.tick_params(axis="y", labelcolor="black", labelsize=FS_TICK)
+        ax2.set_ylabel("Mean RMSD", color=color_a, size=FS_LABEL)
+        ax2.tick_params(axis="y", labelcolor=color_a, labelsize=FS_TICK)
+
+        series_handles = [
+            Line2D([0], [0], color=color_b, linewidth=3, label="Set1 Projected to Set2"),
+            Line2D([0], [0], color=color_c, linewidth=3, label="Set1 Reconstructed (No Rot.)"),
+            Line2D([0], [0], color=color_a, linewidth=3, label="Mean RMSD"),
+        ]
+
+        for strip_ax, ylabel, col in [
+            (ax3, "Top Data\nType",      "Top Model Input Data Type"),
+            (ax4, "Original\nDiagnosis", "Original Data Type"),
+        ]:
+            for i, tissue in enumerate(tissues):
+                dt = j.loc[tissue, col] if tissue in j.index else "Other"
+                strip_ax.add_patch(
+                    mpatches.Rectangle((i - 0.5, 0), 1, 1,
+                                       color=datatype_colors.get(dt, "#000000ff"), linewidth=0.5,
+                                       edgecolor="black"))
+            strip_ax.set_xlim(xlim)
+            strip_ax.set_ylim(0, 1)
+            strip_ax.set_yticks([0.5])
+            strip_ax.set_yticklabels([ylabel], size=FS_LEGEND)
+            strip_ax.tick_params(axis="y", length=0)
+            strip_ax.tick_params(axis="x", which="minor", length=0)
+            strip_ax.grid(axis="x", which="minor", color="lightgrey", linewidth=0.5)
+            strip_ax.spines["top"].set_visible(False)
+
+        ax2.spines["bottom"].set_visible(True)
+        ax3.spines["bottom"].set_visible(True)
+        ax3.spines["top"].set_visible(False)
+        ax4.spines["top"].set_visible(False)
+
+        ax4.set_xticks(x)
+        ax4.set_xticklabels(tissues, size=FS_TICK, rotation=90)
+
+        all_dt = set(j["Top Model Input Data Type"]) | set(j["Original Data Type"])
+        type_patches = [mpatches.Patch(color=datatype_colors[dt], label=dt)
+                        for dt in sorted(all_dt) if dt in datatype_colors]
+
+        type_leg = ax1.legend(handles=type_patches, bbox_to_anchor=(1.01, 1.0), loc="upper left",
+                              fontsize=FS_LEGEND, title="Data Type", title_fontsize=FS_LEGEND,
+                              frameon=False)
+        ax1.add_artist(type_leg)
+        ax2.legend(handles=series_handles, bbox_to_anchor=(1.01, 1.0), loc="upper left",
+                   fontsize=FS_LEGEND, title="Series", title_fontsize=FS_LEGEND, frameon=False)
+
+        if outfile is not None:
+            fig.savefig(outfile, format="svg", bbox_inches="tight", dpi=300)
+            print(f"Saved Figure 2.3 to {outfile}")
+
     return fig
 
 def main():
-    '''Main function to prepare data and create figure 2.3 (RNSD and Recognition by Cancer Subtype).'''
     args = get_args()
-    stats_long = prepare_data_23(dims=args.dims, jsonpath=args.jsonpath, tsvpath=args.tsvpath, metric=args.metric, savestats=args.savestats)
-    create_figure23(stats_long, savepath=args.savepath, savefig=True, metric=args.metric)
+    stats_long = prepare_data_23(dims=args.dims, resultsdir=args.resultsdir, metric=args.metric, savestats=args.savestats)
+    create_figure_23(df = stats_long, outfile=args.outfile, metric=args.metric, panel=args.panel)
 
 if __name__ == "__main__":
     main()

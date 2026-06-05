@@ -41,32 +41,35 @@ The gene split models are used for Figure 2. To generate them:
 nextflow build_gene_split_models.nf --outdir  models/genesplit/
 ```
 
-Generate performance statistics (for decode and nodecode). Note that genesplit_alignment_learning_curve.py may take some time to run.
+Generate performance statistics (for decode and nodecode) by running
+- [`Figure_1_pancan_performance.py`](notebooks/Figure_1_pancan_performance.py)
+- [`genesplit_alignment_learning_curve.py`](notebooks/genesplit_alignment_learning_curve.py)
+
+as shown below. Note this may take some time.
 ```bash
 ./notebooks/Figure_1_pancan_performance.py \
     -d 64 128 256 512 768 1024 1280 \ # dims (default)
     -m ../models/genesplit \ # models dir (default)
-    -r gene_split_ \ # model filename root (default)
     -s 42 123 456 789 101112 \ # seeds (default)
-    --sets 1 2 \ # sets (default)
-    --nodecode \ # Optional but Recommended: Also evaluate without decoding
+    -a 400 \ # anchors for Procrustes alignment (default: 100)
+    -o ../results \ # output directory (default)
+    --nodecode \ # Recommended: Also evaluate without decoding
 ```
 
 ```bash
 ./notebooks/genesplit_alignment_learning_curve.py \
     -d 64 128 256 512 768 1024 1280 \ # dims (default)
     -m ../models/genesplit \ # models dir (default)
-    -r gene_split_ \ # model filename root (default)
-    -s 42 123 456 789 101112 \ # seeds (default)
-    --sets 1 2 \ # sets (default)
+    -se 42 123 456 789 101112 \ # seeds (default)
     -rp 30 \ # anchor sampling repeats (default)
+    -rg range(10,100,5) + range(100,950,50) \ # anchor counts to evaluate (default)
+    -sr False \ # save rotation in JSON (default)
     -o ../results/tcga_genesplit_alignment_learning_curve.json \ # outfile (default)
 ```
+
 ## Panel 1: RMSD & subtype recognition (pan cancer) vs dimensions of VAE
 
-The necessary RMSD .tsv(s) and BA .json(s) are generated using ```Figure_1_pancan_performance.py```.
-
-To generate, run cells in section 2.1 of ```figures/benchmarking_figures.ipynb``` or, identically:
+The necessary RMSD .tsv(s) and BA .json(s) are generated using [`Figure_1_pancan_performance.py`](notebooks/Figure_1_pancan_performance.py). To create this figure, run cells in section 2.1 of [`benchmarking_figures.ipynb`](figures/benchmarking_figures.ipynb) or, identically:
 
 #### Regular (Raw vs Embedded, Rotated, Decoded):
 ```bash
@@ -91,9 +94,8 @@ To generate, run cells in section 2.1 of ```figures/benchmarking_figures.ipynb``
 
 ## Panel 2: Accuracy vs # of anchors (samples) used for rotational alignment
 
-The necessary .json is generated using ```notebooks/genesplit_alignment_learning_curve.py```. 
+The necessary .json is generated using [`genesplit_alignment_learning_curve.py`](notebooks/genesplit_alignment_learning_curve.py). To create this figure, run cells in section 2.2 of [`benchmarking_figures.ipynb`](figures/benchmarking_figures.ipynb) or, identically:
 
-To generate, run cells in section 2.2 of ```figures/benchmarking_figures.ipynb``` or, identically (two runs to match notebook output):
 
 #### By-dim figure:
 ```bash
@@ -112,53 +114,35 @@ To generate, run cells in section 2.2 of ```figures/benchmarking_figures.ipynb``
 ```
 ## Panel 3: Demonstrate per cancer RMSD and molecular subtype recognition (using best dimension from previous panel)
 
-The necessary RMSD .tsv(s) and BA .json(s) are generated using ```Figure_1_pancan_performance.py```. **Note:** Please replace ```<best_dim>``` with the best model size (dim) determined above. While multiple dims are supported, a single, best_dim is the intended use.
+The necessary result files (RMSD TSVs, transfer/set1comp/nodecode JSONs) are generated using [`Figure_1_pancan_performance.py`](notebooks/Figure_1_pancan_performance.py).  This figure also requires Table S4 (CSV format) at `../data/S4.csv`. To fetch this as `.xlsx`, reference Table S4 in [***Classification of non-TCGA cancer samples to TCGA molecular subtypes using compact feature sets***](https://doi.org/10.1016/j.ccell.2024.12.002), or run the following bash command to download directly.
+```bash
+wget -O ./data/S4.xlsx https://ars.els-cdn.com/content/image/1-s2.0-S153561082400477X-mmc5.xlsx
+```
 
-To generate, run cells in section 2.3 of ```figures/benchmarking_figures.ipynb``` or, identically: 
+To create this figure, run cells in section 2.3 of [`benchmarking_figures.ipynb`](figures/benchmarking_figures.ipynb) or, identically:
 
 ```bash
 ./figures/fig23_rmsd_recognition_by_cancer.py \
-    -d <best_dim> \ # dim (default: 64 128 256 512 768 1024 1280)
-    -j ../results/tcga_genesplit.{d}.json \ # json (default)
-    -t ../results/tcga_genesplit_rmsd.{d}.tsv \ # tsv (default)
+    -d 64 128 256 512 768 1024 1280 \ # dims (default)
+    -r ../results \ # results directory containing json and tsv files (default)
     -o ../figures/fig23_rmsd_recognition_by_cancer.svg \ # output (default)
     -m f1 \ # metric (default: f1; choices: f1, recall)
+    -s ../data/S4.csv \ # path to Table S4 CSV (default)
+    -p original \ # x-axis grouping: original (Original Diagnosis) or top (Top Data Type) (default: original)
     --savestats \ # Optional: save summary stats
 ```
 
-## Panel 4: Example based best and worst reconstructed values from single samples
+## Panel 4: Per-gene reconstruction difference across model dimensions
 
-The necessary RMSD .tsv(s) and BA .json(s) are generated using ```Figure_1_pancan_performance.py```. **Note:** Please replace ```<best_dim>``` with the best model size (dim) determined above. While multiple dims are supported, a single, best_dim is the intended use.
+The necessary gene reconstruction TSVs are generated using [`Figure_1_pancan_performance.py`](notebooks/Figure_1_pancan_performance.py). To create this figure, run cells in section 2.4 of [`benchmarking_figures.ipynb`](figures/benchmarking_figures.ipynb) or, identically:
 
-To generate, run cells in section 2.4 of ```figures/benchmarking_figures.ipynb``` or, identically:
 
-#### Raw UMAP (default):
 ```bash
 ./figures/fig24_reconstruction_performance.py \
-    -d <best_dim> \ # dim (default: 64 128 256 512 768 1024 1280)
-    -t ../results_single_rmsd/tcga_genesplit_rmsd.{d}.tsv \ # tsv template (default)
-    -u ../data/tcga.tumor.hugo.tsv \ # raw data (default)
-    --mode both \ # choices: table, figure, both (default: both)
-    --save \ # Optional: save outputs (figure + table when mode both)
-    --show \ # Optional: show/print stat outputs
-    -of ../figures/fig24_reconstruction_performance.svg \ # Optional: override path
-    -ot ../benchmarking_stats/fig24_reconstruction_performance.tsv \ # Optional: override path
+    -d 64 128 256 512 768 1024 1280 \ # dims (default)
+    -t ../results/tcga_genesplit_gene_reconstruction.{d}.tsv \ # tsv template (default)
+    -o ../figures/fig24_reconstruction_performance.svg \ # output (default)
 ```
-#### Embedded UMAP (replace < >):
-```bash
-./figures/fig24_reconstruction_performance.py \
-    -d <best_dim> \ # dim (default: 64 128 256 512 768 1024 1280)
-    -t ../results_single_rmsd/tcga_genesplit_rmsd.{d}.tsv \ # tsv template (default)
-    -u ../models/genesplit/gene_split_<seed>.set<set>.<dim>.model.latent_mu.tsv \ # embedded data (mu)
-    --embedded \ # flag: pass embedded/latent stats
-    --mode both \ # choices: table, figure, both (default: both)
-    --save \ # Optional: save outputs
-    --show \ # Optional: show/print stat outputs
-    -of ../figures/fig24_reconstruction_performance<seed_set_dim>.svg \ # Optional: override path 
-    -ot ../benchmarking_stats/fig24_reconstruction_performance<seed_set_dim>.tsv \ # Optional: override path 
-```
-
-#### **NOTE:** For a paneled UMAP figure across all dims and seeds, see the commented  cell in section 2.4 of ```figures/benchmarking_figures.ipynb```.
 
 ---
 

@@ -8,38 +8,39 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 def get_args():
-    parser = argparse.ArgumentParser(description=" ")
+    parser = argparse.ArgumentParser(description="Add later")
     parser.add_argument("-j", "--jsonpath", type=str, default="../results/tcga_genesplit_alignment_learning_curve.json", help="Path to the json files output from genesplit_alignment_learning_curve.py (Ex: ../results/tcga_genesplit_alignment_learning_curve.json).")
-    parser.add_argument("-o", "--savepath", type=str, default="../figures/fig22_accuracy_by_anchor.svg", help="Path to save the figure (Ex: ../figures/fig22_accuracy_by_anchor.svg).")
+    parser.add_argument("-o", "--outfile", type=str, default="../figures/fig22_accuracy_by_anchor.svg", help="Path to save the figure or None to skip.(Ex: ../figures/fig22_accuracy_by_anchor.svg).")
     parser.add_argument("--meanfig", action="store_true", help="Generate the mean plot (rather than by dim).")
-    parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
+    parser.add_argument("--savestats", action="store_true", help="Save the stats output from prepare_data (default: No Save).")
     return parser.parse_args()
 
-
-def prepare_data_22(jsonpath:str = "../results/tcga_genesplit_alignment_learning_curve.json",
-                    savestats: bool = False):
-    '''Prepares the data for Figure2.2 by creating an dim_mean_anchor and ovr_mean_anchor DataFrame. Please pass the json path output from genesplit_alignment_learning_curve.py.'''
-    print("Preparing data for Figure 2.2...")
+def load_learning_curve(jsonpath: str) -> pd.DataFrame:
+    '''Load a learning curve JSON of shape shape: {"data": {dim: {seed or "no-seed": [records]}}} into a flat DataFrame.'''
     with open(jsonpath) as f:
         doc = json.load(f)
-
-    data = doc.get("data", doc)  #nested data
-
+    data = doc.get("data", doc)
     rows = []
-    for dim_str, records in data.items():
-        dim = int(dim_str)
-        for seed_str, record_list in records.items():
-            seed = int(seed_str)
-            for record in record_list:
-                ba = float(record.get("ba", float("nan")))
-                num_anchors = int(record.get("num_anchors", 0)) #len(R) if (R is not None and hasattr(R, "__len__")) else 0
-                rows.append({
-                    "dim": dim,
-                    "seed": seed,
-                    "num_anchors": num_anchors,
-                    "ba": ba})
+    for dim_val in data.values():
+        for records in dim_val.values():
+            rows.extend(records)
+    df = pd.DataFrame(rows)
+    if "rotation" in df.columns:
+        df = df.drop(columns=["rotation"])
+    return df
 
-    acc_by_anchor = pd.DataFrame(rows)
+
+def get_rootname(jsonpath: str) -> str:
+    return os.path.basename(jsonpath).split("_alignment_learning_curve")[0]
+
+def prepare_data(jsonpath: str = "../results/tcga_genesplit_alignment_learning_curve.json", savestats: bool = False, statpath = None):
+    '''
+    Prepares data for Figure 2.2 and 3.1 by creating a df containing the mean BA for each dim by number of anchors and a df containing the overall mean BA by number of anchors.
+        - jsonpath: JSON output from genesplit_alignment_learning_curve.py or metabric_alignment_learning_curve.py
+        - savestats: Save overall mean accuracy by anchor as tsv (default = False)
+        - statpath: Override default stat save path (default: auto-derived from jsonpath)
+    '''
+    acc_by_anchor = load_learning_curve(jsonpath)
 
     dim_mean_anchor = acc_by_anchor.groupby(['dim','num_anchors'])['ba'].agg(['mean','std','count']).reset_index()
     dim_mean_anchor['se'] = dim_mean_anchor['std'] / np.sqrt(dim_mean_anchor['count'])
@@ -48,29 +49,32 @@ def prepare_data_22(jsonpath:str = "../results/tcga_genesplit_alignment_learning
     ovr_mean_anchor = acc_by_anchor.groupby(['num_anchors'])['ba'].agg(['mean','std','count']).reset_index()
 
     if savestats:
-        if not os.path.exists("../benchmarking_stats"): 
-            os.makedirs("../benchmarking_stats")
-        ovr_mean_anchor.to_csv("../benchmarking_stats/fig22_accuracy_by_anchor.tsv", sep = "\t", index=False)
+        if statpath is None:
+            statpath = f"../benchmarking_stats/{get_rootname(jsonpath)}_accuracy_by_anchor.tsv"
+        ovr_mean_anchor.to_csv(statpath, sep="\t", index=False)
     
     return dim_mean_anchor, ovr_mean_anchor
 
-def create_figure22(df,
-                    meanfig: bool = False,
-                    savepath: str = "../figures/fig22_accuracy_by_anchor.svg",
-                    save_fig: bool = True):
-    '''Creates a figure of mean balanced accuracy by number of anchors for each latent dimension as described in README.md 2.2, OR the overall mean balanced accuracy by number of anchors. Pass the dim_mean_anchor and ovr_mean_anchor DataFrames from prepare_data_22.'''
-    
+def create_figure(df, meanfig: bool = False, outfile = None):
+    '''
+    Creates a learning curve plot as described in README.md 2.2 and 3.1.
+        - df: Pass dim_mean_anchor (meanfig=False) or ovr_mean_anchor (meanfig=True) from prepare_data
+        - meanfig: Plot overall mean curve instead of by-dim (default: False)
+        - outfile: Path to save figure (default: None -> No Save)
+    '''
+    if meanfig and "Latent Dim" in df.columns:
+        raise ValueError("meanfig=True expects ovr_mean_anchor, not dim_mean_anchor.")
+    if not meanfig and "Latent Dim" not in df.columns:
+        raise ValueError("meanfig=False expects dim_mean_anchor, not ovr_mean_anchor.")
+
     fig = plt.figure(figsize=(8,5))
 
     whichfig = ""
-
     if meanfig:
         whichfig = "_mean"
-        print("Creating Figure 2.2 (Mean)...")
         plt.plot(df['num_anchors'], df['mean'], marker='o', color = "black") # sns for pal
 
     else:
-        print("Creating Figure 2.2 (Mean by Dim)...")
         for dim, g in df.groupby('Latent Dim'):
             plt.plot(g['num_anchors'], g['mean'], label=str(dim), marker='o', alpha=0.6) # Import sns if palette is desired
         plt.legend(title='Latent Dim', loc='lower right')
@@ -82,21 +86,19 @@ def create_figure22(df,
     plt.grid(color="lightgrey")
     plt.tight_layout()
     
-    if save_fig:
-        savepath = savepath.replace(".svg", f"{whichfig}.svg")
+    if outfile is not None:
+        savepath = outfile.replace(".svg", f"{whichfig}.svg")
         dpi = 300
-        print(f"Saving Figure 2.2 to {savepath}")
         plt.savefig(savepath, format="svg",bbox_inches="tight", dpi=dpi)
+        print(f"Saved Figure as {savepath}")
 
     return fig
 
 def main():
-    '''Main function to prepare data and create figure 2.2 (accuracy by number of anchors for rotational alignment).'''
     args = get_args()
-    dim_mean_anchor, ovr_mean_anchor = prepare_data_22(jsonpath=args.jsonpath, savestats=args.savestats)
+    dim_mean_anchor, ovr_mean_anchor = prepare_data(jsonpath=args.jsonpath, savestats=args.savestats)
     df = ovr_mean_anchor if args.meanfig else dim_mean_anchor
-    create_figure22(df, meanfig=args.meanfig, savepath=args.savepath, save_fig=True)
-    
+    create_figure(df, meanfig=args.meanfig, outfile=args.outfile)
 
 if __name__ == "__main__":
     main()
