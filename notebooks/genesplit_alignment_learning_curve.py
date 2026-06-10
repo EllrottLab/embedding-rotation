@@ -117,6 +117,7 @@ def __main__():
     seeds = args.seeds
     dims = args.dims
     tcgaTypes = common.load_tcga_types()
+    seed_benchmark_ba = {}
 
     for snum, seed in enumerate(seeds):
         randSeed = int(seed)
@@ -144,6 +145,7 @@ def __main__():
 
         clsDict = {}
         testIndicesDict = {}
+        holdout_ba = []
 
         for tissue in tissues:
             print(f"\tTraining classifiers for tissue: {tissue}")
@@ -167,9 +169,12 @@ def __main__():
                 clf.fit(xTrain, yTrain)
                 clsArrayTissue.append(clf)
                 testIndicesList.append(xTest.index)
+                holdout_ba.append(balanced_accuracy_score(yTest, clf.predict(xTest)))
 
             clsDict[tissue] = clsArrayTissue
             testIndicesDict[tissue] = testIndicesList
+
+        seed_benchmark_ba[seed] = float(np.mean(holdout_ba))
 
         for dnum, dim in enumerate(dims):
             print(f"Loading Models for {dim} Latent Dims ({dnum+1}/{len(dims)})")
@@ -205,6 +210,7 @@ def __main__():
                 docPartial = {
                     "description": "Genesplit learning curves from increasing number of alignment points (per-tissue, 10-fold)",
                     "source": "genesplit_alignment_learning_curve",
+                    "benchmark_ba": max(seed_benchmark_ba.values()),
                     "data": anchorDFList}
                 with open(outpath, "w") as handle:
                     json.dump(docPartial, handle)
@@ -214,6 +220,7 @@ def __main__():
     doc = {
         "description": "Genesplit learning curves from increasing number of alignment points (per-tissue, 10-fold)",
         "source": "genesplit_alignment_learning_curve",
+        "benchmark_ba": max(seed_benchmark_ba.values()),
         "data": anchorDFList}
     try:
         with open(outpath, "w") as handle:

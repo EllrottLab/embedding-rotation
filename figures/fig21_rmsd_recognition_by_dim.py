@@ -54,7 +54,7 @@ def prepare_data_21(dims = [64, 128, 256, 512, 768, 1024, 1280],
     if (combined.groupby("seed")["n"].nunique() > 1).any():
         raise ValueError("Error: Sample size 'n' is not consistant across seeds. Please review your data, and, if necessary, edit this code.")
                          
-    means = combined.groupby("dim")[["transfer_test_balanced", "test_balanced", "rmsd_2emb_1embrot", "rmsd_2raw_1embrotdec"]].mean()
+    means = combined.groupby("dim")[["transfer_test_balanced", "test_balanced", "rmsd_2emb_1embrot", "rmsd_2raw_1embrotdec", "rmsd_2raw_2embdec"]].mean()
 
     if savestats:
         if not os.path.exists("../benchmarking_stats"): 
@@ -94,7 +94,6 @@ def create_figure_21(combined,
         
         ax1.plot(x, seed_data[rmsd_option], color=color_a, alpha=0.1, linewidth=0.8)
         ax1.scatter(x, seed_data[rmsd_option], color=color_a, alpha=0.15, marker = "o", s=20)
-        
         ax2.plot(x, seed_data["transfer_test_balanced"], color=color_b, alpha=0.1, linewidth=0.8)
         ax2.scatter(x, seed_data["transfer_test_balanced"], color=color_b, alpha=0.15, marker = "D", s=20)
 
@@ -106,31 +105,30 @@ def create_figure_21(combined,
                 
     ax2.scatter(dims, means.loc[dims, "transfer_test_balanced"], color=color_b, s=70, marker="D", zorder=6,
                 label="Mean BA (Transfer Test)")
-    
+
     ax2.axhline(y=combined["test_balanced"].max(), color=color_b, linewidth=1.5, linestyle="--", label=f'Max Achieved BA {round(combined["test_balanced"].max(),3)}', zorder=4)
 
     ax1.set_ylim(0.04, 0.2)  # combined[rmsd_option].min() - pad, combined[rmsd_option].max() + pad
     ax2.set_ylim(0.4, 0.8)  # combined["transfer_test_balanced"].min() - pad, combined["transfer_test_balanced"].max() + pad
+    ax1.set_xlabel("Model Latent Dimensions", fontsize=14)
 
-    ax1.set_xlabel("VAE Latent Dimensions", fontsize=14)
-
-    if nodecode and (outfile is not None):
-        ax1.set_ylabel("Alignment Error (RMSD)", color=color_a, fontsize=14)
-        outfile= outfile.replace(".svg", "_nodecode.svg")
+    if nodecode:
+        ax1.set_ylabel("Error (RMSD)", color=color_a, fontsize=14)
+        if outfile is not None:
+            outfile = outfile.replace(".svg", "_nodecode.svg")
     else:
         ax1.set_ylabel("Reconstruction Error (RMSD)", color=color_a, fontsize=14)
+        ax1.axhline(y=combined["rmsd_2raw_2embdec"].min(), color=color_a, linewidth=1.5, linestyle="--", label=f'Baseline RMSD {round(combined["rmsd_2raw_2embdec"].min(),3)}', zorder=4)
 
     ax2.set_ylabel("Subtype Recognition (Mean BA)", color=color_b, fontsize=14)
-
     ax1.tick_params(axis="y", labelcolor=color_a, labelsize=12)
     ax2.tick_params(axis="y", labelcolor=color_b, labelsize=12)
     ax1.set_xticks(dims)
     ax1.set_xticklabels(dims, fontsize=12)
-
     h1, l1 = ax1.get_legend_handles_labels()
     h2, l2 = ax2.get_legend_handles_labels()
     fig.legend(h1 + h2, l1 + l2, fontsize=10, loc="lower center",
-               bbox_to_anchor=(0.5, -0.12), ncol=3, frameon=False)
+               bbox_to_anchor=(0.5, -0.12), ncol=2, frameon=False)
 
     plt.grid(axis="y", color="lightgrey", alpha=0.5)
     plt.tight_layout()

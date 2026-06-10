@@ -54,12 +54,16 @@ def run_anchor_experiment(direction,
         y = tcgaSubtypes[tcgaSamples]
 
     cls_array = []
+    holdout_ba = []
     print("Training Classifiers with 10-fold cross-validation...")
     for fold_idx in range(10):
-        xtrain, _, ytrain, _ = train_test_split(x, y, test_size=0.2, random_state=fold_idx)
+        xtrain, xtest, ytrain, ytest = train_test_split(x, y, test_size=0.2, random_state=fold_idx)
         clf = RandomForestClassifier(random_state=fold_idx)
         clf.fit(xtrain, ytrain)
         cls_array.append(clf)
+        holdout_ba.append(balanced_accuracy_score(ytest, clf.predict(xtest)))
+
+    benchmark_ba = float(np.mean(holdout_ba))
 
     for dnum, dim in enumerate(dims):
         print(f"Loading Models for {dim} Latent Dims ({dnum+1}/{len(dims)})")
@@ -119,6 +123,7 @@ def run_anchor_experiment(direction,
             doc = {
                 "description": "Metabric alignment learning curves from increasing number of anchor points (10-fold classifiers)",
                 "source": "metabric_alignment_learning_curve",
+                "benchmark_ba": benchmark_ba,
                 "data": results}
             with open(outpath, "w") as handle:
                 json.dump(doc, handle)

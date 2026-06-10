@@ -44,7 +44,7 @@ def main():
 
         mapping[name] = pathbase
 
-    (BASEDIR / f"../results").mkdir(exist_ok=True, parents=True) # Make sure a results exists
+    (BASEDIR / args.output_dir).mkdir(exist_ok=True, parents=True) # Make sure a results exists
 
     transfer_dim_results = {dim: {} for dim in dims}
     nodecode_dim_results = {dim: {} for dim in dims}
@@ -130,12 +130,14 @@ def main():
             rmsd_2raw_1embrotdec = [common.rmsd(df2.iloc[i].values, df1EmbeddedRotatedDecoded.iloc[i].values) for i in range(df2.shape[0])] # Standard
             rmsd_2emb_1embrot = [common.rmsd(df2Embedded.iloc[i].values, df1EmbeddedRotated.iloc[i].values) for i in range(df2.shape[0])] # Nodecode
             rmsd_2embdec_1embrotdec = [common.rmsd(df2EmbeddedDecoded.iloc[i].values, df1EmbeddedRotatedDecoded.iloc[i].values) for i in range(df2.shape[0])]
+            rmsd_2raw_2embdec = [common.rmsd(df2.iloc[i].values, df2EmbeddedDecoded.iloc[i].values) for i in range(df2.shape[0])]
 
             dim_rmsd_results[dim][name] = pd.DataFrame({
                 "rmsd_1raw_1embdec": rmsd_1raw_1embdec,
                 "rmsd_2raw_1embrotdec": rmsd_2raw_1embrotdec,
                 "rmsd_2emb_1embrot": rmsd_2emb_1embrot,
-                "rmsd_2embdec_1embrotdec": rmsd_2embdec_1embrotdec},
+                "rmsd_2embdec_1embrotdec": rmsd_2embdec_1embrotdec,
+                "rmsd_2raw_2embdec": rmsd_2raw_2embdec},
                 index=df2.index)
 
             dim_gene_recon_results[dim][name] = (df2 - df1EmbeddedRotatedDecoded).abs().mean(axis=0)
@@ -150,7 +152,7 @@ def main():
             all_rmsd_data.append(rmsd_df_copy)
 
     final_rmsd_df = pd.concat(all_rmsd_data, ignore_index=True) # RMSD
-    final_rmsd_df = final_rmsd_df[['dim', 'seed', 'sample', 'rmsd_1raw_1embdec', 'rmsd_2raw_1embrotdec', 'rmsd_2emb_1embrot', 'rmsd_2embdec_1embrotdec']]
+    final_rmsd_df = final_rmsd_df[['dim', 'seed', 'sample', 'rmsd_1raw_1embdec', 'rmsd_2raw_1embrotdec', 'rmsd_2emb_1embrot', 'rmsd_2embdec_1embrotdec', 'rmsd_2raw_2embdec']]
     
     for dim in dims: # RMSD
         dim_data = final_rmsd_df[final_rmsd_df['dim'] == dim]

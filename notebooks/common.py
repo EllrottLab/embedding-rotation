@@ -6,10 +6,13 @@ Helper functions that are used by multiple notebooks
 import os
 import pandas as pd
 import numpy as np
+from pathlib import Path
 
 from tqdm import tqdm
 
 from embkit.preprocessing import ExpMinMaxScaler, MinMaxScaler
+from embkit.files import H5Reader
+from embkit.preprocessing import get_dataset_nonzero_mask
 
 from sklearn.model_selection import StratifiedKFold
 from sklearn.ensemble import RandomForestClassifier
@@ -27,7 +30,6 @@ def load_expminmax_df(path):
     return normDF
 
 def load_tcga_brca_rna(path="../data/tcga.tumor.hugo.tsv"):
-    # Added the option to specify the path
     tcgaTypes = pd.read_csv(BASEDIR + "../data/gdan_labels.tsv", 
                             sep="\t", index_col=0, 
                             header=None, names=["type"])["type"]
@@ -48,7 +50,6 @@ def load_tcga_rna():
     tcgaDF = pd.read_csv(BASEDIR + "../data/tcga.tumor.hugo.tsv", sep="\t", index_col=0)
     tcgaDF = tcgaDF.rename(index=lambda x:x[:12])
     tcgaDF = tcgaDF.loc[ ~tcgaDF.index.duplicated(keep="first") ]
-
     norm = ExpMinMaxScaler()
     norm.fit(tcgaDF)
     tcgaNormDF = pd.DataFrame( norm.transform(tcgaDF), index=tcgaDF.index, columns=tcgaDF.columns)
@@ -71,7 +72,7 @@ def load_metabric_subtypes():
     mbClinical = pd.read_csv(BASEDIR + "../data/brca_metabric/data_clinical_patient.txt", sep="\t", index_col=0)[5:]
     mbSubtypes = mbClinical["Pam50 + Claudin-low subtype"].dropna()
     # remove subtypes not in TCGA
-    mbSubtypes = mbSubtypes[ ~mbSubtypes.isin([ "claudin-low", "Normal" ])]
+    mbSubtypes = mbSubtypes[ ~mbSubtypes.isin([ "claudin-low", "Normal", "NC" ])]
     return mbSubtypes
 
 def load_tcga_brca_subtypes():

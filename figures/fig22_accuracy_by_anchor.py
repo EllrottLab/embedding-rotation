@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 
 import argparse
-import json 
-import os 
+import json
+import os
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
@@ -15,11 +15,13 @@ def get_args():
     parser.add_argument("--savestats", action="store_true", help="Save the stats output from prepare_data (default: No Save).")
     return parser.parse_args()
 
-def load_learning_curve(jsonpath: str) -> pd.DataFrame:
-    '''Load a learning curve JSON of shape shape: {"data": {dim: {seed or "no-seed": [records]}}} into a flat DataFrame.'''
+def load_learning_curve(jsonpath: str):
+    '''Load a learning curve JSON of shape {"benchmark_ba": float, "data": {dim: {seed or "no-seed": [records]}}}
+    into a flat DataFrame plus the benchmark_ba reference value (or None if absent).'''
     with open(jsonpath) as f:
         doc = json.load(f)
     data = doc.get("data", doc)
+    benchmark_ba = doc.get("benchmark_ba")
     rows = []
     for dim_val in data.values():
         for records in dim_val.values():
@@ -27,7 +29,7 @@ def load_learning_curve(jsonpath: str) -> pd.DataFrame:
     df = pd.DataFrame(rows)
     if "rotation" in df.columns:
         df = df.drop(columns=["rotation"])
-    return df
+    return df, benchmark_ba
 
 
 def get_rootname(jsonpath: str) -> str:
@@ -40,7 +42,7 @@ def prepare_data(jsonpath: str = "../results/tcga_genesplit_alignment_learning_c
         - savestats: Save overall mean accuracy by anchor as tsv (default = False)
         - statpath: Override default stat save path (default: auto-derived from jsonpath)
     '''
-    acc_by_anchor = load_learning_curve(jsonpath)
+    acc_by_anchor, benchmark_ba = load_learning_curve(jsonpath)
 
     dim_mean_anchor = acc_by_anchor.groupby(['dim','num_anchors'])['ba'].agg(['mean','std','count']).reset_index()
     dim_mean_anchor['se'] = dim_mean_anchor['std'] / np.sqrt(dim_mean_anchor['count'])
@@ -52,10 +54,10 @@ def prepare_data(jsonpath: str = "../results/tcga_genesplit_alignment_learning_c
         if statpath is None:
             statpath = f"../benchmarking_stats/{get_rootname(jsonpath)}_accuracy_by_anchor.tsv"
         ovr_mean_anchor.to_csv(statpath, sep="\t", index=False)
-    
-    return dim_mean_anchor, ovr_mean_anchor
 
-def create_figure(df, meanfig: bool = False, outfile = None):
+    return dim_mean_anchor, ovr_mean_anchor, benchmark_ba
+
+def create_figure(df, meanfig: bool = False, outfile = None, benchmark_ba: float = None):
     '''
     Creates a learning curve plot as described in README.md 2.2 and 3.1.
         - df: Pass dim_mean_anchor (meanfig=False) or ovr_mean_anchor (meanfig=True) from prepare_data
@@ -77,6 +79,14 @@ def create_figure(df, meanfig: bool = False, outfile = None):
     else:
         for dim, g in df.groupby('Latent Dim'):
             plt.plot(g['num_anchors'], g['mean'], label=str(dim), marker='o', alpha=0.6) # Import sns if palette is desired
+
+    if benchmark_ba is not None:
+        plt.axhline(y=benchmark_ba, color="black", linewidth=1.5, linestyle="--")
+
+    if meanfig:
+        if benchmark_ba is not None:
+            plt.legend(loc='lower right')
+    else:
         plt.legend(title='Latent Dim', loc='lower right')
 
     plt.xlabel("Anchors for Rotational Alignment", size = 14)
@@ -84,6 +94,7 @@ def create_figure(df, meanfig: bool = False, outfile = None):
     plt.yticks(size=12)
     plt.xticks(size=12)
     plt.grid(color="lightgrey")
+    plt.ylim(0.3, 0.75)
     plt.tight_layout()
     
     if outfile is not None:
@@ -96,9 +107,9 @@ def create_figure(df, meanfig: bool = False, outfile = None):
 
 def main():
     args = get_args()
-    dim_mean_anchor, ovr_mean_anchor = prepare_data(jsonpath=args.jsonpath, savestats=args.savestats)
+    dim_mean_anchor, ovr_mean_anchor, benchmark_ba = prepare_data(jsonpath=args.jsonpath, savestats=args.savestats)
     df = ovr_mean_anchor if args.meanfig else dim_mean_anchor
-    create_figure(df, meanfig=args.meanfig, outfile=args.outfile)
+    create_figure(df, meanfig=args.meanfig, outfile=args.outfile, benchmark_ba=benchmark_ba)
 
 if __name__ == "__main__":
     main()
