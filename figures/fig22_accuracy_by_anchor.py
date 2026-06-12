@@ -94,7 +94,8 @@ def create_figure(df, meanfig: bool = False, outfile = None, benchmark_ba: float
     plt.yticks(size=12)
     plt.xticks(size=12)
     plt.grid(color="lightgrey")
-    plt.ylim(0.3, 0.75)
+    ymax = 0.85 #0.75 if benchmark_ba is None else max(0.75, benchmark_ba + 0.05)
+    plt.ylim(0.3, ymax)
     plt.tight_layout()
     
     if outfile is not None:

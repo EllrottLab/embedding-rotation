@@ -25,7 +25,7 @@ def create_figure_33(df, outfile = None, report:bool = False):
     if df.columns.tolist() != ["True", "Embedded", "Decoded"]:
         raise ValueError("To create Sankey, df must have three columns: 'True', 'Embedded', 'Decoded'.")
 
-    color_map = {'LumA': '#1f77b4', 'Her2': '#d62728', 'LumB': '#ff7f0e', 'Basal': '#9467bd'}
+    color_map = {'LumA': '#5F8BFB', 'LumB': '#DC1274', 'Basal': '#E76617', 'Her2': '#F3A808'}
     labels = df["True"].unique().tolist()
     n = len(labels)
     node_labels = labels + labels + labels

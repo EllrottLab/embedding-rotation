@@ -26,12 +26,14 @@ def get_args():
     parser.add_argument("-d", "--dim", type = str, default = 512, help = "Dimension to use for the panel plot (default = 512).")
     parser.add_argument("-m", "--models_dir", type = str, default = "../models/allmodels", help = "Directory where the built models live (default = ../models/allmodels)")
     parser.add_argument("-c", "--count", default = None, help = "Number of Anchors to Use for Alignment (default = None -> All Genes).")
+    parser.add_argument("-t", "--transformation", type = str, default = "meta>tcga", choices = ["meta>tcga", "tcga>meta"], help = "Cross cohort transformation direction (meta>tcga or tcga>meta, default = meta>tcga)")
     parser.add_argument("-o", "--outfile", default = "./fig32_umap_alignment.svg", help = "Path to save the figure. (None -> No Save)")
     return parser.parse_args()
 
-def create_figure32(dim:int, models_dir:str, count, outfile):
+def create_figure32(dim:int, models_dir:str, count, outfile, direction = "meta>tcga"):
 
-    '''Creates a 3-panel UMAP figure (TCGA, Metabric, Metabric Rotated to TCGA) as described in README.md 3.2.
+    '''Creates a 3-panel UMAP figure (base cohort, other cohort, other cohort rotated to base) as described in README.md 3.2.
+        - direction: "meta>tcga" (default) shows Metabric rotated to TCGA, "tcga>meta" shows TCGA rotated to Metabric.
         - outfile: Path to save figure (default: None -> No Save)
     '''
     
@@ -68,18 +70,27 @@ def create_figure32(dim:int, models_dir:str, count, outfile):
         raise TypeError("Count (-c) must be an integer or None.")
 
     c = np.random.choice(len(alignMB), count, replace=False)
-    R, k = procrustes_scale(mbEncoded.loc[alignMB[c]], tcgaEncoded.loc[alignTCGA[c]])
-    mbRotate = (mbEncoded.dot(R)) * k # Rotate, No Decode for UMAP
 
-    tcga_arr = np.array(tcgaEncoded.loc[tcgaSamples])
-    scaler = StandardScaler().fit(tcga_arr)
-    reducer = umap.UMAP(random_state=123, n_jobs=1).fit(scaler.transform(tcga_arr))
-    tcga = reducer.transform(scaler.transform(tcga_arr))
-    tcgaSubtypes = tcgaSubtypes[tcgaSamples]
-    mb = reducer.transform(scaler.transform(np.array(mbEncoded.loc[mbSamples])))
-    rotated_mb = reducer.transform(scaler.transform(np.array(mbRotate.loc[mbSamples])))
-    mbSubtypes = mbSubtypes[mbSamples]
-    
+    if direction == "meta>tcga":
+        baseEncoded, baseSamples, baseSubtypes, baseName = tcgaEncoded, tcgaSamples, tcgaSubtypes, "TCGA"
+        otherEncoded, otherSamples, otherSubtypes, otherName = mbEncoded, mbSamples, mbSubtypes, "Metabric"
+        R, k = procrustes_scale(mbEncoded.loc[alignMB[c]], tcgaEncoded.loc[alignTCGA[c]])
+    else: # tcga>meta
+        baseEncoded, baseSamples, baseSubtypes, baseName = mbEncoded, mbSamples, mbSubtypes, "Metabric"
+        otherEncoded, otherSamples, otherSubtypes, otherName = tcgaEncoded, tcgaSamples, tcgaSubtypes, "TCGA"
+        R, k = procrustes_scale(tcgaEncoded.loc[alignTCGA[c]], mbEncoded.loc[alignMB[c]])
+
+    otherRotate = (otherEncoded.dot(R)) * k # Rotate, No Decode for UMAP
+
+    base_arr = np.array(baseEncoded.loc[baseSamples])
+    scaler = StandardScaler().fit(base_arr)
+    reducer = umap.UMAP(random_state=123, n_jobs=1).fit(scaler.transform(base_arr))
+    base = reducer.transform(scaler.transform(base_arr))
+    baseSubtypes = baseSubtypes[baseSamples]
+    other = reducer.transform(scaler.transform(np.array(otherEncoded.loc[otherSamples])))
+    rotated_other = reducer.transform(scaler.transform(np.array(otherRotate.loc[otherSamples])))
+    otherSubtypes = otherSubtypes[otherSamples]
+
     subtypes_order = ['LumA', 'LumB', 'Basal', 'Her2']
     colorblind = {
         'LumA':  "#5F8BFB",
@@ -88,14 +99,14 @@ def create_figure32(dim:int, models_dir:str, count, outfile):
         'Her2':  "#F3A808"}
 
     fig, axes = plt.subplots(1, 3, figsize=(15, 5))
-    all_points = np.vstack([tcga, mb, rotated_mb])
+    all_points = np.vstack([base, other, rotated_other])
     x_min, x_max = all_points[:, 0].min() - 1, all_points[:, 0].max() + 1
     y_min, y_max = all_points[:, 1].min() - 1 , all_points[:, 1].max() +1
 
     datasets = [
-        (tcga, tcgaSubtypes, "TCGA"),
-        (mb, mbSubtypes, "Metabric"),
-        (rotated_mb, mbSubtypes, "Metabric Rotated to TCGA")]
+        (base, baseSubtypes, baseName),
+        (other, otherSubtypes, otherName),
+        (rotated_other, otherSubtypes, f"{otherName} Rotated to {baseName}")]
 
     for ax, (coords, subtypes, title) in zip(axes, datasets):
         av = 1
@@ -108,7 +119,7 @@ def create_figure32(dim:int, models_dir:str, count, outfile):
         ax.set_ylim(y_min, y_max)
         ax.set_title(title, fontsize=14)
         ax.tick_params(axis="y", labelsize=12)
-        if title != "TCGA":
+        if title != baseName:
             ax.get_yaxis().set_visible(False)
         ax.tick_params(axis="x", labelsize=12)
         ax.legend(markerscale=3)
@@ -128,7 +139,8 @@ def main():
     dim = args.dim
     models_dir = args.models_dir
     outfile = args.outfile
-    return create_figure32(dim = dim, count=count, models_dir = models_dir, outfile=outfile)
+    direction = args.transformation
+    return create_figure32(dim = dim, count=count, models_dir = models_dir, outfile=outfile, direction=direction)
 
 
 

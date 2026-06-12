@@ -7,6 +7,10 @@ import pandas as pd
 import numpy as np
 import matplotlib.patches as mpatches
 from matplotlib.lines import Line2D
+from matplotlib.colors import Normalize
+from matplotlib.transforms import blended_transform_factory, offset_copy
+from matplotlib.cm import ScalarMappable
+from matplotlib import colormaps
 sys.path.append(os.path.abspath(".."))
 from notebooks.common import load_tcga_types, json_to_df
 import matplotlib.pyplot as plt
@@ -207,10 +211,23 @@ def create_figure_23(
 
     with plt.rc_context({"font.family": "sans-serif", "font.size": FS_TICK}):
         fig, axes = plt.subplots(
-            4, 1, figsize=(10, 6), sharex=True,
-            gridspec_kw={"height_ratios": [1.2, 1.2, 0.35, 0.35], "hspace": 0})
-        ax1, ax2, ax3, ax4 = axes
-        fig.subplots_adjust(top=0.97)
+            5, 1, figsize=(10, 6.7), sharex=True,
+            gridspec_kw={"height_ratios": [1.2, 1.2, 0.35, 0.35, 0.35], "hspace": 0})
+        ax1, ax2, ax3, ax4, ax5 = axes
+        fig.subplots_adjust(top=0.97, right=0.88)
+
+        # Rescale the strip rows (ax3-ax5) so each per-tissue cell is square
+        fig.canvas.draw()
+        to_inches = fig.dpi_scale_trans.inverted()
+        cell_width_in = ax1.get_window_extent().transformed(to_inches).width / len(tissues)
+        total_height_in = sum(ax.get_window_extent().transformed(to_inches).height for ax in axes)
+        k = cell_width_in / total_height_in
+        strip_ratio = 2.4 * k / (1 - 3 * k)
+        gs = ax1.get_gridspec()
+        gs.set_height_ratios([1.2, 1.2, strip_ratio, strip_ratio, strip_ratio])
+        bottoms, tops, lefts, rights = gs.get_grid_positions(fig)
+        for i, ax in enumerate(axes):
+            ax.set_position([lefts[0], bottoms[i], rights[0] - lefts[0], tops[i] - bottoms[i]])
 
         for i, tissue in enumerate(tissues):
             y = df[df["tissue"] == tissue]["delta_standard"]
@@ -229,8 +246,8 @@ def create_figure_23(
             ax2.scatter(np.full(len(y), x[i]), y, alpha=0.3, color=color_a, s=7)
             ax2.hlines(y.mean(), x[i] - 0.5, x[i] + 0.5, colors=color_a, linewidth=3)
 
-        ax1.set_ylim(bottom=np.floor(ax1.get_ylim()[0] * 10) / 10)
-        ax2.set_ylim(top=np.ceil(ax2.get_ylim()[1] * 100) / 100)
+        ax1.set_ylim(-0.6, 0.1)
+        ax2.set_ylim(0.04, 0.12)
 
         boundaries = np.arange(len(tissues) + 1) - 0.5
         for ax in [ax1, ax2]:
@@ -253,8 +270,8 @@ def create_figure_23(
         ]
 
         for strip_ax, ylabel, col in [
-            (ax3, "Top Data\nType",      "Top Model Input Data Type"),
-            (ax4, "Original\nDiagnosis", "Original Data Type"),
+            (ax3, "Top\nPerforming", "Top Model Input Data Type"),
+            (ax4, "Diagnosis",       "Original Data Type"),
         ]:
             for i, tissue in enumerate(tissues):
                 dt = j.loc[tissue, col] if tissue in j.index else "Other"
@@ -271,24 +288,64 @@ def create_figure_23(
             strip_ax.grid(axis="x", which="minor", color="lightgrey", linewidth=0.5)
             strip_ax.spines["top"].set_visible(False)
 
+        # Mean F1 heatmap strip: shows the achievable performance level (test_standard)
+        # per tissue, so a near-zero delta can be read as "robust" vs. "floor effect".
+        tissue_f1 = df.groupby("tissue")["test_standard"].mean()
+        mean_f1 = tissue_f1.mean()
+        cmap = colormaps["coolwarm"]
+        norm = Normalize(vmin=tissue_f1.min(), vmax=tissue_f1.max())
+
+        for i, tissue in enumerate(tissues):
+            ax5.add_patch(
+                mpatches.Rectangle((i - 0.5, 0), 1, 1,
+                                   color=cmap(norm(tissue_f1[tissue])), linewidth=0.5,
+                                   edgecolor="black"))
+        ax5.set_xlim(xlim)
+        ax5.set_ylim(0, 1)
+        ax5.set_yticks([0.5])
+        ax5.set_yticklabels([f"Mean {metric.upper()}"], size=FS_LEGEND)
+        ax5.tick_params(axis="y", length=0)
+        ax5.set_xticks(boundaries, minor=True)
+        ax5.tick_params(axis="x", which="minor", length=0)
+        ax5.grid(axis="x", which="minor", color="lightgrey", linewidth=0.5)
+        ax5.spines["top"].set_visible(False)
+
         ax2.spines["bottom"].set_visible(True)
         ax3.spines["bottom"].set_visible(True)
         ax3.spines["top"].set_visible(False)
+        ax4.spines["bottom"].set_visible(True)
         ax4.spines["top"].set_visible(False)
 
-        ax4.set_xticks(x)
-        ax4.set_xticklabels(tissues, size=FS_TICK, rotation=90)
+        ax5.set_xticks(x)
+        ax5.set_xticklabels(tissues, size=FS_TICK, rotation=45, ha="right")
 
         all_dt = set(j["Top Model Input Data Type"]) | set(j["Original Data Type"])
         type_patches = [mpatches.Patch(color=datatype_colors[dt], label=dt)
                         for dt in sorted(all_dt) if dt in datatype_colors]
 
-        type_leg = ax1.legend(handles=type_patches, bbox_to_anchor=(1.01, 1.0), loc="upper left",
+        type_leg = fig.legend(handles=type_patches, bbox_to_anchor=(0.3, -0.02), loc="upper center",
                               fontsize=FS_LEGEND, title="Data Type", title_fontsize=FS_LEGEND,
-                              frameon=False)
-        ax1.add_artist(type_leg)
-        ax2.legend(handles=series_handles, bbox_to_anchor=(1.01, 1.0), loc="upper left",
+                              ncol=2, frameon=False)
+        fig.add_artist(type_leg)
+        fig.legend(handles=series_handles, bbox_to_anchor=(0.78, -0.02), loc="upper center",
                    fontsize=FS_LEGEND, title="Series", title_fontsize=FS_LEGEND, frameon=False)
+
+        # Full-height colorbar for the Mean F1 strip, with a marker at the unweighted mean
+        pos_top = ax1.get_position()
+        pos_bot = ax5.get_position()
+        cbar_ax = fig.add_axes([pos_top.x1 + 0.02, pos_bot.y0, 0.02, pos_top.y1 - pos_bot.y0])
+        sm = ScalarMappable(cmap=cmap, norm=norm)
+        sm.set_array([])
+        cbar = fig.colorbar(sm, cax=cbar_ax)
+        cbar.ax.axhline(mean_f1, color="black", linewidth=2)
+        trans = blended_transform_factory(cbar.ax.transAxes, cbar.ax.transData)
+        for val in tissue_f1.values:
+            cbar.ax.plot([0, 0.2], [val, val], color="black", linewidth=0.8, alpha=0.6, transform=trans)
+        pad_pts = plt.rcParams["ytick.major.pad"]
+        offset_trans = offset_copy(trans, fig=fig, x=pad_pts, y=0, units="points")
+        cbar.ax.text(1, mean_f1, f"{mean_f1:.2f}", transform=offset_trans, va="center", ha="left", fontsize=FS_TICK)
+        cbar.set_label(f"Mean {metric.upper()}", size=FS_LABEL)
+        cbar.ax.tick_params(labelsize=FS_TICK)
 
         if outfile is not None:
             fig.savefig(outfile, format="svg", bbox_inches="tight", dpi=300)
