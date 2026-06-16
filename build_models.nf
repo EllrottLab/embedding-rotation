@@ -7,7 +7,7 @@ var rna_base = [
     encode_layers: "5120,2048",
     normalization: "expMinMax",
     loss: "mse",
-    schedule: "350:0.01"
+    schedule: "350:0.0"
 ]
 
 var rppa_base = [
@@ -15,14 +15,14 @@ var rppa_base = [
     encode_layers: "512,512",
     normalization: "minMax",
     loss: "mse",
-    schedule: "350:0.01"
+    schedule: "350:0.0"
 ]
 
 var hm450_base = [
     decode_layers: "2400",
     encode_layers: "2400",
     loss: "mse", // No Normalization
-    schedule: "350:0.01",
+    schedule: "350:0.0",
     zero_mask: 0.05
 ]
 
@@ -35,7 +35,7 @@ workflow trainRNA {
             item + [
                 input_file: file("./data/tcga.tumor.hugo.tsv"),
                 name: "tcga.rna_tumor",
-                sampling: true
+                sampling: false
             ]
         }
 
@@ -43,7 +43,7 @@ workflow trainRNA {
             item + [
                 input_file: file("./data/metabric.hugo.tsv"),
                 name: "metabric.rna_tumor",
-                sampling: true
+                sampling: false
             ]
         }
 
@@ -59,7 +59,7 @@ workflow trainRPPA {
                 item + [
                     input_file: file("./data/rppa.tsv"),
                     name: "tcga.rppa_tumor",
-                    sampling: true
+                    sampling: false
                 ]
             } | trainVAE
 }
@@ -74,7 +74,7 @@ workflow trainHM450 {
                     input_file: file("./data/tcga_HM450.hdf5"),
                     group: "hm450",
                     name: "tcga.hm450_tumor",
-                    sampling: true
+                    sampling: false
                 ]
             } | trainVAE
 }

@@ -44,6 +44,10 @@ def create_figure_33(df, outfile = None, report:bool = False):
         print(f"Balanced Accuracy: {balanced_accuracy_score(df['Embedded'], df['Decoded']):.4f}")
         print(classification_report(df["Embedded"], df["Decoded"], labels=labels))
 
+        print("### True → Decoded ###")
+        print(f"Balanced Accuracy: {balanced_accuracy_score(df['True'], df['Decoded']):.4f}")
+        print(classification_report(df["True"], df["Decoded"], labels=labels))
+
     sources, targets, values = [], [], []
     for i in range(n):
         for j in range(n):
@@ -74,14 +78,8 @@ def create_figure_33(df, outfile = None, report:bool = False):
     return (fig) 
 
 def main():
-    dtype = torch.float32, # Will be set to torch.float32 by default
-    device = get_device(), # Will get_device() by default
     args = get_args()
-    df = cross_cohort_prediction.generate_predictions(direction = args.transformation, 
-                                             num_anchors = args.anchors,
-                                             dim = args.dim, 
-                                             dtype = dtype,
-                                             device = device,
-                                             models_dir = args.models_dir)
-    
-    create_figure_33(df=df, outfile= args.outfile)
+    data = cross_cohort_prediction.load_cohort_data(dim=args.dim, models_dir=args.models_dir)
+    pred_df, _, _, _ = cross_cohort_prediction.generate_predictions(
+        direction=args.transformation, data=data, num_anchors=args.anchors)
+    create_figure_33(df=pred_df, outfile=args.outfile)

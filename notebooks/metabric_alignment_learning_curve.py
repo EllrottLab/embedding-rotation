@@ -14,6 +14,8 @@ import embkit.models.vae.vae
 import json
 import argparse
 
+# --brca: BRCA-only model (tcga.brca.rna_tumor) + load_tcga_brca_rna(). Default (pan-cancer): tcga.rna_tumor + load_tcga_rna() subsetted to BRCA.
+# Previously hardcoded to load_tcga_brca_rna() + tcga.rna_tumor, causing a normalization mismatch (BRCA-only scaler vs pan-cancer decoder output).
 
 def get_args():
     parser = argparse.ArgumentParser(description="Anchor based alignment experiment for Metabric. Iterates through dim, anchors, classifiers, repeats. -h for help.")
@@ -25,21 +27,22 @@ def get_args():
     parser.add_argument("-sr", "--save_rotation", type=bool, default=False, help="Whether to save the computed rotation matrices in the output JSON (Consumes Memory - Not Reccomended).")
     parser.add_argument("-se", "--seed", type=int, default=42, help="Random seed for reproducibility of anchor sampling.")
     parser.add_argument("-o", "--outfile", type=str, default="../results/transformation_alignment_learning_curve.json", help="Path to JSON file to write output to with 'transformation' to be replaced with transformation direction.")
+    parser.add_argument("--brca", action="store_true", help="Use BRCA-only TCGA model (tcga.brca.rna_tumor) and BRCA-only normalization instead of pan-cancer.")
     return parser.parse_args()
 
-
-def run_anchor_experiment(direction, 
+def run_anchor_experiment(direction,
                           dims,
-                          device, 
+                          device,
                           dtype,
-                          tcgaDF, 
-                          mbDF, 
-                          alignTCGA, 
+                          tcgaDF,
+                          mbDF,
+                          alignTCGA,
                           alignMB,
-                          mbSamples, 
-                          tcgaSamples, 
-                          tcgaSubtypes, 
+                          mbSamples,
+                          tcgaSamples,
+                          tcgaSubtypes,
                           mbSubtypes,
+                          tcga_model_prefix,
                           args):
 
     print(f"Beginning alignment calculations for transformation: {direction}")
@@ -67,42 +70,49 @@ def run_anchor_experiment(direction,
 
     for dnum, dim in enumerate(dims):
         print(f"Loading Models for {dim} Latent Dims ({dnum+1}/{len(dims)})")
-        tcgaModel = factory.load(f"{args.models_dir}/tcga.rna_tumor.{dim}.model", device=device, dtype=dtype).eval() # Full TCGA Pancan
-        #tcgaModel = factory.load(f"{args.models_dir}/tcga.brca.rna_tumor.{dim}.model", device=device, dtype=dtype).eval() # BRCA Only
+        tcgaModel = factory.load(f"{args.models_dir}/{tcga_model_prefix}.{dim}.model", device=device, dtype=dtype).eval()
         tcgaModel._sampling = False
         mbModel = factory.load(f"{args.models_dir}/metabric.rna_tumor.{dim}.model", device=device, dtype=dtype).eval()
         mbModel._sampling = False
 
-        if direction == "tcga>meta": # Easier to rea
-            model1, model2 = tcgaModel, mbModel
-            df1, df2 = tcgaDF, mbDF
-            align1, align2 = alignTCGA, alignMB
-            subtypes1, samples1 = tcgaSubtypes, tcgaSamples
+        if direction == "tcga>meta":
+            sourceModel = tcgaModel
+            targetModel = mbModel
+            sourceDF = tcgaDF
+            targetDF = mbDF
+            sourceAlign = alignTCGA
+            targetAlign = alignMB
+            sourceSubtypes = tcgaSubtypes
+            sourceSamples = tcgaSamples
         else: # meta>tcga
-            model1, model2 = mbModel, tcgaModel
-            df1, df2 = mbDF, tcgaDF
-            align1, align2 = alignMB, alignTCGA
-            subtypes1, samples1 = mbSubtypes, mbSamples
+            sourceModel = mbModel
+            targetModel = tcgaModel
+            sourceDF = mbDF
+            targetDF = tcgaDF
+            sourceAlign = alignMB
+            targetAlign = alignTCGA
+            sourceSubtypes = mbSubtypes
+            sourceSamples = mbSamples
 
         rows = []
         with torch.no_grad(): # Need to polish names, this works but is misleading...
-            tcgaTensor = dataframe_tensor(df1, device=device, dtype=dtype)
-            mbTensor = dataframe_tensor(df2, device=device, dtype=dtype)
-            tcgaEncoded = tensor_dataframe(model1.encoder(tcgaTensor)[2], index=df1.index)
-            mbEncoded = tensor_dataframe(model2.encoder(mbTensor)[2], index=df2.index)
+            fromTensor = dataframe_tensor(sourceDF, device=device, dtype=dtype)
+            toTensor = dataframe_tensor(targetDF, device=device, dtype=dtype)
+            fromEncoded = tensor_dataframe(sourceModel.encoder(fromTensor)[2], index=sourceDF.index)
+            toEncoded = tensor_dataframe(targetModel.encoder(toTensor)[2], index=targetDF.index)
 
         for count in tqdm(args.experiment_range):
             for repeat_idx in range(args.repeats):
-                c = np.random.choice(len(align1), count, replace=False)
-                R, k = procrustes_scale(tcgaEncoded.loc[align1[c]], mbEncoded.loc[align2[c]])
+                c = np.random.choice(len(sourceAlign), count, replace=False)
+                R, k = procrustes_scale(fromEncoded.loc[sourceAlign[c]], toEncoded.loc[targetAlign[c]])
 
-                tcgaRotateTensor = dataframe_tensor(
-                    (tcgaEncoded.dot(R)) * k, device=device, dtype=dtype)
-                df1ToDF2 = tensor_dataframe(
-                    model2.decoder(tcgaRotateTensor), index=df1.index, columns=df2.columns)
+                fromRotateTensor = dataframe_tensor(
+                    (fromEncoded.dot(R)) * k, device=device, dtype=dtype)
+                transfer = tensor_dataframe(
+                    targetModel.decoder(fromRotateTensor), index=sourceDF.index, columns=targetDF.columns)
 
-                xTest = df1ToDF2.loc[samples1]
-                yTrue = subtypes1[samples1]
+                xTest = transfer.loc[sourceSamples]
+                yTrue = sourceSubtypes[sourceSamples]
 
                 for clf_idx, clf in enumerate(cls_array):
                     yPred = clf.predict(xTest)
@@ -114,7 +124,7 @@ def run_anchor_experiment(direction,
                         "ba": float(balanced_accuracy_score(yTrue, yPred)),
                         "rotation": R.tolist() if args.save_rotation else None})
 
-                del tcgaRotateTensor, df1ToDF2
+                del fromRotateTensor, transfer
 
         print(f"Completed Dimension {dim} Saving Results...")
         results[str(dim)] = {"no-seed": rows}
@@ -130,7 +140,6 @@ def run_anchor_experiment(direction,
         except Exception as e:
             print(f"Error writing output {outpath}: {e}")
 
-
 def __main__():
     args = get_args()
     device = get_device()
@@ -144,7 +153,12 @@ def __main__():
 
     print("Loading Data and Computing Alignment...")
 
-    tcgaDF = common.load_tcga_brca_rna()
+    if args.brca:
+        tcga_model_prefix = "tcga.brca.rna_tumor"
+        tcgaDF = common.load_tcga_brca_rna()
+    else:
+        tcga_model_prefix = "tcga.rna_tumor"
+        tcgaDF = common.load_tcga_rna()
     mbDF = common.load_metabric_rna()
 
     alignTCGA, alignMB, _ = matrix_spearman_alignment_linear(tcgaDF, mbDF)
@@ -166,8 +180,9 @@ def __main__():
         alignMB=alignMB,
         mbSamples=mbSamples, 
         tcgaSamples=tcgaSamples,
-        tcgaSubtypes=tcgaSubtypes, 
+        tcgaSubtypes=tcgaSubtypes,
         mbSubtypes=mbSubtypes,
+        tcga_model_prefix=tcga_model_prefix,
         args=args)
 
     if transformation == "both":

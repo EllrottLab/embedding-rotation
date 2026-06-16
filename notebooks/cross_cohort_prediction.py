@@ -1,12 +1,11 @@
 #!/usr/bin/env python
 
-from tqdm import tqdm
 from sklearn.metrics import balanced_accuracy_score
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 from embkit import dataframe_tensor, tensor_dataframe, get_device, factory
 from embkit.align import matrix_spearman_alignment_linear, procrustes_scale
-import sys 
+import sys
 import os
 sys.path.append(os.path.abspath(".."))
 sys.path.append(os.path.abspath("../.."))
@@ -15,7 +14,6 @@ import torch
 import pandas as pd
 import numpy as np
 import embkit.models.vae.vae
-import json
 import argparse
 
 
@@ -24,15 +22,16 @@ def get_args():
     parser.add_argument("-d", "--dim", type=int, default=512, help="Model Size to Load (Default:512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
     parser.add_argument("-t", "--transformation", type=str, default="meta>tcga", help="Cross cohort transformation (tcga>meta, meta>tcga, or both)")
+    parser.add_argument("-o", "--outfile", type=str, default="../results/transformation_cross_cohort_prediction.csv", help="Path to CSV file to write output to with 'transformation' to be replaced with transformation direction.")
+    parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
     return parser.parse_args()
 
 
-def generate_predictions(direction,
-                          device,
-                          dtype,
-                          dim,
-                          models_dir,
-                          num_anchors=400):
+def load_cohort_data(dim, models_dir, device=None, dtype=None):
+    """Load all direction-independent cohort data, models, and embeddings.
+    Returns a dict containing encoded embeddings, subtypes, sample indices,
+    alignment indices, and models for both TCGA and Metabric.
+    """
     if device is None:
         device = get_device()
     if dtype is None:
@@ -61,40 +60,86 @@ def generate_predictions(direction,
         tcgaEncoded = tensor_dataframe(tcgaModel.encoder(tcgaTensor)[2], index=tcgaDF.index)
         mbEncoded = tensor_dataframe(mbModel.encoder(mbTensor)[2], index=mbDF.index)
 
-    if direction == "meta>tcga":# Easier to rea and compare 
-        sourceDF, targetDF = mbDF, tcgaDF
-        sourceEncoded, targetEncoded = mbEncoded, tcgaEncoded
-        sourceModel, targetModel = mbModel, tcgaModel
-        alignSource, alignTarget = alignMB, alignTCGA
-        sourceSubtypes, sourceSamples = mbSubtypes, mbSamples
-        targetSubtypes, targetSamples = tcgaSubtypes, tcgaSamples
-    else:  # tcga>meta
-        sourceDF, targetDF = tcgaDF, mbDF
-        sourceEncoded, targetEncoded = tcgaEncoded, mbEncoded
-        sourceModel, targetModel = tcgaModel, mbModel
-        alignSource, alignTarget = alignTCGA, alignMB
-        sourceSubtypes, sourceSamples = tcgaSubtypes, tcgaSamples
-        targetSubtypes, targetSamples = mbSubtypes, mbSamples
+    return {
+        "tcgaDF": tcgaDF, 
+        "mbDF": mbDF,
+        "tcgaEncoded": tcgaEncoded, 
+        "mbEncoded": mbEncoded,
+        "tcgaSubtypes": tcgaSubtypes, 
+        "mbSubtypes": mbSubtypes,
+        "tcgaSamples": tcgaSamples, 
+        "mbSamples": mbSamples,
+        "alignTCGA": alignTCGA, 
+        "alignMB": alignMB,
+        "tcgaModel": tcgaModel, 
+        "mbModel": mbModel,
+        "device": device, 
+        "dtype": dtype,
+    }
 
-    xTrain, _, yTrain, _ = train_test_split(
+
+def generate_predictions(direction, data, num_anchors=400):
+    """Generate cross-cohort subtype predictions for a given rotation direction.
+
+    Returns (pred_df, target_pred_df, stats, embeddings):
+      - pred_df: source samples, columns [True, Embedded, Decoded]
+          True = source true labels; Embedded = clfEmb(sourceRotated); Decoded = clf(sourceDecoded)
+      - target_pred_df: target samples, columns [True, Rotated]
+          True = target true labels; Rotated = clfRotated(targetEncoded)
+      - stats: benchmark_ba, benchmark_ba_emb, n_source, n_target,
+               source_counts, target_counts, row2_ba, row3_ba
+      - embeddings: {"sourceRotated": ..., "targetEncoded": ...} (subsetted to samples)
+    """
+    device = data["device"]
+    dtype = data["dtype"]
+
+    if direction == "meta>tcga":
+        sourceDF = data["mbDF"]
+        targetDF = data["tcgaDF"]
+        sourceEncoded = data["mbEncoded"]
+        targetEncoded = data["tcgaEncoded"]
+        sourceModel = data["mbModel"]
+        targetModel = data["tcgaModel"]
+        sourceAlign = data["alignMB"]
+        targetAlign = data["alignTCGA"]
+        sourceSubtypes = data["mbSubtypes"]
+        sourceSamples = data["mbSamples"]
+        targetSubtypes = data["tcgaSubtypes"]
+        targetSamples = data["tcgaSamples"]
+    else:  # tcga>meta
+        sourceDF = data["tcgaDF"]
+        targetDF = data["mbDF"]
+        sourceEncoded = data["tcgaEncoded"]
+        targetEncoded = data["mbEncoded"]
+        sourceModel = data["tcgaModel"]
+        targetModel = data["mbModel"]
+        sourceAlign = data["alignTCGA"]
+        targetAlign = data["alignMB"]
+        sourceSubtypes = data["tcgaSubtypes"]
+        sourceSamples = data["tcgaSamples"]
+        targetSubtypes = data["mbSubtypes"]
+        targetSamples = data["mbSamples"]
+
+    xTrain, xTest, yTrain, yTest = train_test_split(
         targetDF.loc[targetSamples], targetSubtypes[targetSamples],
         test_size=0.2, random_state=123)
     clf = RandomForestClassifier(random_state=123)
     clf.fit(xTrain, yTrain)
+    benchmark_ba = float(balanced_accuracy_score(yTest, clf.predict(xTest)))
 
-    xEmbTrain, _, yEmbTrain, _ = train_test_split(
+    xEmbTrain, xEmbTest, yEmbTrain, yEmbTest = train_test_split(
         targetEncoded.loc[targetSamples], targetSubtypes[targetSamples],
         test_size=0.2, random_state=123)
     clfEmb = RandomForestClassifier(random_state=123)
     clfEmb.fit(xEmbTrain, yEmbTrain)
+    benchmark_ba_emb = float(balanced_accuracy_score(yEmbTest, clfEmb.predict(xEmbTest)))
 
-    #(matches fig32 procrustes argument order for meta>tcgaa, should be identical)
     np.random.seed(123)
-    c = np.random.choice(len(alignSource), num_anchors, replace=False)
-    R, k = procrustes_scale(sourceEncoded.loc[alignSource[c]], targetEncoded.loc[alignTarget[c]])
+    c = np.random.choice(len(sourceAlign), num_anchors, replace=False)
+    R, k = procrustes_scale(sourceEncoded.loc[sourceAlign[c]], targetEncoded.loc[targetAlign[c]])
 
     with torch.no_grad():
-        sourceRotated = (sourceEncoded.dot(R)) * k  # Rotated into target latent space
+        sourceRotated = (sourceEncoded.dot(R)) * k
         sourceRotatedTensor = dataframe_tensor(sourceRotated, device=device, dtype=dtype)
         sourceDecoded = tensor_dataframe(
             targetModel.decoder(sourceRotatedTensor),
@@ -106,8 +151,33 @@ def generate_predictions(direction,
     pred_df = pd.DataFrame({"True": sourceSubtypes[sourceSamples]})
     pred_df["Embedded"] = clfEmb.predict(xTestEmbedded)
     pred_df["Decoded"] = clf.predict(xTestDecoded)
+    row2_ba = float(balanced_accuracy_score(pred_df["True"], pred_df["Embedded"]))
 
-    return pred_df
+    clfRotated = RandomForestClassifier(random_state=123)
+    clfRotated.fit(sourceRotated.loc[sourceSamples], sourceSubtypes[sourceSamples])
+    targetRotPred = clfRotated.predict(targetEncoded.loc[targetSamples])
+    target_pred_df = pd.DataFrame({
+        "True": targetSubtypes[targetSamples],
+        "Rotated": targetRotPred,
+    })
+    row3_ba = float(balanced_accuracy_score(target_pred_df["True"], target_pred_df["Rotated"]))
+
+    stats = {
+        "benchmark_ba": benchmark_ba,
+        "benchmark_ba_emb": benchmark_ba_emb,
+        "n_source": len(sourceSamples),
+        "n_target": len(targetSamples),
+        "source_counts": sourceSubtypes[sourceSamples].value_counts().to_dict(),
+        "target_counts": targetSubtypes[targetSamples].value_counts().to_dict(),
+        "row2_ba": row2_ba,
+        "row3_ba": row3_ba}
+
+    embeddings = {
+        "sourceRotated": sourceRotated.loc[sourceSamples],
+        "targetEncoded": targetEncoded.loc[targetSamples]}
+
+    return pred_df, target_pred_df, stats, embeddings
+
 
 def __main__():
     args = get_args()
@@ -118,17 +188,24 @@ def __main__():
     if transformation not in ["tcga>meta", "meta>tcga", "both"]:
         raise ValueError(f"{transformation} is unknown. Please select tcga>meta, meta>tcga, or both.")
 
-    kwargs = dict(
-        dim=args.dim,
-        device=device,
-        dtype=dtype,
-        models_dir=args.models_dir)
+    data = load_cohort_data(dim=args.dim, models_dir=args.models_dir, device=device, dtype=dtype)
 
-    if transformation == "both":
-        for direction in ["tcga>meta", "meta>tcga"]:
-            generate_predictions(direction, **kwargs)
-    else:
-        generate_predictions(transformation, **kwargs)
+    results = []
+    directions = ["tcga>meta", "meta>tcga"] if transformation == "both" else [transformation]
+    for direction in directions:
+        pred_df, target_pred_df, stats, embeddings = generate_predictions(direction, data)
+        outpath = args.outfile.replace("transformation", direction)
+        pred_df.to_csv(outpath)
+        target_outpath = outpath.replace(".csv", "_target.csv")
+        target_pred_df.to_csv(target_outpath)
+        stats["direction"] = direction
+        results.append(stats)
+
+    if args.savestats:
+        if not os.path.exists("../stats"):
+            os.makedirs("../stats")
+        stats_df = pd.DataFrame(results)
+        stats_df.to_csv("../stats/cross_cohort_prediction_stats.tsv", sep="\t", index=False)
 
 if __name__ == "__main__":
     __main__()
