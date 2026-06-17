@@ -21,11 +21,10 @@ def get_args():
     parser.add_argument("-o", "--outfile", default = "./fig33_transform_prediction_sankey.py", help = "Outpath to save figure to (None -> No Save).")
     return parser.parse_args()
 
-def create_figure_33(df, outfile = None, report:bool = False):
+def create_sankey(df, color_map, outfile=None, report:bool = False):
     if df.columns.tolist() != ["True", "Embedded", "Decoded"]:
         raise ValueError("To create Sankey, df must have three columns: 'True', 'Embedded', 'Decoded'.")
 
-    color_map = {'LumA': '#5F8BFB', 'LumB': '#DC1274', 'Basal': '#E76617', 'Her2': '#F3A808'}
     labels = df["True"].unique().tolist()
     n = len(labels)
     node_labels = labels + labels + labels
@@ -71,11 +70,16 @@ def create_figure_33(df, outfile = None, report:bool = False):
         node=dict(label=node_labels, color=node_colors, pad=20, thickness=20),
         link=dict(source=sources, target=targets, value=values, color=link_colors)))
 
-    if outfile: # is not None:
+    if outfile:
         fig.write_image(outfile, format="svg")
-        print(f"Saved Figure 3.3 to {outfile}")
+        print(f"Saved Sankey to {outfile}")
 
-    return (fig) 
+    return fig
+
+
+def create_figure_33(df, outfile=None, report:bool = False):
+    color_map = {'LumA': '#5F8BFB', 'LumB': '#DC1274', 'Basal': '#E76617', 'Her2': '#F3A808'}
+    return create_sankey(df, color_map=color_map, outfile=outfile, report=report)
 
 def main():
     args = get_args()

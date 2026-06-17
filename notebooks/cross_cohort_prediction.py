@@ -24,10 +24,11 @@ def get_args():
     parser.add_argument("-t", "--transformation", type=str, default="meta>tcga", help="Cross cohort transformation (tcga>meta, meta>tcga, or both)")
     parser.add_argument("-o", "--outfile", type=str, default="../results/transformation_cross_cohort_prediction.csv", help="Path to CSV file to write output to with 'transformation' to be replaced with transformation direction.")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
+    parser.add_argument("--brca", action="store_true", help="Use BRCA-only TCGA model (tcga.brca.rna_tumor) and BRCA-only normalization instead of pan-cancer.")
     return parser.parse_args()
 
 
-def load_cohort_data(dim, models_dir, device=None, dtype=None):
+def load_cohort_data(dim, models_dir, device=None, dtype=None, brca=False):
     """Load all direction-independent cohort data, models, and embeddings.
     Returns a dict containing encoded embeddings, subtypes, sample indices,
     alignment indices, and models for both TCGA and Metabric.
@@ -37,7 +38,12 @@ def load_cohort_data(dim, models_dir, device=None, dtype=None):
     if dtype is None:
         dtype = torch.float32
 
-    tcgaDF = common.load_tcga_brca_rna()
+    if brca:
+        tcga_model_prefix = "tcga.brca.rna_tumor"
+        tcgaDF = common.load_tcga_brca_rna()
+    else:
+        tcga_model_prefix = "tcga.rna_tumor"
+        tcgaDF = common.load_tcga_rna()
     mbDF = common.load_metabric_rna()
 
     alignTCGA, alignMB, _ = matrix_spearman_alignment_linear(tcgaDF, mbDF)
@@ -49,7 +55,7 @@ def load_cohort_data(dim, models_dir, device=None, dtype=None):
     mbSamples = mbDF.index.intersection(mbSubtypes.index)
     tcgaSamples = tcgaDF.index.intersection(tcgaSubtypes.index)
 
-    tcgaModel = factory.load(f"{models_dir}/tcga.rna_tumor.{dim}.model", device=device, dtype=dtype).eval()
+    tcgaModel = factory.load(f"{models_dir}/{tcga_model_prefix}.{dim}.model", device=device, dtype=dtype).eval()
     tcgaModel._sampling = False
     mbModel = factory.load(f"{models_dir}/metabric.rna_tumor.{dim}.model", device=device, dtype=dtype).eval()
     mbModel._sampling = False
@@ -130,9 +136,12 @@ def generate_predictions(direction, data, num_anchors=400):
     xEmbTrain, xEmbTest, yEmbTrain, yEmbTest = train_test_split(
         targetEncoded.loc[targetSamples], targetSubtypes[targetSamples],
         test_size=0.2, random_state=123)
+    clfEmbBenchmark = RandomForestClassifier(random_state=123)
+    clfEmbBenchmark.fit(xEmbTrain, yEmbTrain)
+    benchmark_ba_emb = float(balanced_accuracy_score(yEmbTest, clfEmbBenchmark.predict(xEmbTest)))
+
     clfEmb = RandomForestClassifier(random_state=123)
-    clfEmb.fit(xEmbTrain, yEmbTrain)
-    benchmark_ba_emb = float(balanced_accuracy_score(yEmbTest, clfEmb.predict(xEmbTest)))
+    clfEmb.fit(targetEncoded.loc[targetSamples], targetSubtypes[targetSamples])
 
     np.random.seed(123)
     c = np.random.choice(len(sourceAlign), num_anchors, replace=False)
@@ -188,7 +197,7 @@ def __main__():
     if transformation not in ["tcga>meta", "meta>tcga", "both"]:
         raise ValueError(f"{transformation} is unknown. Please select tcga>meta, meta>tcga, or both.")
 
-    data = load_cohort_data(dim=args.dim, models_dir=args.models_dir, device=device, dtype=dtype)
+    data = load_cohort_data(dim=args.dim, models_dir=args.models_dir, device=device, dtype=dtype, brca=args.brca)
 
     results = []
     directions = ["tcga>meta", "meta>tcga"] if transformation == "both" else [transformation]
