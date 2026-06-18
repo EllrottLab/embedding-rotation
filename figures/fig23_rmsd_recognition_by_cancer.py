@@ -80,7 +80,9 @@ def prepare_data_23(
         jsonbase:str = "tcga_genesplit",
         tsvbase:str = "tcga_genesplit_rmsd",
         metric:str = "f1",
-        savestats:bool = False):
+        savestats:bool = False,
+        rmsd_sort_col:str = "rmsd_2raw_1embrotdec",
+        load_set1comp:bool = True):
     '''
     Prepares data for Figure 2.3. Returns a DataFrame of per-tissue delta metric and RMSD across dims.
         - resultsdir: Directory containing JSON and TSV outputs from Figure_1_pancan_performance.py
@@ -99,9 +101,10 @@ def prepare_data_23(
         df["dim"] = dim
         all_dfs.append(df)
 
-        df_s1c = json_to_df(f"{resultsdir}/{jsonbase}_set1comp.{dim}.json")
-        df_s1c["dim"] = dim
-        all_dfs_set1comp.append(df_s1c)
+        if load_set1comp:
+            df_s1c = json_to_df(f"{resultsdir}/{jsonbase}_set1comp.{dim}.json")
+            df_s1c["dim"] = dim
+            all_dfs_set1comp.append(df_s1c)
 
         rmsd_df = pd.read_csv(f"{resultsdir}/{tsvbase}.{dim}.tsv", sep="\t", index_col=0)
         rmsd_df["dim"] = dim
@@ -136,8 +139,17 @@ def prepare_data_23(
         return merged.groupby(["tissue", "seed", "dim"])[["test", "trans", "delta"]].mean().reset_index()
 
     latentstats_long = compute_delta(all_dfs).rename(columns={"test": "test_standard", "trans": "trans_standard", "delta": "delta_standard"})
-    latentstats_set1comp = compute_delta(all_dfs_set1comp)[["tissue", "seed", "dim", "delta"]].rename(columns={"delta": "delta_set1comp"})
-    latentstats_long = latentstats_long.merge(latentstats_set1comp, on=["tissue", "seed", "dim"], how="left")
+
+    raw_concat = pd.concat(all_dfs)
+    raw_concat.rename(columns={"cancer": "tissue"}, inplace=True)
+    ba_cols = [c for c in ["test_balanced", "transfer_test_balanced"] if c in raw_concat.columns]
+    if ba_cols:
+        ba_summary = raw_concat.groupby(["tissue", "seed", "dim"])[ba_cols].mean().reset_index()
+        latentstats_long = latentstats_long.merge(ba_summary, on=["tissue", "seed", "dim"], how="left")
+
+    if load_set1comp:
+        latentstats_set1comp = compute_delta(all_dfs_set1comp)[["tissue", "seed", "dim", "delta"]].rename(columns={"delta": "delta_set1comp"})
+        latentstats_long = latentstats_long.merge(latentstats_set1comp, on=["tissue", "seed", "dim"], how="left")
 
     rmsd_df = pd.concat(all_rmsd_dfs)
     rmsd_df.set_index("sample", inplace=True)
@@ -152,7 +164,7 @@ def prepare_data_23(
     rmsd_cols = [col for col in rmsd_pancan_with_tissue.columns if col.startswith('rmsd_')]
     rmsd_pancan_with_tissue = rmsd_pancan_with_tissue.groupby(['tissue','seed','dim'])[rmsd_cols].agg(lambda x: np.sqrt((x.values ** 2).mean())).reset_index()
 
-    stats_long = latentstats_long.merge(rmsd_pancan_with_tissue, on=["seed", "dim", "tissue"], how="inner").sort_values(["rmsd_2raw_1embrotdec"], ascending=True).reset_index(drop=True)
+    stats_long = latentstats_long.merge(rmsd_pancan_with_tissue, on=["seed", "dim", "tissue"], how="inner").sort_values([rmsd_sort_col], ascending=True).reset_index(drop=True)
 
     if savestats:
         if not os.path.exists("../benchmarking_stats"):
@@ -245,6 +257,9 @@ def create_figure_23(
             y = df[df["tissue"] == tissue]["rmsd_2raw_1embrotdec"]
             ax2.scatter(np.full(len(y), x[i]), y, alpha=0.3, color=color_a, s=7)
             ax2.hlines(y.mean(), x[i] - 0.5, x[i] + 0.5, colors=color_a, linewidth=3)
+
+        baseline_rmsd = df["rmsd_2raw_2embdec"].mean()
+        ax2.axhline(y=baseline_rmsd, color="gray", linestyle=":", linewidth=1.2, alpha=0.7)
 
         ax1.set_ylim(-0.6, 0.1)
         ax2.set_ylim(0.04, 0.12)

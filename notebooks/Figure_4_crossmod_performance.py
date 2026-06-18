@@ -1,0 +1,204 @@
+#!/usr/bin/env python
+import gc
+import json
+import pandas as pd
+import numpy as np
+import common as common
+import torch
+import argparse
+from pathlib import Path
+from glob import glob
+from tqdm import tqdm
+from embkit import dataframe_tensor, tensor_dataframe, get_device
+from embkit.models import VAE
+from embkit import factory
+from embkit.align import matrix_spearman_alignment_linear, procrustes, procrustes_scale
+    
+def get_args():
+    parser = argparse.ArgumentParser(description="")
+    parser.add_argument("-d", "--dims", nargs="+", type=str, default=["64","128","256","512","768","1024","1280"], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512).")
+    parser.add_argument("-m", "--models_dir", type=str, default="../models/all_models", help="Path to models/data directory")
+    parser.add_argument("-s", "--seeds", nargs="+", type=int, default=[42, 123, 456, 789, 101112], help="Random seeds for reproducibility of anchor sampling and RF training (default: 42 123 456 789 101112).")
+    parser.add_argument("-a", "--anchors", type=int, default=400, help="Number of anchors to use for Procrustes alignment (default: 400).")
+    parser.add_argument("-o", "--output_dir", type=str, default="../results/cross_modality/", help="Directory to save results (default: ../results).")
+    return parser.parse_args()
+
+def main():
+    args = get_args()
+    anchors = args.anchors
+    dims = args.dims
+
+    meth_rna_results = {dim: {} for dim in dims}
+    rna_meth_results = {dim: {} for dim in dims}
+    rppa_rna_results = {dim: {} for dim in dims}
+    rna_rppa_results = {dim: {} for dim in dims}
+    meth_rppa_results = {dim: {} for dim in dims}
+    rppa_meth_results = {dim: {} for dim in dims}
+
+    rmsd_results = {dim: {} for dim in dims}
+
+    BASEDIR = Path(__file__).parent
+    device = get_device()
+    dtype=torch.float32
+    tcgaTypes = common.load_tcga_types()
+
+    rna = common.load_tcga_rna()
+    isect = tcgaTypes.index.intersection(rna.index)
+    tcgaTypes = tcgaTypes[isect]
+
+    meth = common.load_tcga_meth()
+    isect = tcgaTypes.index.intersection(meth.index)
+    tcgaTypes = tcgaTypes[isect]
+
+    rppa = common.load_tcga_rppa()
+    isect = tcgaTypes.index.intersection(rppa.index)
+    tcgaTypes = tcgaTypes[isect]
+
+    tissueMap = tcgaTypes.map(lambda x:x.split("_")[0])
+    tissues = tissueMap.unique()
+    rna = rna.loc[isect]
+    meth = meth.loc[isect]
+    rppa = rppa.loc[isect]
+
+    for name, d in [("rna", rna), ("meth", meth), ("rppa", rppa)]:
+        if len(d) == 0:
+            print(f"Expected: {len(common.load_tcga_types())}, Got: {len(rna)}.")
+            raise ValueError(f"Loading Failed: {name} has no common entries with other datasets.")
+
+    for dim in dims:
+        rna_model = factory.load(f"{args.models_dir}/tcga.rna_tumor.{dim}.model", device=device, dtype=dtype)
+        rna_model.to(device)
+        rna_model.eval() # No .encoder.eval()
+
+        meth_model = factory.load(f"{args.models_dir}/tcga.hm450_tumor.{dim}.model", device=device, dtype=dtype)
+        meth_model.to(device)
+        meth_model.eval()
+
+        rppa_model = factory.load(f"{args.models_dir}/tcga.rppa_tumor.{dim}.model", device=device, dtype=dtype)
+        rppa_model.to(device)
+        rppa_model.eval()
+
+        with torch.no_grad():
+            rna_embedded = rna_model.encode(dataframe_tensor(rna))
+            meth_embedded = meth_model.encode(dataframe_tensor(meth))
+            rppa_embedded = rppa_model.encode(dataframe_tensor(rppa))
+
+        for rand_seed in args.seeds:
+            np.random.seed(rand_seed)
+            seed_name = str(rand_seed)
+            print(f"  Seed {rand_seed}")
+
+            alignSet = np.random.choice(len(rna_embedded), anchors, replace = False) # Sample intersect. No Spearman
+
+            R_meth_rna, k_meth_rna = procrustes_scale(meth_embedded[alignSet].cpu().numpy(),rna_embedded[alignSet].cpu().numpy())
+            R_rna_meth, k_rna_meth = procrustes_scale(rna_embedded[alignSet].cpu().numpy(),meth_embedded[alignSet].cpu().numpy())
+            R_rppa_rna, k_rppa_rna = procrustes_scale(rppa_embedded[alignSet].cpu().numpy(),rna_embedded[alignSet].cpu().numpy())
+            R_rna_rppa, k_rna_rppa = procrustes_scale(rna_embedded[alignSet].cpu().numpy(),rppa_embedded[alignSet].cpu().numpy())
+
+            meth_rna_rot = torch.matmul(meth_embedded, torch.tensor(R_meth_rna, dtype = dtype).to(device)) * torch.tensor(k_meth_rna, dtype=dtype).to(device)
+            rna_meth_rot = torch.matmul(rna_embedded, torch.tensor(R_rna_meth, dtype = dtype).to(device)) * torch.tensor(k_rna_meth, dtype=dtype).to(device)
+            rppa_rna_rot = torch.matmul(rppa_embedded, torch.tensor(R_rppa_rna, dtype = dtype).to(device)) * torch.tensor(k_rppa_rna, dtype=dtype).to(device)
+            rna_rppa_rot = torch.matmul(rna_embedded, torch.tensor(R_rna_rppa, dtype = dtype).to(device)) * torch.tensor(k_rna_rppa, dtype=dtype).to(device)
+            meth_rppa_rot = torch.matmul(meth_rna_rot, torch.tensor(R_rna_rppa, dtype=dtype).to(device)) * torch.tensor(k_rna_rppa, dtype=dtype).to(device)
+            rppa_meth_rot = torch.matmul(rppa_rna_rot, torch.tensor(R_rna_meth, dtype=dtype).to(device)) * torch.tensor(k_rna_meth, dtype=dtype).to(device)
+
+            with torch.no_grad():
+                meth_rna_transfer = pd.DataFrame(rna_model.decoder(meth_rna_rot).cpu().numpy(), index=meth.index, columns=rna.columns)
+                rna_meth_transfer = pd.DataFrame(meth_model.decoder(rna_meth_rot).cpu().numpy(), index = rna.index, columns=meth.columns)
+                rppa_rna_transfer = pd.DataFrame(rna_model.decoder(rppa_rna_rot).cpu().numpy(), index=rppa.index, columns=rna.columns)
+                rna_rppa_transfer = pd.DataFrame(rppa_model.decoder(rna_rppa_rot).cpu().numpy(), index=rna.index, columns=rppa.columns)
+                meth_rppa_transfer = pd.DataFrame(rppa_model.decoder(meth_rppa_rot).cpu().numpy(), index=meth.index, columns=rppa.columns) # METH -> RNA latent -> RPPA
+                rppa_meth_transfer = pd.DataFrame(meth_model.decoder(rppa_meth_rot).cpu().numpy(), index=rppa.index, columns=meth.columns) # RPPA -> RNA latent -> METH
+                # Baseline performance stats
+                rna_baseline = pd.DataFrame(rna_model.decoder(rna_embedded).cpu().numpy(), index = rna.index, columns =rna.columns)
+                meth_baseline = pd.DataFrame(meth_model.decoder(meth_embedded).cpu().numpy(), index = meth.index, columns = meth.columns)
+                rppa_baseline = pd.DataFrame(rppa_model.decoder(rppa_embedded).cpu().numpy(), index = rppa.index, columns = rppa.columns)
+
+            def train_rfs_calc_ba(results_dict, training_df, transfer_df):
+                '''Trains RFs and calculates Balanced Accuracy for each tissue type.'''
+                results = {}
+
+                for t in (tissues):
+                    curSet = tissueMap[tissueMap == t].index
+                    r = common.sample_train_transfer_common_pc(training_df, tcgaTypes, curSet, transfer_df, rand_seed, n_splits=3)
+                    results[t] = r
+
+                results_dict[dim][seed_name] = results
+
+            train_rfs_calc_ba(meth_rna_results, training_df = rna, transfer_df = meth_rna_transfer)
+            train_rfs_calc_ba(rna_meth_results, training_df = meth, transfer_df = rna_meth_transfer)
+            train_rfs_calc_ba(rppa_rna_results, training_df = rna, transfer_df = rppa_rna_transfer)
+            train_rfs_calc_ba(rna_rppa_results, training_df = rppa, transfer_df = rna_rppa_transfer)
+            # Full Transforms
+            train_rfs_calc_ba(meth_rppa_results, training_df = rppa, transfer_df = meth_rppa_transfer)
+            train_rfs_calc_ba(rppa_meth_results, training_df = meth, transfer_df = rppa_meth_transfer)
+
+            rmsd_rnafromrppa = [common.rmsd(rna.iloc[i].values, rppa_rna_transfer.iloc[i].values) for i in range(rna.shape[0])]
+            rmsd_rnafrommeth = [common.rmsd(rna.iloc[i].values, meth_rna_transfer.iloc[i].values) for i in range(rna.shape[0])]
+            rmsd_methfromrna = [common.rmsd(meth.iloc[i].values, rna_meth_transfer.iloc[i].values) for i in range(meth.shape[0])]
+            rmsd_rppafromrna = [common.rmsd(rppa.iloc[i].values, rna_rppa_transfer.iloc[i].values) for i in range(rppa.shape[0])]
+            # Full Transforms
+            rmsd_rppafrommeth = [common.rmsd(rppa.iloc[i].values, meth_rppa_transfer.iloc[i].values) for i in range(rppa.shape[0])]
+            rmsd_methfromrppa = [common.rmsd(meth.iloc[i].values, rppa_meth_transfer.iloc[i].values) for i in range(meth.shape[0])]
+            # Baselines
+            rmsd_rna_baseline = [common.rmsd(rna.iloc[i].values, rna_baseline.iloc[i].values) for i in range(rna.shape[0])]
+            rmsd_rppa_baseline = [common.rmsd(rppa.iloc[i].values, rppa_baseline.iloc[i].values) for i in range(rppa.shape[0])]
+            rmsd_meth_baseline = [common.rmsd(meth.iloc[i].values, meth_baseline.iloc[i].values) for i in range(meth.shape[0])]
+
+            rmsd_results[dim][seed_name] = pd.DataFrame({
+                "rmsd_rna_from_rppa": rmsd_rnafromrppa,
+                "rmsd_rna_from_meth": rmsd_rnafrommeth,
+                "rmsd_meth_from_rna": rmsd_methfromrna,
+                "rmsd_rppa_from_rna": rmsd_rppafromrna,
+                "rmsd_rppa_from_meth":rmsd_rppafrommeth,
+                "rmsd_meth_from_rppa":rmsd_methfromrppa,
+                "rmsd_rna_baseline": rmsd_rna_baseline,
+                "rmsd_rppa_baseline": rmsd_rppa_baseline,
+                "rmsd_meth_baseline": rmsd_meth_baseline},
+                index=rna.index)
+
+            del meth_rna_rot, rna_meth_rot, rppa_rna_rot, rna_rppa_rot, meth_rppa_rot, rppa_meth_rot
+            del meth_rna_transfer, rna_meth_transfer, rppa_rna_transfer
+            del rna_rppa_transfer, meth_rppa_transfer, rppa_meth_transfer
+            del rna_baseline, meth_baseline, rppa_baseline
+            gc.collect()
+
+        del rppa_model, rna_model, meth_model
+        del rna_embedded, meth_embedded, rppa_embedded
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+    all_rmsd_data = []
+    for dim in dims:
+        for seed_name, rmsd_df in rmsd_results[dim].items():
+            rmsd_copy = rmsd_df.copy()
+            rmsd_copy["dim"] = dim
+            rmsd_copy["seed"] = seed_name
+            rmsd_copy["sample"] = rmsd_copy.index
+            all_rmsd_data.append(rmsd_copy)
+
+    all_rmsd_data = pd.concat(all_rmsd_data, ignore_index=True)
+    all_rmsd_data = all_rmsd_data[['dim', 'seed', 'sample', 'rmsd_rna_from_rppa', 'rmsd_rna_from_meth', 'rmsd_meth_from_rna', 'rmsd_rppa_from_rna', 'rmsd_rppa_from_meth', 'rmsd_meth_from_rppa', 'rmsd_rna_baseline', 'rmsd_rppa_baseline', 'rmsd_meth_baseline']]
+
+    for dim in dims:
+        dim_data = all_rmsd_data[all_rmsd_data["dim"] == dim]
+        dim_data.to_csv(BASEDIR / f"{args.output_dir}/tcga_genesplit_rmsd.{dim}.tsv", sep="\t", index=False)
+
+    for dim in dims:
+        with open(BASEDIR / f"{args.output_dir}/meth->rna.{dim}.json", "wt") as handle:
+            json.dump(meth_rna_results[dim], handle)
+        with open(BASEDIR / f"{args.output_dir}/rppa->rna.{dim}.json", "wt") as handle:
+            json.dump(rppa_rna_results[dim], handle)
+        with open(BASEDIR / f"{args.output_dir}/rna->meth.{dim}.json", "wt") as handle:
+            json.dump(rna_meth_results[dim], handle)
+        with open(BASEDIR / f"{args.output_dir}/rna->rppa.{dim}.json", "wt") as handle:
+            json.dump(rna_rppa_results[dim], handle)
+        # Full Transforms
+        with open(BASEDIR / f"{args.output_dir}/meth->rppa.{dim}.json", "wt") as handle:
+            json.dump(meth_rppa_results[dim], handle)
+        with open(BASEDIR / f"{args.output_dir}/rppa->meth.{dim}.json", "wt") as handle:
+            json.dump(rppa_meth_results[dim], handle)
+
+if __name__ == "__main__":
+     main()
+
