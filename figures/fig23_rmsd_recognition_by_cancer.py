@@ -160,7 +160,7 @@ def prepare_data_23(
     rmsd_pancan_with_tissue = rmsd_pancan.copy()
     rmsd_pancan_with_tissue["tissue"] = rmsd_pancan_with_tissue.index.map(tcga_types.map(lambda x: x.split("_")[0]))
 
-    rmsd_pancan_with_tissue["seed"] = rmsd_pancan_with_tissue["seed"].str.replace("gene_split_", "")
+    rmsd_pancan_with_tissue["seed"] = rmsd_pancan_with_tissue["seed"].astype(str).str.replace("gene_split_", "")
     rmsd_cols = [col for col in rmsd_pancan_with_tissue.columns if col.startswith('rmsd_')]
     rmsd_pancan_with_tissue = rmsd_pancan_with_tissue.groupby(['tissue','seed','dim'])[rmsd_cols].agg(lambda x: np.sqrt((x.values ** 2).mean())).reset_index()
 

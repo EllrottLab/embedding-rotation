@@ -21,7 +21,7 @@ def get_args():
     parser.add_argument("-o", "--outfile", default = "./fig33_transform_prediction_sankey.py", help = "Outpath to save figure to (None -> No Save).")
     return parser.parse_args()
 
-def create_sankey(df, color_map, outfile=None, report:bool = False):
+def create_sankey(df, color_map, outfile=None, report:bool = False, font_size=None, height=None):
     if df.columns.tolist() != ["True", "Embedded", "Decoded"]:
         raise ValueError("To create Sankey, df must have three columns: 'True', 'Embedded', 'Decoded'.")
 
@@ -65,10 +65,16 @@ def create_sankey(df, color_map, outfile=None, report:bool = False):
         r, g, b = int(h[1:3],16), int(h[3:5],16), int(h[5:7],16)
         link_colors.append(f'rgba({r},{g},{b},0.4)')
 
-    fig = go.Figure(go.Sankey(
+    sankey_kwargs = dict(
         arrangement='snap',
         node=dict(label=node_labels, color=node_colors, pad=20, thickness=20),
-        link=dict(source=sources, target=targets, value=values, color=link_colors)))
+        link=dict(source=sources, target=targets, value=values, color=link_colors))
+    if font_size is not None:
+        sankey_kwargs['textfont'] = dict(size=font_size)
+
+    fig = go.Figure(go.Sankey(**sankey_kwargs))
+    if height is not None:
+        fig.update_layout(height=height)
 
     if outfile:
         fig.write_image(outfile, format="svg")

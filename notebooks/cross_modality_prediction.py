@@ -64,22 +64,28 @@ def generate_predictions(direction,
         if len(d) == 0:
             raise ValueError(f"Loading Failed: {name} has no common entries with other datasets.")
     
-    rna_model = factory.load(f"{models_dir}/tcga.rna_tumor.{dim}.model", device=device, dtype=dtype)
-    rna_model.to(device)
-    rna_model.eval() # No .encoder.eval(). # what is this comment about?
-
-    meth_model = factory.load(f"{models_dir}/tcga.hm450_tumor.{dim}.model", device=device, dtype=dtype)
-    meth_model.to(device)
-    meth_model.eval()
-
-    rppa_model = factory.load(f"{models_dir}/tcga.rppa_tumor.{dim}.model", device=device, dtype=dtype)
-    rppa_model.to(device)
-    rppa_model.eval()
+    target_model_name = "tcga.hm450_tumor" if direction == "rppa>meth" else "tcga.rppa_tumor"
 
     with torch.no_grad():
-        rna_embedded = rna_model.encode(dataframe_tensor(rna))
-        meth_embedded = meth_model.encode(dataframe_tensor(meth))
-        rppa_embedded = rppa_model.encode(dataframe_tensor(rppa))
+        rna_model = factory.load(f"{models_dir}/tcga.rna_tumor.{dim}.model", device=device, dtype=dtype)
+        rna_model.eval()
+        rna_embedded = tensor_dataframe(rna_model.encode(dataframe_tensor(rna)), index=rna.index)
+        del rna_model
+        torch.cuda.empty_cache()
+
+        meth_model = factory.load(f"{models_dir}/tcga.hm450_tumor.{dim}.model", device=device, dtype=dtype)
+        meth_model.eval()
+        meth_embedded = tensor_dataframe(meth_model.encode(dataframe_tensor(meth)), index=meth.index)
+        if target_model_name != "tcga.hm450_tumor":
+            del meth_model
+            torch.cuda.empty_cache()
+
+        rppa_model = factory.load(f"{models_dir}/tcga.rppa_tumor.{dim}.model", device=device, dtype=dtype)
+        rppa_model.eval()
+        rppa_embedded = tensor_dataframe(rppa_model.encode(dataframe_tensor(rppa)), index=rppa.index)
+        if target_model_name != "tcga.rppa_tumor":
+            del rppa_model
+            torch.cuda.empty_cache()
 
     if direction == "rppa>meth":
         targetModel = meth_model
@@ -87,33 +93,18 @@ def generate_predictions(direction,
         sourceEmbDF = rppa_embedded
         targetDF = meth
         targetDF_emb = meth_embedded
-    else: # meta>tcga
+    else:
         targetModel = rppa_model
         sourceDF = meth
         sourceEmbDF = meth_embedded
         targetDF = rppa
         targetDF_emb = rppa_embedded
 
-    xTrain, xTest, yTrain, yTest = train_test_split( 
-        targetDF.loc[isect], tcgaTypes,
-        test_size=0.2, random_state=123)
-    
-    clf = RandomForestClassifier(random_state=123)
-    clf.fit(xTrain, yTrain)
-    benchmark_ba = float(balanced_accuracy_score(yTest, clf.predict(xTest)))
-
-    xRNATrain, xRNATest, yRNATrain, yRNATest = train_test_split(
-        rna_embedded.loc[isect], tcgaTypes,
-        test_size=0.2, random_state=123)
-    clfrna = RandomForestClassifier(random_state=123)
-    clfrna.fit(xRNATrain, yRNATrain)
-    benchmark_ba_emb = float(balanced_accuracy_score(yRNATest, clfrna.predict(xRNATest)))
-
     np.random.seed(123)
     c = np.random.choice(len(isect), num_anchors, replace=False)
     R_to_rna, k_to_rna = procrustes_scale(sourceEmbDF.loc[isect[c]], rna_embedded.loc[isect[c]])
     R_from_rna, k_from_rna = procrustes_scale(rna_embedded.loc[isect[c]], targetDF_emb.loc[isect[c]])
-    
+
     with torch.no_grad():
         rna = (sourceEmbDF.dot(R_to_rna)) * k_to_rna  # Rotated into target latent space
         rnaRotated = (rna.dot(R_from_rna)) * k_from_rna
@@ -126,9 +117,37 @@ def generate_predictions(direction,
     xTestRNA = rna.loc[isect]
 
     pred_df = pd.DataFrame({"True": tcgaTypes[isect]})
-    pred_df["Embedded"] = clfrna.predict(xTestRNA)
-    pred_df["Decoded"] = clf.predict(xTestTransform)
-    row2_ba = float(balanced_accuracy_score(pred_df["True"], pred_df["Embedded"]))
+    pred_df["Embedded"] = ""
+    pred_df["Decoded"] = ""
+
+    tissue_bas_benchmark = []
+    tissue_bas_emb = []
+    tissue_bas_row2 = []
+
+    for t in tissues:
+        curSet = tissueMap[tissueMap == t].index
+
+        tTrain, tTest = train_test_split(
+            curSet, test_size=0.2, random_state=123)
+
+        clf = RandomForestClassifier(random_state=123)
+        clf.fit(targetDF.loc[tTrain], tcgaTypes[tTrain])
+        tissue_bas_benchmark.append(float(balanced_accuracy_score(
+            tcgaTypes[tTest], clf.predict(targetDF.loc[tTest]))))
+        pred_df.loc[curSet, "Decoded"] = clf.predict(xTestTransform.loc[curSet])
+
+        clfrna = RandomForestClassifier(random_state=123)
+        clfrna.fit(rna_embedded.loc[tTrain], tcgaTypes[tTrain])
+        tissue_bas_emb.append(float(balanced_accuracy_score(
+            tcgaTypes[tTest], clfrna.predict(rna_embedded.loc[tTest]))))
+        pred_df.loc[curSet, "Embedded"] = clfrna.predict(xTestRNA.loc[curSet])
+
+        tissue_bas_row2.append(float(balanced_accuracy_score(
+            tcgaTypes[curSet], pred_df.loc[curSet, "Embedded"])))
+
+    benchmark_ba = float(np.mean(tissue_bas_benchmark))
+    benchmark_ba_emb = float(np.mean(tissue_bas_emb))
+    row2_ba = float(np.mean(tissue_bas_row2))
 
     stats: dict[str, object] = {
         "benchmark_ba": benchmark_ba,

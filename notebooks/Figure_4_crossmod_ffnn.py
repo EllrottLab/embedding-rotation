@@ -145,8 +145,8 @@ def main():
             fold_test = pd.Index([s for c in cancers for s in test_indices[c][fold_idx]])
             fold_train = sample_isect.difference(fold_test)
 
-            rna_train_tensor = dataframe_tensor(rna_df_norm.loc[fold_train])
-            rppa_train_tensor = dataframe_tensor(rppa_df_norm.loc[fold_train])
+            rna_train_tensor = dataframe_tensor(rna_df_norm.loc[fold_train], device="cpu")
+            rppa_train_tensor = dataframe_tensor(rppa_df_norm.loc[fold_train], device="cpu")
 
             rppa_nn = FFNN(rna_train_tensor.shape[1], rppa_train_tensor.shape[1], rppa_layers)
             fit(rppa_nn, rna_train_tensor, rppa_train_tensor, epochs=100)
