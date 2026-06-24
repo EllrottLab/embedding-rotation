@@ -192,14 +192,14 @@ def sample_train_transfer_common(X, y, samples, X_transfer, seed):
 
     return scores
 
-def sample_train_transfer_common_pc(X, y, samples, X_transfer, seed):
+def sample_train_transfer_common_pc(X, y, samples, X_transfer, seed, n_splits=5):
     """
     Train a classifier on the given samples and evaluate on the test fold and the transfer set.
     Samples common to both sets are in samples parameter. X_transfer is the inputs from a transferred view of the dataset.
     Also computes per-class metrics aggregated by tissue type.
     """
 
-    kf = StratifiedKFold(n_splits=10, shuffle=True, random_state=seed)
+    kf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
     folds = list(kf.split(X.loc[samples], y[samples]))
 
     scores = []
@@ -329,3 +329,22 @@ def rmsd(P, Q): #From notebooks/calc_rmsd.ipynb
     """
     # Calculate the differences, Square the differences, calculate the mean of the squared differences across all elements, and take the square root of the mean
     return np.sqrt(np.mean((P - Q) ** 2))
+
+def load_tcga_rppa():
+    rppa_df = pd.read_csv("../data/rppa.tsv", sep="\t", index_col=0)
+    rppa_df = rppa_df.rename(index=lambda x:x[:12])
+    norm = MinMaxScaler()
+    norm.fit(rppa_df)
+    rppa_df_norm = pd.DataFrame(norm.transform(rppa_df), index=rppa_df.index, columns=rppa_df.columns)
+    return rppa_df_norm
+
+def load_tcga_meth():
+    h5f = H5Reader(BASEDIR + "../data/tcga_HM450.hdf5", "hm450")
+    mask = get_dataset_nonzero_mask(h5f, 0.05)
+    meth_df = pd.DataFrame(
+        np.squeeze(np.array(h5f[:]))[:, mask[0]].astype("float32"),
+        index=h5f.index,
+        columns=h5f.columns[mask[0]])
+    meth_df = meth_df.rename(index=lambda x: x[:12])
+    meth_df = meth_df.loc[~meth_df.index.duplicated(keep="first")]
+    return meth_df

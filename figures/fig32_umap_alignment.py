@@ -27,14 +27,18 @@ def get_args():
     parser.add_argument("-o", "--outfile", default="./fig32_umap_alignment.svg", help="Path to save the figure. (None -> No Save)")
     return parser.parse_args()
 
-def umap_scatter(ax, coords, labels, title, xlim, ylim, ba=None, n=None, alpha=1.0):
+def umap_scatter(ax, coords, labels, title, xlim, ylim, ba=None, n=None, alpha=1.0,
+                 label_order=None, cmap=None, show_counts=True):
+    label_order = label_order if label_order is not None else subtypes_order
+    cmap = cmap if cmap is not None else color_map
     labels_arr = np.array(labels)
     handles = []
-    for subtype in subtypes_order:
+    for subtype in label_order:
         mask = labels_arr == subtype
-        sc = ax.scatter(coords[mask, 0], coords[mask, 1], label=subtype, s=3,
-                        alpha=alpha, color=color_map[subtype], zorder=2)
-        handles.append(sc)
+        if mask.any():
+            sc = ax.scatter(coords[mask, 0], coords[mask, 1], label=subtype, s=3,
+                            alpha=alpha, color=cmap[subtype], zorder=2)
+            handles.append(sc)
     ax.set_xlim(*xlim)
     ax.set_ylim(*ylim)
     ax.set_title(title, fontsize=14, pad=6)
@@ -49,11 +53,12 @@ def umap_scatter(ax, coords, labels, title, xlim, ylim, ba=None, n=None, alpha=1
         ax.text(0.97, 0.03, f"n={n}", transform=ax.transAxes,
                 fontsize=9, va="bottom", ha="right", bbox=box)
 
-    for idx, subtype in enumerate(subtypes_order):
-        count = int(np.sum(labels_arr == subtype))
-        ax.text((idx + 0.5) / len(subtypes_order), -0.08, f"{subtype}: {count}",
-                transform=ax.transAxes, fontsize=8, color=color_map[subtype],
-                ha="center", va="top", clip_on=False)
+    if show_counts:
+        for idx, subtype in enumerate(label_order):
+            count = int(np.sum(labels_arr == subtype))
+            ax.text((idx + 0.5) / len(label_order), -0.08, f"{subtype}: {count}",
+                    transform=ax.transAxes, fontsize=8, color=cmap[subtype],
+                    ha="center", va="top", clip_on=False)
 
     return handles
 

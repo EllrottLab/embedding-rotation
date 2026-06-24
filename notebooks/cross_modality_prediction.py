@@ -18,7 +18,6 @@ import embkit.models.vae.vae
 import json
 import argparse
 
-
 def get_args():
     parser = argparse.ArgumentParser(description="Anchor based alignment experiment for Metabric. Iterates through dim, anchors, classifiers, repeats. -h for help.")
     parser.add_argument("-d", "--dim", type=int, default=512, help="Model Size to Load (Default:512).")
@@ -28,18 +27,8 @@ def get_args():
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
     return parser.parse_args()
 
-
-def generate_predictions(direction,
-                          device,
-                          dtype,
-                          dim,
-                          models_dir,
-                          num_anchors=400):
-    if device is None:
-        device = get_device()
-    if dtype is None:
-        dtype = torch.float32
-
+def load_modality_data(): #for cross_modality UMAPS
+    '''Loads and preps data for cross modality transfer.'''
     tcgaTypes = common.load_tcga_types()
 
     rna = common.load_tcga_rna()
@@ -60,9 +49,25 @@ def generate_predictions(direction,
     meth = meth.loc[isect]
     rppa = rppa.loc[isect]
 
+    return (rna, meth, rppa, isect, tcgaTypes, tissues, tissueMap)
+
+def generate_predictions(direction,
+                          device,
+                          dtype,
+                          dim,
+                          models_dir,
+                          num_anchors=400):
+    
+    if device is None:
+        device = get_device()
+    if dtype is None:
+        dtype = torch.float32
+
+    rna, meth, rppa, isect, tcgaTypes, tissues, tissueMap = load_modality_data()
+
     for name, d in [("rna", rna), ("meth", meth), ("rppa", rppa)]:
         if len(d) == 0:
-            raise ValueError(f"Loading Failed: {name} has no common entries with other datasets.")
+            raise ValueError(f"Loading Failed: {name} has no common entries with other datasets.") # Should be Shared, Sanity Check
     
     target_model_name = "tcga.hm450_tumor" if direction == "rppa>meth" else "tcga.rppa_tumor"
 
@@ -71,7 +76,7 @@ def generate_predictions(direction,
         rna_model.eval()
         rna_embedded = tensor_dataframe(rna_model.encode(dataframe_tensor(rna)), index=rna.index)
         del rna_model
-        torch.cuda.empty_cache()
+        torch.cuda.empty_cache() # Cleanup Mem
 
         meth_model = factory.load(f"{models_dir}/tcga.hm450_tumor.{dim}.model", device=device, dtype=dtype)
         meth_model.eval()
@@ -143,7 +148,7 @@ def generate_predictions(direction,
         pred_df.loc[curSet, "Embedded"] = clfrna.predict(xTestRNA.loc[curSet])
 
         tissue_bas_row2.append(float(balanced_accuracy_score(
-            tcgaTypes[curSet], pred_df.loc[curSet, "Embedded"])))
+            tcgaTypes[curSet], pred_df.loc[curSet, "Embedded"]))) #?
 
     benchmark_ba = float(np.mean(tissue_bas_benchmark))
     benchmark_ba_emb = float(np.mean(tissue_bas_emb))
@@ -156,6 +161,7 @@ def generate_predictions(direction,
 
     embeddings = {
         "sourceRotated": xTestRNA,
+        "sourceToTarget": rnaRotated.loc[isect],
         "targetEncoded": targetDF_emb.loc[isect]}
 
     return pred_df, None, stats, embeddings
@@ -184,7 +190,7 @@ def __main__():
 
             stats["direction"] = transformation
             results.append(stats)
-    else:
+    else: # SIngle dir
         pred_df, _, stats, _ = generate_predictions(transformation, **kwargs)
         outpath = args.outfile.replace("transformation", transformation)
         pred_df.to_csv(outpath)
