@@ -25,15 +25,23 @@ def create_figure_42(resultsdir, outfile):
     rppa_bm  = pd.read_csv(f"{resultsdir}/stats.rppa_benchmark.tsv", sep="\t")
     rna_bm   = pd.read_csv(f"{resultsdir}/stats.rna_benchmark.tsv", sep="\t")
 
+    nn_by_anchors = "anchors" in rppa_nn.columns # if anchors in columns, nn is per anchor count. 
+
     rppa_rot_seed = rppa_rot.groupby(["anchors", "seed"])["balanced_accuracy"].mean()
     rna_rot_seed  = rna_rot.groupby(["anchors", "seed"])["balanced_accuracy"].mean()
     rppa_rot_mean = rppa_rot_seed.groupby("anchors").mean()
     rna_rot_mean  = rna_rot_seed.groupby("anchors").mean()
 
-    rppa_nn_seed = rppa_nn.groupby("seed")["balanced_accuracy"].mean()
-    rna_nn_seed  = rna_nn.groupby("seed")["balanced_accuracy"].mean()
-    rppa_nn_mean = rppa_nn_seed.mean()
-    rna_nn_mean  = rna_nn_seed.mean()
+    if nn_by_anchors:
+        rppa_nn_seed = rppa_nn.groupby(["anchors", "seed"])["balanced_accuracy"].mean()
+        rna_nn_seed  = rna_nn.groupby(["anchors", "seed"])["balanced_accuracy"].mean()
+        rppa_nn_mean = rppa_nn_seed.groupby("anchors").mean()
+        rna_nn_mean  = rna_nn_seed.groupby("anchors").mean()
+    else:
+        rppa_nn_seed = rppa_nn.groupby("seed")["balanced_accuracy"].mean()
+        rna_nn_seed  = rna_nn.groupby("seed")["balanced_accuracy"].mean()
+        rppa_nn_mean = rppa_nn_seed.mean()
+        rna_nn_mean  = rna_nn_seed.mean()
 
     rppa_bm_max = rppa_bm.groupby("seed")["balanced_accuracy"].mean().max()
     rna_bm_max  = rna_bm.groupby("seed")["balanced_accuracy"].mean().max()
@@ -60,13 +68,23 @@ def create_figure_42(resultsdir, outfile):
         for seed in seeds:
             seed_rot = rot_seed.xs(seed, level="seed")
             ax.plot(seed_rot.index, seed_rot.values, color=color_rot, alpha=0.4, linewidth=1.5)
-            ax.axhline(y=nn_seed[seed], color=color_nn, alpha=0.4, linewidth=1.5)
+
+            if nn_by_anchors:
+                seed_nn = nn_seed.xs(seed, level="seed")
+                ax.plot(seed_nn.index, seed_nn.values, color=color_nn, alpha=0.4, linewidth=1.5)
+            else:
+                ax.axhline(y=nn_seed[seed], color=color_nn, alpha=0.4, linewidth=1.5)
 
         rot_max = rot_mean.max()
         ax.plot(anchors, rot_mean.loc[anchors], color=color_rot, linewidth=1.5, zorder=5, label=f"Rotation ({rot_max:.3f}, r={rot_corr:.3f})")
-        ax.axhline(y=nn_mean, color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN ({nn_mean:.3f}, r={nn_corr:.3f})")
-        ax.axhline(y=bm_max, color=color_bm, linewidth=1.5, zorder=4, linestyle="--", label=f"Max Achieved BA ({bm_max:.3f})")
 
+        if nn_by_anchors:
+            nn_max = nn_mean.max()
+            ax.plot(anchors, nn_mean.loc[anchors], color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN ({nn_max:.3f}, r={nn_corr:.3f})")
+        else:
+            ax.axhline(y=nn_mean, color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN ({nn_mean:.3f}, r={nn_corr:.3f})")
+
+        ax.axhline(y=bm_max, color=color_bm, linewidth=1.5, zorder=4, linestyle="--", label=f"Max Achieved BA ({bm_max:.3f})")
         ax.set_ylim(ylims)
         ax.set_xlabel("Anchors", fontsize=14)
         ax.set_ylabel("Balanced Accuracy", fontsize=14)
