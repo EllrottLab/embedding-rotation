@@ -18,6 +18,7 @@ def get_args():
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models directory.")
     parser.add_argument("-t", "--transformation", type=str, choices=["meth>rppa", "rppa>meth", "both"], default="both", help="Cross modality transformation direction (Default: both).")
     parser.add_argument("-o", "--outfile", type = str, default="./fig43_sankey_{t}.svg", help="Output path for figure with {t} for transformation notation (None -> No Save).")
+    parser.add_argument("--savestats", action="store_true", help="Save the prediction stats as TSV (flag).")
     return parser.parse_args()
 
 def make_color_map(labels):
@@ -47,7 +48,12 @@ def main():
             
             color_map = make_color_map(pred_df["True"].unique())
             create_sankey(df=pred_df, color_map=color_map, outfile=outfile.format(t=t), font_size=5, height=3000)
-    
+
+            if args.savestats:
+                if not os.path.exists("../benchmarking_stats"):
+                    os.makedirs("../benchmarking_stats")
+                pred_df.to_csv(f"../benchmarking_stats/fig43_{t}_predictions.tsv", sep="\t", index=True)
+
     else:
         t = transformation.replace(">","_")
         pred_df, _, _, _ = cross_modality_prediction.generate_predictions(
@@ -60,6 +66,11 @@ def main():
 
         color_map = make_color_map(pred_df["True"].unique())
         create_sankey(df=pred_df, color_map=color_map, outfile=outfile.format(t=t), font_size=5, height=3000)
+
+        if args.savestats:
+            if not os.path.exists("../benchmarking_stats"):
+                os.makedirs("../benchmarking_stats")
+            pred_df.to_csv(f"../benchmarking_stats/fig43_{t}_predictions.tsv", sep="\t", index=True)
 
 if __name__ == "__main__":
     main()

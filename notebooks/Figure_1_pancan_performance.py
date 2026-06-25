@@ -2,17 +2,17 @@
 import json
 import pandas as pd
 import numpy as np
-import common
+import sys
+import os
+sys.path.append(os.path.abspath(".."))
+import notebooks.common as common
 import torch
-import argparse 
+import argparse
 from pathlib import Path
-from glob import glob
-from tqdm import tqdm
 
-from embkit import dataframe_tensor, tensor_dataframe, get_device
-from embkit.models import VAE
+from embkit import dataframe_tensor, get_device
 from embkit import factory
-from embkit.align import matrix_spearman_alignment_linear, procrustes, procrustes_scale
+from embkit.align import procrustes_scale
 
 BASEDIR = Path(__file__).parent
 device = get_device()
@@ -20,9 +20,9 @@ dtype=torch.float32
 
 def get_args():
     parser = argparse.ArgumentParser(description="")
-    parser.add_argument("-d", "--dims", nargs="+", type=str, default=["64","128","256","512","768","1024","1280"], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512).")
+    parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/genesplit", help="Path to models/data directory")
-    parser.add_argument("-s", "--seeds", nargs="+", type=str, default=["42","123","456","789","101112"], help="Seeds to evaluate (Ex: 123 456).")
+    parser.add_argument("-s", "--seeds", nargs="+", type=int, default=[42, 123, 456, 789, 101112], help="Seeds to evaluate (Ex: 123 456).")
     parser.add_argument("-a", "--anchors", type=int, default=400, help="Number of anchors to use for Procrustes alignment (default: 400).")
     parser.add_argument("-o", "--output_dir", type=str, default="../results", help="Directory to save results (default: ../results).")
     parser.add_argument("--nodecode", action="store_true", help="In addition to standard decode, RF trained and assessed in latent space without decoding (BA is expensive). Full RMSD metrics always computed.")

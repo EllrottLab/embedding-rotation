@@ -12,8 +12,9 @@ from matplotlib.transforms import blended_transform_factory, offset_copy
 from matplotlib.cm import ScalarMappable
 from matplotlib import colormaps
 sys.path.append(os.path.abspath(".."))
-from notebooks.common import load_tcga_types, json_to_df
+from notebooks.common import load_tcga_types, json_to_df, outfile_save, get_datatype_colors
 import matplotlib.pyplot as plt
+import urllib.request
 
 def get_args():
     parser = argparse.ArgumentParser(description="Add Later")
@@ -28,7 +29,17 @@ def get_args():
 
 def get_cancer_datatypes(s4path: str = "../data/S4.csv"):
     '''Returns a DataFrame joining Top Model Input Data Type and Original Data Type per TCGA cancer cohort.'''
-    
+    if not os.path.exists(s4path): # wget -O ../data/S4.xlsx https://ars.els-cdn.com/content/image/1-s2.0-S153561082400477X-mmc5.xlsx # for file
+        print("S4 File not Found. Attempting download...")
+        xlsx_path = s4path.replace(".csv", ".xlsx")
+        urllib.request.urlretrieve(
+            "https://ars.els-cdn.com/content/image/1-s2.0-S153561082400477X-mmc5.xlsx",
+            xlsx_path)
+        pd.read_excel(xlsx_path, header=1).to_csv(s4path, index=False)
+        if not os.path.exists(s4path):
+            raise FileNotFoundError(f"Download Failed! {s4path} not found. \n\tTry downloading, then converting to csv manually: wget -O ../data/S4.xlsx https://ars.els-cdn.com/content/image/1-s2.0-S153561082400477X-mmc5.xlsx ")
+        print(f"Download Successful. Continuing... {s4path}")
+
     original_diagnosis = {
     "ESCC":     "iCluster",
     "KIRCKICH": "Histology",
@@ -56,12 +67,12 @@ def get_cancer_datatypes(s4path: str = "../data/S4.csv"):
     "LUSC":     "mRNA",
     "GEA":      "Multiple",
     "COADREAD": "Multiple"
-    }  # https://www.sciencedirect.com/science/article/pii/S153561082400477X?via%3Dihub#fig4
+    }  # Hyperlink to specific source figure -> https://www.sciencedirect.com/science/article/pii/S153561082400477X?via%3Dihub#fig4
     
     tcga = pd.DataFrame(load_tcga_types())["type"].values
     tcga = list(set([entry.split("_")[0] for entry in tcga]))
 
-    S4 = pd.read_csv(s4path, header=1)  # wget -O ../data/S4.xlsx https://ars.els-cdn.com/content/image/1-s2.0-S153561082400477X-mmc5.xlsx
+    S4 = pd.read_csv(s4path, header=1)
     S4 = S4[S4["Cancer Cohort"].isin(tcga)][["Cancer Cohort", "Top Model Input Data Type"]]
 
     original_df = (pd.DataFrame(original_diagnosis.items(), columns=["Cancer Cohort", "Original Data Type"])
@@ -70,7 +81,7 @@ def get_cancer_datatypes(s4path: str = "../data/S4.csv"):
 
     missing = joined[joined["Original Data Type"].isna()]["Cancer Cohort"].tolist()
     if missing:
-        raise ValueError(f"Missing original_diagnosis entries for: {missing}.\nDownload (wget -O ../data/S4.xlsx https://ars.els-cdn.com/content/image/1-s2.0-S153561082400477X-mmc5.xlsx) and convert to csv")
+        raise ValueError(f"Missing original_diagnosis entries for: {missing}... Download with $ wget -O ../data/S4.xlsx https://ars.els-cdn.com/content/image/1-s2.0-S153561082400477X-mmc5.xlsx and re-run.")
 
     return joined
 
@@ -189,20 +200,7 @@ def create_figure_23(
         - panel: X-axis grouping; "original" (Original Diagnosis) or "top" (Top Data Type In Prediction Tasks) (default: "original")
         - outfile: Path to save figure (default: None -> No Save)
     '''
-
-    datatype_colors = {
-    "iCluster":       "#4d4d4d",
-    "Histology":      "#f669b3",
-    "COCA":           "#999999",
-    "Mutation":       "#42bffe",
-    "mRNA":           "#f8a501",
-    "Other":          "#e5e5e5",
-    "Copy number":    "#20688b",
-    "DNA Methylation":"#43cd80",
-    "microRNA":       "#f67f04",
-    "Multiple":       "#d63939"
-    }  # https://www.sciencedirect.com/science/article/pii/S153561082400477X?via%3Dihub#fig4
-
+    datatype_colors = get_datatype_colors()
 
     FS_LABEL  = 11
     FS_TICK   = 10
@@ -362,9 +360,7 @@ def create_figure_23(
         cbar.set_label(f"Mean {metric.upper()}", size=FS_LABEL)
         cbar.ax.tick_params(labelsize=FS_TICK)
 
-        if outfile is not None:
-            fig.savefig(outfile, format="svg", bbox_inches="tight", dpi=300)
-            print(f"Saved Figure 2.3 to {outfile}")
+        outfile_save(fig, outfile)
 
     return fig
 

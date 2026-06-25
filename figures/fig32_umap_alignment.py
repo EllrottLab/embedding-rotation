@@ -3,14 +3,12 @@
 import numpy as np
 import sys
 import os
-import pandas as pd
 np.random.seed(123)
 sys.path.append(os.path.abspath(".."))
 sys.path.append(os.path.abspath("../.."))
-import notebooks.common as common
+from notebooks.common import outfile_save
 import notebooks.cross_cohort_prediction as cross_cohort_prediction
 from sklearn.preprocessing import StandardScaler
-import torch
 import argparse
 import matplotlib.pyplot as plt
 import umap
@@ -193,10 +191,7 @@ def create_figure32(dim: int, models_dir: str, count=None, outfile="./fig32_umap
     fig.subplots_adjust(left=0.08, right=0.99, top=0.96, bottom=0.18,
                         hspace=0.25, wspace=0.0)
 
-    if outfile:
-        fig.savefig(outfile, format="svg", bbox_inches="tight", dpi=300)
-        print(f"Saved Figure 3.2 to {outfile}")
-
+    outfile_save(fig, outfile)
     return fig
 
 def main():

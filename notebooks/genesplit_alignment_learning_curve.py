@@ -5,8 +5,11 @@ from sklearn.metrics import balanced_accuracy_score
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 from embkit import dataframe_tensor, tensor_dataframe, get_device, factory
-from embkit.align import matrix_spearman_alignment_linear, procrustes_scale
-import common
+from embkit.align import procrustes_scale
+import sys
+import os
+sys.path.append(os.path.abspath(".."))
+import notebooks.common as common
 import torch
 import pandas as pd
 import numpy as np
@@ -20,7 +23,7 @@ def get_args():
     parser = argparse.ArgumentParser(description=" Anchor based alignment experiment for Base Genesplit. Iterates through dim, seed, anchors, classifiers, repeats. run_anchor_experiment -h for more details on the experiment function")
     parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/genesplit", help="Path to models/data directory")
-    parser.add_argument("-se", "--seeds", nargs="+", type=str, default=[42, 123, 456, 789, 101112], help="Seeds to evaluate (Ex: 123 456).")
+    parser.add_argument("-se", "--seeds", nargs="+", type=int, default=[42, 123, 456, 789, 101112], help="Seeds to evaluate (Ex: 123 456).")
     parser.add_argument("-rp", "--repeats", type=int, default=30, help="Number of repeats (anchor sampling).")
     parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 5)) + list(range(100, 950, 50))), help="List of anchor counts to evaluate (Ex: 10, 15, 20, ..., 100, 150, ..., 1000).")
     parser.add_argument("-sr", "--save_rotation", type=bool, default=False, help="Whether to save the computed rotation matrices in the output JSON (Consumes Memory - Not Reccomended).")

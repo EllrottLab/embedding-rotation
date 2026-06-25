@@ -3,9 +3,12 @@
 import argparse
 import json
 import os
+import sys
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
+sys.path.append(os.path.abspath(".."))
+from notebooks.common import outfile_save
 
 def get_args():
     parser = argparse.ArgumentParser(description="Add later")
@@ -35,7 +38,7 @@ def load_learning_curve(jsonpath: str):
 def get_rootname(jsonpath: str) -> str:
     return os.path.basename(jsonpath).split("_alignment_learning_curve")[0]
 
-def prepare_data(jsonpath: str = "../results/tcga_genesplit_alignment_learning_curve.json", savestats: bool = False, statpath = None):
+def prepare_data_22(jsonpath: str = "../results/tcga_genesplit_alignment_learning_curve.json", savestats: bool = False, statpath = None):
     '''
     Prepares data for Figure 2.2 and 3.1 by creating a df containing the mean BA for each dim by number of anchors and a df containing the overall mean BA by number of anchors.
         - jsonpath: JSON output from genesplit_alignment_learning_curve.py or metabric_alignment_learning_curve.py
@@ -60,7 +63,7 @@ def prepare_data(jsonpath: str = "../results/tcga_genesplit_alignment_learning_c
 def create_figure(df, meanfig: bool = False, outfile = None, benchmark_ba: float = None):
     '''
     Creates a learning curve plot as described in README.md 2.2 and 3.1.
-        - df: Pass dim_mean_anchor (meanfig=False) or ovr_mean_anchor (meanfig=True) from prepare_data
+        - df: Pass dim_mean_anchor (meanfig=False) or ovr_mean_anchor (meanfig=True) from prepare_data_22
         - meanfig: Plot overall mean curve instead of by-dim (default: False)
         - outfile: Path to save figure (default: None -> No Save)
     '''
@@ -71,10 +74,13 @@ def create_figure(df, meanfig: bool = False, outfile = None, benchmark_ba: float
 
     fig = plt.figure(figsize=(8,5))
 
-    whichfig = ""
     if meanfig:
-        whichfig = "_mean"
         plt.plot(df['num_anchors'], df['mean'], marker='o', color = "black") # sns for pal
+
+        if outfile is not None:
+            if not outfile.endswith(".svg"):
+                outfile += ".svg"
+            outfile = outfile.replace(".svg", "_mean.svg")
 
     else:
         for dim, g in df.groupby('Latent Dim'):
@@ -97,18 +103,13 @@ def create_figure(df, meanfig: bool = False, outfile = None, benchmark_ba: float
     ymax = 0.85 #0.75 if benchmark_ba is None else max(0.75, benchmark_ba + 0.05)
     plt.ylim(0.3, ymax)
     plt.tight_layout()
-    
-    if outfile is not None:
-        savepath = outfile.replace(".svg", f"{whichfig}.svg")
-        dpi = 300
-        plt.savefig(savepath, format="svg",bbox_inches="tight", dpi=dpi)
-        print(f"Saved Figure as {savepath}")
 
+    outfile_save(fig, outfile)
     return fig
 
 def main():
     args = get_args()
-    dim_mean_anchor, ovr_mean_anchor, benchmark_ba = prepare_data(jsonpath=args.jsonpath, savestats=args.savestats)
+    dim_mean_anchor, ovr_mean_anchor, benchmark_ba = prepare_data_22(jsonpath=args.jsonpath, savestats=args.savestats)
     df = ovr_mean_anchor if args.meanfig else dim_mean_anchor
     create_figure(df, meanfig=args.meanfig, outfile=args.outfile, benchmark_ba=benchmark_ba)
 

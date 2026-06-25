@@ -3,21 +3,21 @@ import gc
 import json
 import pandas as pd
 import numpy as np
-import common as common
+import os
+import sys
+sys.path.append(os.path.abspath(".."))
+import notebooks.common as common
 import torch
 import argparse
 from pathlib import Path
-from glob import glob
-from tqdm import tqdm
-from embkit import dataframe_tensor, tensor_dataframe, get_device
-from embkit.models import VAE
+from embkit import dataframe_tensor, get_device
 from embkit import factory
-from embkit.align import matrix_spearman_alignment_linear, procrustes, procrustes_scale
+from embkit.align import procrustes_scale
     
 def get_args():
     parser = argparse.ArgumentParser(description="")
-    parser.add_argument("-d", "--dims", nargs="+", type=str, default=["64","128","256","512","768","1024","1280"], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512).")
-    parser.add_argument("-m", "--models_dir", type=str, default="../models/all_models", help="Path to models/data directory")
+    parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512).")
+    parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
     parser.add_argument("-s", "--seeds", nargs="+", type=int, default=[42, 123, 456, 789, 101112], help="Random seeds for reproducibility of anchor sampling and RF training (default: 42 123 456 789 101112).")
     parser.add_argument("-a", "--anchors", type=int, default=400, help="Number of anchors to use for Procrustes alignment (default: 400).")
     parser.add_argument("-o", "--output_dir", type=str, default="../results/cross_modality/", help="Directory to save results (default: ../results).")
@@ -40,25 +40,8 @@ def main():
     BASEDIR = Path(__file__).parent
     device = get_device()
     dtype=torch.float32
-    tcgaTypes = common.load_tcga_types()
-
-    rna = common.load_tcga_rna()
-    isect = tcgaTypes.index.intersection(rna.index)
-    tcgaTypes = tcgaTypes[isect]
-
-    meth = common.load_tcga_meth()
-    isect = tcgaTypes.index.intersection(meth.index)
-    tcgaTypes = tcgaTypes[isect]
-
-    rppa = common.load_tcga_rppa()
-    isect = tcgaTypes.index.intersection(rppa.index)
-    tcgaTypes = tcgaTypes[isect]
-
-    tissueMap = tcgaTypes.map(lambda x:x.split("_")[0])
-    tissues = tissueMap.unique()
-    rna = rna.loc[isect]
-    meth = meth.loc[isect]
-    rppa = rppa.loc[isect]
+    
+    rna, meth, rppa, isect, tcgaTypes, tissues, tissueMap = common.load_tcga_all()
 
     for name, d in [("rna", rna), ("meth", meth), ("rppa", rppa)]:
         if len(d) == 0:

@@ -21,7 +21,6 @@ import json
 
 BASEDIR = os.path.dirname( __file__ ) + "/"
 
-
 def load_expminmax_df(path):
     df = pd.read_csv(path, sep="\t", index_col=0)
     norm = ExpMinMaxScaler()
@@ -88,6 +87,63 @@ def load_tcga_brca_subtypes():
                             names=["type"])["type"]
     tcgaBrca = tcgaTypes[ tcgaTypes.str.startswith("BRCA") ].index
     return tcgaTypes[tcgaBrca].map(lambda x: tcgaBrcaTypes[x])
+
+def get_datatype_colors():
+    return {
+        "iCluster":       "#4d4d4d",
+        "Histology":      "#f669b3",
+        "COCA":           "#999999",
+        "Mutation":       "#42bffe",
+        "mRNA":           "#f8a501",
+        "Other":          "#e5e5e5",
+        "Copy number":    "#20688b",
+        "DNA Methylation":"#43cd80",
+        "microRNA":       "#f67f04",
+        "Multiple":       "#d63939"}  # https://www.sciencedirect.com/science/article/pii/S153561082400477X?via%3Dihub#fig4
+
+def load_tcga_rppa():
+    rppa_df = pd.read_csv(BASEDIR + "../data/rppa.tsv", sep="\t", index_col=0)
+    rppa_df = rppa_df.rename(index=lambda x:x[:12])
+    norm = MinMaxScaler()
+    norm.fit(rppa_df)
+    rppa_df_norm = pd.DataFrame(norm.transform(rppa_df), index=rppa_df.index, columns=rppa_df.columns)
+    return rppa_df_norm
+
+def load_tcga_meth():
+    h5f = H5Reader(BASEDIR + "../data/tcga_HM450.hdf5", "hm450")
+    mask = get_dataset_nonzero_mask(h5f, 0.05)
+    meth_df = pd.DataFrame(
+        np.squeeze(np.array(h5f[:]))[:, mask[0]].astype("float32"),
+        index=h5f.index,
+        columns=h5f.columns[mask[0]])
+    meth_df = meth_df.rename(index=lambda x: x[:12])
+    meth_df = meth_df.loc[~meth_df.index.duplicated(keep="first")]
+    return meth_df
+
+def load_tcga_all():
+
+    '''Loads and preps data for cross modality transfer.'''
+    tcgaTypes = load_tcga_types()
+
+    rna = load_tcga_rna()
+    isect = tcgaTypes.index.intersection(rna.index)
+    tcgaTypes = tcgaTypes[isect]
+
+    meth = load_tcga_meth()
+    isect = tcgaTypes.index.intersection(meth.index)
+    tcgaTypes = tcgaTypes[isect]
+
+    rppa = load_tcga_rppa()
+    isect = tcgaTypes.index.intersection(rppa.index)
+    tcgaTypes = tcgaTypes[isect]
+
+    tissueMap = tcgaTypes.map(lambda x:x.split("_")[0])
+    tissues = tissueMap.unique()
+    rna = rna.loc[isect]
+    meth = meth.loc[isect]
+    rppa = rppa.loc[isect]
+
+    return (rna, meth, rppa, isect, tcgaTypes, tissues, tissueMap)
 
 def sample_train(X, y, samples):
     kf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
@@ -330,21 +386,18 @@ def rmsd(P, Q): #From notebooks/calc_rmsd.ipynb
     # Calculate the differences, Square the differences, calculate the mean of the squared differences across all elements, and take the square root of the mean
     return np.sqrt(np.mean((P - Q) ** 2))
 
-def load_tcga_rppa():
-    rppa_df = pd.read_csv("../data/rppa.tsv", sep="\t", index_col=0)
-    rppa_df = rppa_df.rename(index=lambda x:x[:12])
-    norm = MinMaxScaler()
-    norm.fit(rppa_df)
-    rppa_df_norm = pd.DataFrame(norm.transform(rppa_df), index=rppa_df.index, columns=rppa_df.columns)
-    return rppa_df_norm
+def outfile_save(fig, outfile, dpi = 300):
+    '''For all figures, creates dir if necessary, then saves to outfile.svg if passed.'''
+    if outfile is not None:
+        if not outfile.endswith(".svg"):
+            outfile += ".svg"
 
-def load_tcga_meth():
-    h5f = H5Reader(BASEDIR + "../data/tcga_HM450.hdf5", "hm450")
-    mask = get_dataset_nonzero_mask(h5f, 0.05)
-    meth_df = pd.DataFrame(
-        np.squeeze(np.array(h5f[:]))[:, mask[0]].astype("float32"),
-        index=h5f.index,
-        columns=h5f.columns[mask[0]])
-    meth_df = meth_df.rename(index=lambda x: x[:12])
-    meth_df = meth_df.loc[~meth_df.index.duplicated(keep="first")]
-    return meth_df
+        save_dir = os.path.dirname(outfile) # Make Dir if necessary
+        if save_dir:
+            os.makedirs(save_dir, exist_ok=True)
+
+        if hasattr(fig, 'savefig'):
+            fig.savefig(outfile, dpi=dpi, bbox_inches="tight", format="svg")
+        else:
+            fig.write_image(outfile, format="svg")
+        print(f"Saved Figure as {outfile}")

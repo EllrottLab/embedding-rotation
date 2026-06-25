@@ -15,14 +15,16 @@ from matplotlib.cm import ScalarMappable
 from matplotlib import colormaps
 from matplotlib.ticker import MultipleLocator
 sys.path.append(os.path.abspath(".."))
+from notebooks.common import outfile_save, get_datatype_colors
 from fig23_rmsd_recognition_by_cancer import get_cancer_datatypes, prepare_data_23
 
 def get_args():
     parser = argparse.ArgumentParser(description="Add Later")
-    parser.add_argument("-d", "--dims", default= [64, 128, 256, 512, 768, 1024, 1280], help="List of dims to evaluate (Default: [64, 128, 256, 512, 768, 1024, 1280]).")
+    parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="List of dims to evaluate (Default: [64, 128, 256, 512, 768, 1024, 1280]).")
     parser.add_argument("-t", "--transformdim", default= None, help="Model Dim to use for transform (Default: None -> Choose Best BA for EACH transformation).")
     parser.add_argument("-r", "--resultsdir", default = "../results_crossmodality", help = "Path for results directory (Default: '../results_crossmodality').")
     parser.add_argument("-o", "--outfile", default="./fig41_cross_modality.svg", help="Output path for figure (None -> No Save).")
+    parser.add_argument("--savestats", action="store_true", help="Save the combined cross-modality stats as TSV (flag).")
     return parser.parse_args()
 
 def best_dim(hop2):
@@ -65,6 +67,21 @@ def prepare_data_41(dims, resultsdir, transformdim):
 
     return transform_a_hop1, transform_a_hop2, transform_b_hop1, transform_b_hop2, best_dim_a, best_dim_b
 
+def save_stats_41(transform_a_hop1, transform_a_hop2, transform_b_hop1, transform_b_hop2, best_dim_a, best_dim_b):
+    if not os.path.exists("../benchmarking_stats"):
+        os.makedirs("../benchmarking_stats")
+    for df, label in [
+        (transform_a_hop1, "meth_rna"),
+        (transform_a_hop2, "meth_rppa"),
+        (transform_b_hop1, "rppa_rna"),
+        (transform_b_hop2, "rppa_meth"),
+    ]:
+        df.to_csv(f"../benchmarking_stats/fig41_{label}_stats.tsv", sep="\t", index=False)
+    pd.DataFrame([
+        {"transform": "meth->rna->rppa", "best_dim": best_dim_a},
+        {"transform": "rppa->rna->meth", "best_dim": best_dim_b},
+    ]).to_csv("../benchmarking_stats/fig41_best_dims.tsv", sep="\t", index=False)
+
 def create_figure_41(
         transform_a_hop1, 
         transform_a_hop2,
@@ -84,13 +101,7 @@ def create_figure_41(
     FS_LEGEND = 9
     FS_DIM = 6
 
-    datatype_colors = {
-        "iCluster": "#4d4d4d", "Histology": "#f669b3", "COCA": "#999999",
-        "Mutation": "#42bffe", "mRNA": "#f8a501", "Other": "#e5e5e5",
-        "Copy number": "#20688b", "DNA Methylation": "#43cd80",
-        "microRNA": "#f67f04", "Multiple": "#d63939"
-    } # Need to add these to common to fetch them... same for 2.3
-
+    datatype_colors = get_datatype_colors()
     joined = get_cancer_datatypes()
     j = joined.set_index("Cancer Cohort")
 
@@ -356,9 +367,7 @@ def create_figure_41(
         for ax in dim_axes_rmsd:
             ax.set_ylim(min(l[0] for l in rmsd_lims), max(l[1] for l in rmsd_lims))
 
-        if outfile:
-            fig.savefig(outfile, format="svg", bbox_inches="tight", dpi=300)
-            print(f"Saved Figure 4.1 to {outfile}")
+        outfile_save(fig, outfile)
 
     return fig
 
@@ -369,17 +378,20 @@ def main():
     transformdim = args.transformdim
 
     transform_a_hop1, transform_a_hop2, transform_b_hop1, transform_b_hop2, best_dim_a, best_dim_b = prepare_data_41(dims=dims, resultsdir=resultsdir, transformdim=transformdim)
-        
+
+    if args.savestats:
+        save_stats_41(transform_a_hop1, transform_a_hop2, transform_b_hop1, transform_b_hop2, best_dim_a, best_dim_b)
+
     fig = create_figure_41(
-        transform_a_hop1, 
+        transform_a_hop1,
         transform_a_hop2,
-        transform_b_hop1, 
+        transform_b_hop1,
         transform_b_hop2,
-        best_dim_a, 
+        best_dim_a,
         best_dim_b,
         outfile = args.outfile)
-    
-    return fig 
+
+    return fig
 
 if __name__ == "__main__":
     main()

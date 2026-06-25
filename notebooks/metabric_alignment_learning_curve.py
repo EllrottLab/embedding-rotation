@@ -6,7 +6,10 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 from embkit import dataframe_tensor, tensor_dataframe, get_device, factory
 from embkit.align import matrix_spearman_alignment_linear, procrustes_scale
-import common
+import sys
+import os
+sys.path.append(os.path.abspath(".."))
+import notebooks.common as common
 import torch
 import pandas as pd
 import numpy as np

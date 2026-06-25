@@ -3,14 +3,19 @@
 import argparse
 import pandas as pd
 import matplotlib.pyplot as plt
+import os 
+import sys 
+sys.path.append(os.path.abspath(".."))
+from notebooks.common import outfile_save
 
 def get_args():
     parser = argparse.ArgumentParser(description="Add Later")
     parser.add_argument("-r", "--resultsdir", default = "../results", help = "Path for results directory (Default: '../results').")
     parser.add_argument("-o", "--outfile", default="./fig42_ffnn_comparison.svg", help="Output path for figure (None -> No Save).")
+    parser.add_argument("--savestats", action="store_true", help="Save the comparison stats as TSV (flag).")
     return parser.parse_args()
 
-def create_figure_42(resultsdir, outfile):
+def create_figure_42(resultsdir, outfile, savestats=False):
     if resultsdir is None:
         resultsdir = "../results" # In Dev -> results_crossmodality
 
@@ -54,6 +59,24 @@ def create_figure_42(resultsdir, outfile):
     anchors = sorted(rppa_rot_seed.index.get_level_values("anchors").unique())
     seeds = rppa_rot_seed.index.get_level_values("seed").unique()
 
+    if savestats:
+        if not os.path.exists("../benchmarking_stats"):
+            os.makedirs("../benchmarking_stats")
+        rows = []
+        for direction, rot_m, nn_m, bm_max, rot_c, nn_c in [
+            ("rna_rppa", rppa_rot_mean, rppa_nn_mean, rppa_bm_max, rppa_rot_corr, rppa_nn_corr),
+            ("rppa_rna", rna_rot_mean, rna_nn_mean, rna_bm_max, rna_rot_corr, rna_nn_corr),
+        ]:
+            for a in anchors:
+                rows.append({
+                    "direction": direction, "anchors": a,
+                    "rotation_ba": rot_m[a],
+                    "ffnn_ba": nn_m[a] if nn_by_anchors else float(nn_m),
+                    "benchmark_ba": bm_max,
+                    "rotation_corr": rot_c, "ffnn_corr": nn_c,
+                })
+        pd.DataFrame(rows).to_csv("../benchmarking_stats/fig42_ffnn_comparison_stats.tsv", sep="\t", index=False)
+
     all_vals = pd.concat([rppa_rot_seed, rna_rot_seed, rppa_nn_seed, rna_nn_seed])
     ymin = all_vals.min()
     ymax = max(all_vals.max(), rppa_bm_max, rna_bm_max)
@@ -95,15 +118,13 @@ def create_figure_42(resultsdir, outfile):
 
     fig.tight_layout()
 
-    if outfile:
-        fig.savefig(outfile, format="svg", bbox_inches="tight", dpi=300)
-        print(f"Saved Figure 4.2 to {outfile}")
+    outfile_save(fig, outfile)
 
     return fig 
 
 def main():
     args = get_args()
-    create_figure_42(resultsdir=args.resultsdir, outfile = args.outfile)
+    create_figure_42(resultsdir=args.resultsdir, outfile=args.outfile, savestats=args.savestats)
 
 if __name__ == "__main__":
     main()

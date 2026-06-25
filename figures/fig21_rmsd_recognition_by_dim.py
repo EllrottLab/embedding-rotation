@@ -6,7 +6,7 @@ import argparse
 import numpy as np
 import pandas as pd  
 sys.path.append(os.path.abspath(".."))
-from notebooks.common import json_to_df
+from notebooks.common import json_to_df, outfile_save
 import matplotlib.pyplot as plt
 
 def get_args():
@@ -115,6 +115,8 @@ def create_figure_21(combined,
     if nodecode:
         ax1.set_ylabel("Error (RMSD)", color=color_a, fontsize=14)
         if outfile is not None:
+            if not outfile.endswith(".svg"):
+                outfile += ".svg"
             outfile = outfile.replace(".svg", "_nodecode.svg")
     else:
         ax1.set_ylabel("Reconstruction Error (RMSD)", color=color_a, fontsize=14)
@@ -132,11 +134,8 @@ def create_figure_21(combined,
 
     plt.grid(axis="y", color="lightgrey", alpha=0.5)
     plt.tight_layout()
-
-    if outfile is not None:
-        dpi = 300
-        fig.savefig(outfile, dpi=dpi, bbox_inches="tight", format="svg")
-        print(f"Saved Figure 2.1 to {outfile}")
+    
+    outfile_save(fig, outfile)
 
     return fig
 

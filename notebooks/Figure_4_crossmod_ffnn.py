@@ -2,27 +2,28 @@
 
 import pandas as pd
 import numpy as np
+import sys
+import os
+sys.path.append(os.path.abspath(".."))
 import torch
 from embkit import dataframe_tensor, tensor_dataframe, get_device
 from embkit.models.ffnn import FFNN
-from embkit.preprocessing import ExpMinMaxScaler, MinMaxScaler
 from embkit.factory import Layer, LayerList
 from embkit.optimize import fit
 from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import balanced_accuracy_score, f1_score
-import common as common
+import notebooks.common as common
 from embkit import factory
 from embkit.align import procrustes_scale
 import embkit.models.vae.vae
-from embkit.models import VAE
 import argparse
 
 def get_args():
     parser = argparse.ArgumentParser(description="")
-    parser.add_argument("-d", "--dim", type=str, default="512", help="Model size (latent dim) to evaluate (Ex: 512).")
-    parser.add_argument("-m", "--models_dir", type=str, default="../models/all_models", help="Path to models/data directory")
-    parser.add_argument("-s", "--seeds", nargs="+", default=[42,123,456,789,101112], help="List of random seeds for reproducibility of anchor sampling and RF training.")  # Matches gene_split - we are splitting data on a single dataset
+    parser.add_argument("-d", "--dim", type=int, default=512, help="Model size (latent dim) to evaluate (Ex: 512).")
+    parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
+    parser.add_argument("-s", "--seeds", nargs="+", type=int, default=[42,123,456,789,101112], help="List of random seeds for reproducibility of anchor sampling and RF training.")  # Matches gene_split - we are splitting data on a single dataset
     parser.add_argument("-rp", "--repeats", type=int, default=30, help="Number of repeats (anchor sampling).")  # Matches repeats from cross-cohort and gene_split
     parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 5)) + list(range(100, 950, 50))), help="List of anchor counts to evaluate (Ex: 10, 15, 20, ..., 100, 150, ..., 1000).")
     parser.add_argument("-o", "--output_dir", type=str, default="../results/cross_modality/", help="Directory to save results (default: ../results).")

@@ -7,18 +7,18 @@ import sys
 import os
 sys.path.append(os.path.abspath(".."))
 sys.path.append(os.path.abspath("../.."))
+from notebooks.common import outfile_save
 import notebooks.cross_cohort_prediction as cross_cohort_prediction
-import torch
-from embkit import dataframe_tensor, tensor_dataframe, get_device, factory
 
 
 def get_args():
     parser = argparse.ArgumentParser(description="Creates a Sankey of True BRCA subtype to embedded prediction, to reconstructed prediction.")
-    parser.add_argument("-a", "--anchors", default = 100, help = "Number of anchors to use for rotation.")
+    parser.add_argument("-a", "--anchors", type=int, default = 100, help = "Number of anchors to use for rotation.")
     parser.add_argument("-d", "--dim", type=int, default=512, help="Model Size to Load (Default:512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
     parser.add_argument("-t", "--transformation", type=str, choices=["tcga>meta", "meta>tcga", "both"], default="meta>tcga", help="Cross cohort transformation (tcga>meta, meta>tcga, or both)")
     parser.add_argument("-o", "--outfile", default = "./fig33_transform_prediction_sankey.py", help = "Outpath to save figure to (None -> No Save).")
+    parser.add_argument("--savestats", action="store_true", help="Save the prediction stats as TSV (flag).")
     return parser.parse_args()
 
 def create_sankey(df, color_map, outfile=None, report:bool = False, font_size=None, height=None):
@@ -73,9 +73,7 @@ def create_sankey(df, color_map, outfile=None, report:bool = False, font_size=No
     if height is not None:
         fig.update_layout(height=height)
 
-    if outfile:
-        fig.write_image(outfile, format="svg")
-        print(f"Saved Sankey to {outfile}")
+    outfile_save(fig, outfile)
 
     return fig
 
@@ -89,3 +87,8 @@ def main():
     pred_df, _, _, _ = cross_cohort_prediction.generate_predictions(
         direction=args.transformation, data=data, num_anchors=args.anchors)
     create_figure_33(df=pred_df, outfile=args.outfile)
+
+    if args.savestats:
+        if not os.path.exists("../benchmarking_stats"):
+            os.makedirs("../benchmarking_stats")
+        pred_df.to_csv(f"../benchmarking_stats/fig33_{args.transformation.replace('>','_')}_predictions.tsv", sep="\t", index=True)

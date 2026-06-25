@@ -1,12 +1,11 @@
 #!/usr/bin/env python
 
-from tqdm import tqdm
 from sklearn.metrics import balanced_accuracy_score
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 from embkit import dataframe_tensor, tensor_dataframe, get_device, factory
-from embkit.align import matrix_spearman_alignment_linear, procrustes_scale
-import sys 
+from embkit.align import procrustes_scale
+import sys
 import os
 sys.path.append(os.path.abspath(".."))
 sys.path.append(os.path.abspath("../.."))
@@ -15,7 +14,6 @@ import torch
 import pandas as pd
 import numpy as np
 import embkit.models.vae.vae
-import json
 import argparse
 
 def get_args():
@@ -26,30 +24,6 @@ def get_args():
     parser.add_argument("-o", "--outfile", type=str, default="../results/transformation_cross_modality_prediction.csv", help="Path to CSV file to write output to with 'transformation' to be replaced with transformation direction.")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
     return parser.parse_args()
-
-def load_modality_data(): #for cross_modality UMAPS
-    '''Loads and preps data for cross modality transfer.'''
-    tcgaTypes = common.load_tcga_types()
-
-    rna = common.load_tcga_rna()
-    isect = tcgaTypes.index.intersection(rna.index)
-    tcgaTypes = tcgaTypes[isect]
-
-    meth = common.load_tcga_meth()
-    isect = tcgaTypes.index.intersection(meth.index)
-    tcgaTypes = tcgaTypes[isect]
-
-    rppa = common.load_tcga_rppa()
-    isect = tcgaTypes.index.intersection(rppa.index)
-    tcgaTypes = tcgaTypes[isect]
-
-    tissueMap = tcgaTypes.map(lambda x:x.split("_")[0])
-    tissues = tissueMap.unique()
-    rna = rna.loc[isect]
-    meth = meth.loc[isect]
-    rppa = rppa.loc[isect]
-
-    return (rna, meth, rppa, isect, tcgaTypes, tissues, tissueMap)
 
 def generate_predictions(direction,
                           device,
@@ -63,7 +37,7 @@ def generate_predictions(direction,
     if dtype is None:
         dtype = torch.float32
 
-    rna, meth, rppa, isect, tcgaTypes, tissues, tissueMap = load_modality_data()
+    rna, meth, rppa, isect, tcgaTypes, tissues, tissueMap = common.load_tcga_all()
 
     for name, d in [("rna", rna), ("meth", meth), ("rppa", rppa)]:
         if len(d) == 0:

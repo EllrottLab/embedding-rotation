@@ -4,9 +4,10 @@ import argparse
 import pandas as pd
 import numpy as np
 import os
+import sys 
 import matplotlib.pyplot as plt
-import umap
-from sklearn.preprocessing import StandardScaler
+sys.path.append(os.path.abspath(".."))
+from notebooks.common import outfile_save
 
 def get_args():
     parser = argparse.ArgumentParser(description="Add Later")
@@ -69,16 +70,9 @@ def create_figure_24(
     ax.set_ylabel("Relative Reconstruction Error", size=14)
     ax.tick_params(axis='y', labelsize=12)
     ax.set_xticks([])
-
     plt.tight_layout()
 
-    if outfile:
-        dpi = 300
-        save_dir = os.path.dirname(outfile)
-        if save_dir:
-            os.makedirs(save_dir, exist_ok=True)
-        fig.savefig(outfile, format="svg", bbox_inches="tight", dpi=dpi)
-        print(f"Saved Figure 2.4 to {outfile}")
+    outfile_save(fig, outfile)
 
     return fig
 
