@@ -22,42 +22,39 @@ def get_args():
     return parser.parse_args()
 
 def create_sankey(df, color_map, outfile=None, report:bool = False, font_size=None, height=None):
-    if df.columns.tolist() != ["True", "Embedded", "Decoded"]:
-        raise ValueError("To create Sankey, df must have three columns: 'True', 'Embedded', 'Decoded'.")
+    cols = df.columns.tolist()
+    if cols[0] != "True" or len(cols) < 3:
+        raise ValueError("To create Sankey, df must start with 'True' and have at least 3 columns.")
 
     labels = df["True"].unique().tolist()
     n = len(labels)
-    node_labels = labels + labels + labels
-    node_colors = [color_map[l] for l in labels] * 3
+    stages = cols
+    num_stages = len(stages)
+    node_labels = labels * num_stages
+    node_colors = [color_map[l] for l in labels] * num_stages
 
-    cm1 = confusion_matrix(df["True"],     df["Embedded"], labels=labels)
-    cm2 = confusion_matrix(df["Embedded"], df["Decoded"],  labels=labels)
+    cms = []
+    for k in range(num_stages - 1):
+        cms.append(confusion_matrix(df[stages[k]], df[stages[k+1]], labels=labels))
 
     if report:
         print("####### REPORTS #######")
-        print("### True → Embedded ###")
-        print(f"Balanced Accuracy: {balanced_accuracy_score(df['True'], df['Embedded']):.4f}")
-        print(classification_report(df["True"], df["Embedded"], labels=labels))
-
-        print("### Embedded → Decoded ###")
-        print(f"Balanced Accuracy: {balanced_accuracy_score(df['Embedded'], df['Decoded']):.4f}")
-        print(classification_report(df["Embedded"], df["Decoded"], labels=labels))
-
-        print("### True → Decoded ###")
-        print(f"Balanced Accuracy: {balanced_accuracy_score(df['True'], df['Decoded']):.4f}")
-        print(classification_report(df["True"], df["Decoded"], labels=labels))
+        for k in range(num_stages - 1):
+            print(f"### {stages[k]} → {stages[k+1]} ###")
+            print(f"Balanced Accuracy: {balanced_accuracy_score(df[stages[k]], df[stages[k+1]]):.4f}")
+            print(classification_report(df[stages[k]], df[stages[k+1]], labels=labels))
+        print(f"### {stages[0]} → {stages[-1]} ###")
+        print(f"Balanced Accuracy: {balanced_accuracy_score(df[stages[0]], df[stages[-1]]):.4f}")
+        print(classification_report(df[stages[0]], df[stages[-1]], labels=labels))
 
     sources, targets, values = [], [], []
-    for i in range(n):
-        for j in range(n):
-            if cm1[i, j] > 0:
-                sources.append(i)
-                targets.append(n + j)
-                values.append(cm1[i, j])
-            if cm2[i, j] > 0:
-                sources.append(n + i)
-                targets.append(2*n + j)
-                values.append(cm2[i, j])
+    for k, cm in enumerate(cms):
+        for i in range(n):
+            for j in range(n):
+                if cm[i, j] > 0:
+                    sources.append(k*n + i)
+                    targets.append((k+1)*n + j)
+                    values.append(cm[i, j])
 
     link_colors = []
     for s in sources:
@@ -81,7 +78,6 @@ def create_sankey(df, color_map, outfile=None, report:bool = False, font_size=No
         print(f"Saved Sankey to {outfile}")
 
     return fig
-
 
 def create_figure_33(df, outfile=None, report:bool = False):
     color_map = {'LumA': '#5F8BFB', 'LumB': '#DC1274', 'Basal': '#E76617', 'Her2': '#F3A808'}

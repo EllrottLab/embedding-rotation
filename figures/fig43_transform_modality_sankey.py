@@ -38,12 +38,12 @@ def main():
         for trans in ["meth>rppa", "rppa>meth"]:
             t = trans.replace(">","_")
             pred_df, _, _, _ = cross_modality_prediction.generate_predictions(
-            direction=trans,
-            device=None,
-            dtype=None,
-            dim=dim,
-            models_dir=models_dir,
-            num_anchors =num_anchors)
+                direction=trans,
+                device=None,
+                dtype=None,
+                dim=dim,
+                models_dir=models_dir,
+                num_anchors =num_anchors)
             
             color_map = make_color_map(pred_df["True"].unique())
             create_sankey(df=pred_df, color_map=color_map, outfile=outfile.format(t=t), font_size=5, height=3000)
@@ -51,12 +51,12 @@ def main():
     else:
         t = transformation.replace(">","_")
         pred_df, _, _, _ = cross_modality_prediction.generate_predictions(
-        direction=transformation,
-        device=None,
-        dtype=None,
-        dim=dim,
-        models_dir=models_dir,
-        num_anchors =num_anchors)
+            direction=transformation,
+            device=None,
+            dtype=None,
+            dim=dim,
+            models_dir=models_dir,
+            num_anchors =num_anchors)
 
         color_map = make_color_map(pred_df["True"].unique())
         create_sankey(df=pred_df, color_map=color_map, outfile=outfile.format(t=t), font_size=5, height=3000)

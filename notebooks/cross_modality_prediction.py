@@ -122,9 +122,11 @@ def generate_predictions(direction,
     xTestRNA = rna.loc[isect]
 
     pred_df = pd.DataFrame({"True": tcgaTypes[isect]})
+    pred_df["Source"] = ""
     pred_df["Embedded"] = ""
     pred_df["Decoded"] = ""
 
+    tissue_bas_source = []
     tissue_bas_benchmark = []
     tissue_bas_emb = []
     tissue_bas_row2 = []
@@ -134,6 +136,12 @@ def generate_predictions(direction,
 
         tTrain, tTest = train_test_split(
             curSet, test_size=0.2, random_state=123)
+
+        clf_source = RandomForestClassifier(random_state=123)
+        clf_source.fit(sourceEmbDF.loc[tTrain], tcgaTypes[tTrain])
+        tissue_bas_source.append(float(balanced_accuracy_score(
+            tcgaTypes[tTest], clf_source.predict(sourceEmbDF.loc[tTest]))))
+        pred_df.loc[curSet, "Source"] = clf_source.predict(sourceEmbDF.loc[curSet])
 
         clf = RandomForestClassifier(random_state=123)
         clf.fit(targetDF.loc[tTrain], tcgaTypes[tTrain])
@@ -150,11 +158,13 @@ def generate_predictions(direction,
         tissue_bas_row2.append(float(balanced_accuracy_score(
             tcgaTypes[curSet], pred_df.loc[curSet, "Embedded"]))) #?
 
+    benchmark_ba_source = float(np.mean(tissue_bas_source))
     benchmark_ba = float(np.mean(tissue_bas_benchmark))
     benchmark_ba_emb = float(np.mean(tissue_bas_emb))
     row2_ba = float(np.mean(tissue_bas_row2))
 
     stats: dict[str, object] = {
+        "benchmark_ba_source": benchmark_ba_source,
         "benchmark_ba": benchmark_ba,
         "benchmark_ba_emb": benchmark_ba_emb,
         "row2_ba": row2_ba}
