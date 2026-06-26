@@ -15,17 +15,16 @@ pip install embkit
 
 Go to https://bmeg.io and obtain a credentials file (under the Analyze -> Access menu)
 
-You'll get an example command command line that looks something like 
+You'll get an example command command line that looks something like:
 
 ```bash
 echo '{"OauthEmail":"myemail@gmail.com","OauthAccessToken":"some_long_code","OauthExpires":1775794969} ' > bmeg_credentials.json
 ```
 
-Run the RNA seq data fetching script
+Run the RNA seq data fetching script:
 ```bash
 ./prep/tcga-rna-fetch-convert.py
 ```
-
 ---
 
 # Figure 1: Model and experiment outline
@@ -51,7 +50,7 @@ as shown below. Note this may take some time.
     -d 64 128 256 512 768 1024 1280 \ # dims (default)
     -m ../models/genesplit \ # models dir (default)
     -s 42 123 456 789 101112 \ # seeds (default)
-    -a 400 \ # anchors for Procrustes alignment (default: 100)
+    -a 400 \ # anchors (default: 100)
     -o ../results \ # output directory (default)
     --nodecode \ # Recommended: Also evaluate without decoding
 ```
@@ -114,7 +113,7 @@ The necessary .json is generated using [`genesplit_alignment_learning_curve.py`]
 ```
 ## Panel 3: Demonstrate per cancer RMSD and molecular subtype recognition (using best dimension from previous panel)
 
-The necessary result files (RMSD TSVs, transfer/set1comp/nodecode JSONs) are generated using [`Figure_1_pancan_performance.py`](notebooks/Figure_1_pancan_performance.py).  This figure also requires Table S4 (CSV format) at `../data/S4.csv`. To fetch this as `.xlsx`, reference Table S4 in [***Classification of non-TCGA cancer samples to TCGA molecular subtypes using compact feature sets***](https://doi.org/10.1016/j.ccell.2024.12.002), or run the following bash command to download directly.
+The necessary result files (RMSD TSVs, transfer/set1comp/nodecode JSONs) are generated using [`Figure_1_pancan_performance.py`](notebooks/Figure_1_pancan_performance.py).  This figure also requires Table S4 (CSV format) at `../data/S4.csv`, reference Table S4 in [***Classification of non-TCGA cancer samples to TCGA molecular subtypes using compact feature sets***](https://doi.org/10.1016/j.ccell.2024.12.002). The script should automatically fetch this file. If this fails, run the following bash command to download directly:
 ```bash
 wget -O ./data/S4.xlsx https://ars.els-cdn.com/content/image/1-s2.0-S153561082400477X-mmc5.xlsx
 ```
@@ -124,10 +123,10 @@ To create this figure, run cells in section 2.3 of [`benchmarking_figures.ipynb`
 ```bash
 ./figures/fig23_rmsd_recognition_by_cancer.py \
     -d 64 128 256 512 768 1024 1280 \ # dims (default)
-    -r ../results \ # results directory containing json and tsv files (default)
+    -r ../results \ # results dir containing json and tsv files (default)
     -o ../figures/fig23_rmsd_recognition_by_cancer.svg \ # output (default)
     -m f1 \ # metric (default: f1; choices: f1, recall)
-    -s ../data/S4.csv \ # path to Table S4 CSV (default)
+    -s ../data/S4.csv \ #Table S4 CSV path (default)
     -p original \ # x-axis grouping: original (Original Diagnosis) or top (Top Data Type) (default: original)
     --savestats \ # Optional: save summary stats
 ```
@@ -148,26 +147,85 @@ The necessary gene reconstruction TSVs are generated using [`Figure_1_pancan_per
 
 # Figure 3: Cross cohort transformation
 
-## Panel 1: molecular subtype recogntion vs number of anchor genes
+## Panel 1: Accuracy vs # of anchors (samples) used for rotational alignment
+The necessary `<transformation>_alignment_learning_curve.json` files are generated using [`metabric_alignment_learning_curve.py`](../notebooks/metabric_alignment_learning_curve.py). This takes a while. To create this figure, run cells in section 3.1 of [`cross_cohort_figures.ipynb`](figures/cross_cohort_figures.ipynb) or, identically:
+#### TCGA → MetaBric:
+```bash
+./figures/fig22_accuracy_by_anchor.py \
+    -j "../results/tcga>meta_alignment_learning_curve.json" \ # json 
+    -o ../figures/fig31_accuracy_by_anchor_tcga_meta.svg \ # output path
+    --savestats \ # Optional: save summary stats
+```
+#### MetaBric → TCGA: (Note the only difference is in which JSON is passed)
+```bash
+./figures/fig22_accuracy_by_anchor.py \
+    -j "../results/meta>tcga_alignment_learning_curve.json" \ # json
+    -o ../figures/fig31_accuracy_by_anchor_meta_tcga.svg \ # output path
+    --savestats \ # Optional: save summary stats
+```
 ## Panel 2: UMAP of TCGA BRCA vs MetaBric UMAP before and after rotation
-## Panel 3: Sankey 
-Left: TCGA Value, Center: Embedding based prediction, Right: decoded based prediction
+To create this figure, run cells in section 3.2 of [`cross_cohort_figures.ipynb`](figures/cross_cohort_figures.ipynb) or, identically:
+```bash
+./figures/fig32_umap_alignment.py \
+    -d 512 \ # dim (default)
+    -m ../models/allmodels \ # models dir (default)
+    -c None \ # anchor count (default: None -> All)
+    -o ./fig32_umap_alignment.svg \ # output (default)
+```
+## Panel 3: Sankey (TCGA true value, Embedding based prediction, Decoded based prediction)
+The necessary gene reconstruction TSVs are generated using [`Figure_1_pancan_performance.py`](notebooks/Figure_1_pancan_performance.py). To create this figure, run cells in section 2.4 of [`cross_cohort_figures.ipynb`](figures/cross_cohort_figures.ipynb) or, identically:
+```bash
+./figures/fig33_transform_prediction_sankey.py \
+    -a 100 \ # anchors for rotation (default)
+    -d 512 \ # dim (default)
+    -m ../models/allmodels \ # models dir (default)
+    -t meta>tcga \ # transformation (tcga>meta, meta>tcga(default), both)
+    -o ./fig33_transform_prediction_sankey.svg \ # output (default)
+    --savestats \ # Optional: save summary stats
+```
 
 ---
 
 # Figure 4: Cross data modailty transformation
-## Panel 1: RMSD vs Class recognition across classes
-## Panel 2: RNA -> RPPA Train FNN vs rotation matrix across cancer types and training set sizes
-## Panel 3: Sankey Methylation -> RNA -> RPPA
+#### **Note:** Cross modality transformation scripts are resource intensive, largely due to large HM450 file size (40+ GB). Ensure sufficeint VRAM when running [`Figure_4_crossmod_performance.py`](../notebooks/Figure_4_crossmod_performance.py), [`Figure_4_crossmod_ffnn.py`](../notebooks/Figure_4_crossmod_ffnn.py), and [`cross_modality_prediction.py`](../notebooks/cross_modality_prediction.py). While the code to generate the figures exists in [`cross_modality_figures.ipynb`](figures/cross_modality_figures.ipynb), it is reccomended that the scripts to generate the figures, specifically 4.3, are allocated sufficient VRAM and ran via CLI.
 
+## Panel 1: RMSD vs Class recognition across classes
+The necessary files are generated using  [`Figure_4_crossmod_performance.py`](../notebooks/Figure_4_crossmod_performance.py). To create this figure, please run cells in section 4.1 of [`cross_modality_figures.ipynb`](figures/cross_modality_figures.ipynb) or, identically:
+```bash
+./figures/fig41_cross_modality.py \
+    -d 64 128 256 512 768 1024 1280 \ # dims (default)
+    -t None \ # transform dim (default: None -> choose best BA per transformation)
+    -r ../results_crossmodality \ # results dir (default)
+    -o ./fig41_cross_modality.svg \ # output (default)
+    --savestats \ # Optional: save summary stats
+```
+## Panel 2: RNA -> RPPA Train FNN vs rotation matrix across cancer types and training set sizes
+The necessary files are generated using [`Figure_4_crossmod_ffnn.py`](../notebooks/Figure_4_crossmod_ffnn.py). This takes a while. To create this figure, please run cells in section 4.2 of [`cross_modality_figures.ipynb`](figures/cross_modality_figures.ipynb) or, identically:
+```bash
+./figures/fig42_ffnn_comparison.py \
+    -r ../results \ # results dir (default)
+    -o ./fig42_ffnn_comparison.svg \ # output (default)
+    --savestats \ #Optional: save summary stats
+```
+
+## Panel 3: Sankey Methylation -> RNA -> RPPA
+To create this figure, run cells in section 4.3 of [`cross_cohort_figures.ipynb`](figures/cross_cohort_figures.ipynb) or, preferably:
+```bash
+./figures/fig43_transform_modality_sankey.py \
+    -a 400 \ # anchors (default)
+    -d 512 \ # dim (default)
+    -m ../models/allmodels \ # models dir (default)
+    -t both \ # transformation (meth>rppa, rppa>meth, both(default))
+    -o "./fig43_sankey_{t}.svg" \ # default output ({t} replaced by transformation)
+    --savestats \ #Optional: save summary stats
+```
 
 
 # Other notes
 
 ## Build all models
 
-(note: you will need all data to run this. We might want to refactor this to be several sub-workflows 
-that handle each of the data-types seperately)
+Note this is several sub-workflows that handle each of the data-types seperately.
 
 ```
 nextflow build_models.nf --outdir models
