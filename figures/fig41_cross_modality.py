@@ -263,7 +263,7 @@ def create_figure_41(
 
         ax_strip1.tick_params(axis="x", which="major", length=0, labelbottom=False)
         ax_strip2.set_xticks(x)
-        ax_strip2.set_xticklabels(tissues, size=FS_TICK, rotation=45, ha="right")
+        ax_strip2.set_xticklabels(tissues, size=FS_TICK, rotation=90, ha="right")
         ax_strip2.tick_params(axis="x", which="major", labelbottom=True)
 
         series_handles = [

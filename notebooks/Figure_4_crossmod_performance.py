@@ -48,7 +48,7 @@ def main():
             print(f"Expected: {len(common.load_tcga_types())}, Got: {len(rna)}.")
             raise ValueError(f"Loading Failed: {name} has no common entries with other datasets.")
 
-    for dim in dims:
+    for dim in dims: # Load in the models, set to eval mode
         rna_model = factory.load(f"{args.models_dir}/tcga.rna_tumor.{dim}.model", device=device, dtype=dtype)
         rna_model.to(device)
         rna_model.eval() # No .encoder.eval()
@@ -61,7 +61,7 @@ def main():
         rppa_model.to(device)
         rppa_model.eval()
 
-        with torch.no_grad():
+        with torch.no_grad(): # Encode own data
             rna_embedded = rna_model.encode(dataframe_tensor(rna))
             meth_embedded = meth_model.encode(dataframe_tensor(meth))
             rppa_embedded = rppa_model.encode(dataframe_tensor(rppa))
@@ -71,14 +71,14 @@ def main():
             seed_name = str(rand_seed)
             print(f"  Seed {rand_seed}")
 
-            alignSet = np.random.choice(len(rna_embedded), anchors, replace = False) # Sample intersect. No Spearman
+            alignSet = np.random.choice(len(rna_embedded), anchors, replace = False) # Sample intersect. No Spearman, samples are shared. 
 
-            R_meth_rna, k_meth_rna = procrustes_scale(meth_embedded[alignSet].cpu().numpy(),rna_embedded[alignSet].cpu().numpy())
+            R_meth_rna, k_meth_rna = procrustes_scale(meth_embedded[alignSet].cpu().numpy(),rna_embedded[alignSet].cpu().numpy()) # Procrustes to get the rot, scaling
             R_rna_meth, k_rna_meth = procrustes_scale(rna_embedded[alignSet].cpu().numpy(),meth_embedded[alignSet].cpu().numpy())
             R_rppa_rna, k_rppa_rna = procrustes_scale(rppa_embedded[alignSet].cpu().numpy(),rna_embedded[alignSet].cpu().numpy())
             R_rna_rppa, k_rna_rppa = procrustes_scale(rna_embedded[alignSet].cpu().numpy(),rppa_embedded[alignSet].cpu().numpy())
 
-            meth_rna_rot = torch.matmul(meth_embedded, torch.tensor(R_meth_rna, dtype = dtype).to(device)) * torch.tensor(k_meth_rna, dtype=dtype).to(device)
+            meth_rna_rot = torch.matmul(meth_embedded, torch.tensor(R_meth_rna, dtype = dtype).to(device)) * torch.tensor(k_meth_rna, dtype=dtype).to(device) # Rotate
             rna_meth_rot = torch.matmul(rna_embedded, torch.tensor(R_rna_meth, dtype = dtype).to(device)) * torch.tensor(k_rna_meth, dtype=dtype).to(device)
             rppa_rna_rot = torch.matmul(rppa_embedded, torch.tensor(R_rppa_rna, dtype = dtype).to(device)) * torch.tensor(k_rppa_rna, dtype=dtype).to(device)
             rna_rppa_rot = torch.matmul(rna_embedded, torch.tensor(R_rna_rppa, dtype = dtype).to(device)) * torch.tensor(k_rna_rppa, dtype=dtype).to(device)
@@ -86,7 +86,7 @@ def main():
             rppa_meth_rot = torch.matmul(rppa_rna_rot, torch.tensor(R_rna_meth, dtype=dtype).to(device)) * torch.tensor(k_rna_meth, dtype=dtype).to(device)
 
             with torch.no_grad():
-                meth_rna_transfer = pd.DataFrame(rna_model.decoder(meth_rna_rot).cpu().numpy(), index=meth.index, columns=rna.columns)
+                meth_rna_transfer = pd.DataFrame(rna_model.decoder(meth_rna_rot).cpu().numpy(), index=meth.index, columns=rna.columns) #Decode
                 rna_meth_transfer = pd.DataFrame(meth_model.decoder(rna_meth_rot).cpu().numpy(), index = rna.index, columns=meth.columns)
                 rppa_rna_transfer = pd.DataFrame(rna_model.decoder(rppa_rna_rot).cpu().numpy(), index=rppa.index, columns=rna.columns)
                 rna_rppa_transfer = pd.DataFrame(rppa_model.decoder(rna_rppa_rot).cpu().numpy(), index=rna.index, columns=rppa.columns)
