@@ -28,8 +28,8 @@ def load_expminmax_df(path):
     normDF = pd.DataFrame( norm.transform(df), index=df.index, columns=df.columns )
     return normDF
 
-def load_tcga_brca_rna(path="../data/tcga.tumor.hugo.tsv"):
-    tcgaTypes = pd.read_csv(BASEDIR + "../data/gdan_labels.tsv", 
+def load_tcga_brca_rna(path="data/tcga.tumor.hugo.tsv"):
+    tcgaTypes = pd.read_csv(BASEDIR + "data/gdan_labels.tsv", 
                             sep="\t", index_col=0, 
                             header=None, names=["type"])["type"]
 
@@ -46,7 +46,7 @@ def load_tcga_brca_rna(path="../data/tcga.tumor.hugo.tsv"):
     return tcgaBrcaNormDF
 
 def load_tcga_rna():
-    tcgaDF = pd.read_csv(BASEDIR + "../data/tcga.tumor.hugo.tsv", sep="\t", index_col=0)
+    tcgaDF = pd.read_csv(BASEDIR + "data/tcga.tumor.hugo.tsv", sep="\t", index_col=0)
     tcgaDF = tcgaDF.rename(index=lambda x:x[:12])
     tcgaDF = tcgaDF.loc[ ~tcgaDF.index.duplicated(keep="first") ]
     norm = ExpMinMaxScaler()
@@ -55,20 +55,20 @@ def load_tcga_rna():
     return tcgaNormDF
 
 def load_tcga_types():
-    tcgaTypes = pd.read_csv(BASEDIR + "../data/gdan_labels.tsv", 
+    tcgaTypes = pd.read_csv(BASEDIR + "data/gdan_labels.tsv", 
                             sep="\t", index_col=0, 
                             header=None, names=["type"])["type"]
     return tcgaTypes    
 
 def load_metabric_rna():
-    metabricDF = pd.read_csv(BASEDIR+ "../data/metabric.hugo.tsv", sep="\t", index_col=0)
+    metabricDF = pd.read_csv(BASEDIR+ "data/metabric.hugo.tsv", sep="\t", index_col=0)
     norm = MinMaxScaler()
     norm.fit(metabricDF)
     metabricNormDF = pd.DataFrame( norm.transform(metabricDF), index=metabricDF.index, columns=metabricDF.columns )
     return metabricNormDF
 
 def load_metabric_subtypes():
-    mbClinical = pd.read_csv(BASEDIR + "../data/brca_metabric/data_clinical_patient.txt", sep="\t", index_col=0)[5:]
+    mbClinical = pd.read_csv(BASEDIR + "data/brca_metabric/data_clinical_patient.txt", sep="\t", index_col=0)[5:]
     mbSubtypes = mbClinical["Pam50 + Claudin-low subtype"].dropna()
     # remove subtypes not in TCGA
     mbSubtypes = mbSubtypes[ ~mbSubtypes.isin([ "claudin-low", "Normal", "NC" ])]
@@ -82,7 +82,7 @@ def load_tcga_brca_subtypes():
         "BRCA_4":"Her2",
         #"BRCA_5":"Normal"
     }
-    tcgaTypes = pd.read_csv(BASEDIR + "../data/gdan_labels.tsv", 
+    tcgaTypes = pd.read_csv(BASEDIR + "data/gdan_labels.tsv", 
                             sep="\t", index_col=0, header=None, 
                             names=["type"])["type"]
     tcgaBrca = tcgaTypes[ tcgaTypes.str.startswith("BRCA") ].index
@@ -102,7 +102,7 @@ def get_datatype_colors():
         "Multiple":       "#d63939"}  # https://www.sciencedirect.com/science/article/pii/S153561082400477X?via%3Dihub#fig4
 
 def load_tcga_rppa():
-    rppa_df = pd.read_csv(BASEDIR + "../data/rppa.tsv", sep="\t", index_col=0)
+    rppa_df = pd.read_csv(BASEDIR + "data/rppa.tsv", sep="\t", index_col=0)
     rppa_df = rppa_df.rename(index=lambda x:x[:12])
     norm = MinMaxScaler()
     norm.fit(rppa_df)
@@ -110,7 +110,7 @@ def load_tcga_rppa():
     return rppa_df_norm
 
 def load_tcga_meth():
-    h5f = H5Reader(BASEDIR + "../data/tcga_HM450.hdf5", "hm450")
+    h5f = H5Reader(BASEDIR + "data/tcga_HM450.hdf5", "hm450")
     mask = get_dataset_nonzero_mask(h5f, 0.05)
     meth_df = pd.DataFrame(
         np.squeeze(np.array(h5f[:]))[:, mask[0]].astype("float32"),
