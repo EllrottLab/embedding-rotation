@@ -34,8 +34,11 @@ def main():
     rna_rppa_results = {dim: {} for dim in dims}
     meth_rppa_results = {dim: {} for dim in dims}
     rppa_meth_results = {dim: {} for dim in dims}
+    meth_rppa_direct_results = {dim: {} for dim in dims}
+    rppa_meth_direct_results = {dim: {} for dim in dims}
 
     rmsd_results = {dim: {} for dim in dims}
+    rotation_results = {dim: {} for dim in dims}
 
     BASEDIR = Path(__file__).parent
     device = get_device()
@@ -77,14 +80,29 @@ def main():
             R_rna_meth, k_rna_meth = procrustes_scale(rna_embedded[alignSet].cpu().numpy(),meth_embedded[alignSet].cpu().numpy())
             R_rppa_rna, k_rppa_rna = procrustes_scale(rppa_embedded[alignSet].cpu().numpy(),rna_embedded[alignSet].cpu().numpy())
             R_rna_rppa, k_rna_rppa = procrustes_scale(rna_embedded[alignSet].cpu().numpy(),rppa_embedded[alignSet].cpu().numpy())
+            R_meth_rppa_direct, k_meth_rppa_direct = procrustes_scale(meth_embedded[alignSet].cpu().numpy(), rppa_embedded[alignSet].cpu().numpy())# Direct Transformations (No RNA Intermediate)
+            R_rppa_meth_direct, k_rppa_meth_direct = procrustes_scale(rppa_embedded[alignSet].cpu().numpy(), meth_embedded[alignSet].cpu().numpy())
+
+            rotation_results[dim][seed_name] = {
+                "meth_rna_R": R_meth_rna, "meth_rna_k": k_meth_rna,
+                "rna_meth_R": R_rna_meth, "rna_meth_k": k_rna_meth,
+                "rppa_rna_R": R_rppa_rna, "rppa_rna_k": k_rppa_rna,
+                "rna_rppa_R": R_rna_rppa, "rna_rppa_k": k_rna_rppa,
+                "meth_rppa_direct_R": R_meth_rppa_direct, "meth_rppa_direct_k": k_meth_rppa_direct,
+                "rppa_meth_direct_R": R_rppa_meth_direct, "rppa_meth_direct_k": k_rppa_meth_direct,
+            }
+
 
             meth_rna_rot = torch.matmul(meth_embedded, torch.tensor(R_meth_rna, dtype = dtype).to(device)) * torch.tensor(k_meth_rna, dtype=dtype).to(device) # Rotate
             rna_meth_rot = torch.matmul(rna_embedded, torch.tensor(R_rna_meth, dtype = dtype).to(device)) * torch.tensor(k_rna_meth, dtype=dtype).to(device)
             rppa_rna_rot = torch.matmul(rppa_embedded, torch.tensor(R_rppa_rna, dtype = dtype).to(device)) * torch.tensor(k_rppa_rna, dtype=dtype).to(device)
             rna_rppa_rot = torch.matmul(rna_embedded, torch.tensor(R_rna_rppa, dtype = dtype).to(device)) * torch.tensor(k_rna_rppa, dtype=dtype).to(device)
-            meth_rppa_rot = torch.matmul(meth_rna_rot, torch.tensor(R_rna_rppa, dtype=dtype).to(device)) * torch.tensor(k_rna_rppa, dtype=dtype).to(device)
+            meth_rppa_rot = torch.matmul(meth_rna_rot, torch.tensor(R_rna_rppa, dtype=dtype).to(device)) * torch.tensor(k_rna_rppa, dtype=dtype).to(device) # RNA Intermediate
             rppa_meth_rot = torch.matmul(rppa_rna_rot, torch.tensor(R_rna_meth, dtype=dtype).to(device)) * torch.tensor(k_rna_meth, dtype=dtype).to(device)
+            rppa_meth_rot_direct = torch.matmul(rppa_embedded, torch.tensor(R_rppa_meth_direct, dtype = dtype).to(device)) * torch.tensor(k_rppa_meth_direct, dtype=dtype).to(device) # Direct
+            meth_rppa_rot_direct = torch.matmul(meth_embedded, torch.tensor(R_meth_rppa_direct, dtype = dtype).to(device)) * torch.tensor(k_meth_rppa_direct, dtype=dtype).to(device)
 
+        
             with torch.no_grad():
                 meth_rna_transfer = pd.DataFrame(rna_model.decoder(meth_rna_rot).cpu().numpy(), index=meth.index, columns=rna.columns) #Decode
                 rna_meth_transfer = pd.DataFrame(meth_model.decoder(rna_meth_rot).cpu().numpy(), index = rna.index, columns=meth.columns)
@@ -92,6 +110,8 @@ def main():
                 rna_rppa_transfer = pd.DataFrame(rppa_model.decoder(rna_rppa_rot).cpu().numpy(), index=rna.index, columns=rppa.columns)
                 meth_rppa_transfer = pd.DataFrame(rppa_model.decoder(meth_rppa_rot).cpu().numpy(), index=meth.index, columns=rppa.columns) # METH -> RNA latent -> RPPA
                 rppa_meth_transfer = pd.DataFrame(meth_model.decoder(rppa_meth_rot).cpu().numpy(), index=rppa.index, columns=meth.columns) # RPPA -> RNA latent -> METH
+                meth_rppa_transfer_direct = pd.DataFrame(rppa_model.decoder(meth_rppa_rot_direct).cpu().numpy(), index=meth.index, columns = rppa.columns) # METH -> RPPA (DIRECT)
+                rppa_meth_transfer_direct = pd.DataFrame(meth_model.decoder(rppa_meth_rot_direct).cpu().numpy(), index=rppa.index, columns = meth.columns) # RPPA -> METH 
                 # Baseline performance stats
                 rna_baseline = pd.DataFrame(rna_model.decoder(rna_embedded).cpu().numpy(), index = rna.index, columns =rna.columns)
                 meth_baseline = pd.DataFrame(meth_model.decoder(meth_embedded).cpu().numpy(), index = meth.index, columns = meth.columns)
@@ -112,7 +132,8 @@ def main():
             train_rfs_calc_ba(rna_meth_results, training_df = meth, transfer_df = rna_meth_transfer)
             train_rfs_calc_ba(rppa_rna_results, training_df = rna, transfer_df = rppa_rna_transfer)
             train_rfs_calc_ba(rna_rppa_results, training_df = rppa, transfer_df = rna_rppa_transfer)
-            # Full Transforms
+            train_rfs_calc_ba(meth_rppa_direct_results, training_df = rppa, transfer_df = meth_rppa_transfer_direct) # Full Transforms
+            train_rfs_calc_ba(rppa_meth_direct_results, training_df = meth, transfer_df = rppa_meth_transfer_direct)
             train_rfs_calc_ba(meth_rppa_results, training_df = rppa, transfer_df = meth_rppa_transfer)
             train_rfs_calc_ba(rppa_meth_results, training_df = meth, transfer_df = rppa_meth_transfer)
 
@@ -120,7 +141,8 @@ def main():
             rmsd_rnafrommeth = [common.rmsd(rna.iloc[i].values, meth_rna_transfer.iloc[i].values) for i in range(rna.shape[0])]
             rmsd_methfromrna = [common.rmsd(meth.iloc[i].values, rna_meth_transfer.iloc[i].values) for i in range(meth.shape[0])]
             rmsd_rppafromrna = [common.rmsd(rppa.iloc[i].values, rna_rppa_transfer.iloc[i].values) for i in range(rppa.shape[0])]
-            # Full Transforms
+            rmsd_rppafrommeth_direct = [common.rmsd(rppa.iloc[i].values, meth_rppa_transfer_direct.iloc[i].values) for i in range(rppa.shape[0])] # Full Transforms
+            rmsd_methfromrppa_direct = [common.rmsd(meth.iloc[i].values, rppa_meth_transfer_direct.iloc[i].values) for i in range(meth.shape[0])]
             rmsd_rppafrommeth = [common.rmsd(rppa.iloc[i].values, meth_rppa_transfer.iloc[i].values) for i in range(rppa.shape[0])]
             rmsd_methfromrppa = [common.rmsd(meth.iloc[i].values, rppa_meth_transfer.iloc[i].values) for i in range(meth.shape[0])]
             # Baselines
@@ -137,12 +159,13 @@ def main():
                 "rmsd_meth_from_rppa":rmsd_methfromrppa,
                 "rmsd_rna_baseline": rmsd_rna_baseline,
                 "rmsd_rppa_baseline": rmsd_rppa_baseline,
-                "rmsd_meth_baseline": rmsd_meth_baseline},
+                "rmsd_meth_baseline": rmsd_meth_baseline,
+                "rmsd_rppa_from_meth_direct":rmsd_rppafrommeth_direct,
+                "rmsd_meth_from_rppa_direct":rmsd_methfromrppa_direct},
                 index=rna.index)
 
-            del meth_rna_rot, rna_meth_rot, rppa_rna_rot, rna_rppa_rot, meth_rppa_rot, rppa_meth_rot
-            del meth_rna_transfer, rna_meth_transfer, rppa_rna_transfer
-            del rna_rppa_transfer, meth_rppa_transfer, rppa_meth_transfer
+            del meth_rna_rot, rna_meth_rot, rppa_rna_rot, rna_rppa_rot, meth_rppa_rot, rppa_meth_rot, rppa_meth_rot_direct, meth_rppa_rot_direct
+            del meth_rna_transfer, rna_meth_transfer, rppa_rna_transfer, rppa_meth_transfer_direct, meth_rppa_transfer_direct, rna_rppa_transfer, meth_rppa_transfer, rppa_meth_transfer
             del rna_baseline, meth_baseline, rppa_baseline
             gc.collect()
 
@@ -161,7 +184,7 @@ def main():
             all_rmsd_data.append(rmsd_copy)
 
     all_rmsd_data = pd.concat(all_rmsd_data, ignore_index=True)
-    all_rmsd_data = all_rmsd_data[['dim', 'seed', 'sample', 'rmsd_rna_from_rppa', 'rmsd_rna_from_meth', 'rmsd_meth_from_rna', 'rmsd_rppa_from_rna', 'rmsd_rppa_from_meth', 'rmsd_meth_from_rppa', 'rmsd_rna_baseline', 'rmsd_rppa_baseline', 'rmsd_meth_baseline']]
+    all_rmsd_data = all_rmsd_data[['dim', 'seed', 'sample', 'rmsd_rna_from_rppa', 'rmsd_rna_from_meth', 'rmsd_meth_from_rna', 'rmsd_rppa_from_rna', 'rmsd_rppa_from_meth', 'rmsd_meth_from_rppa', 'rmsd_rna_baseline', 'rmsd_rppa_baseline', 'rmsd_meth_baseline', 'rmsd_rppa_from_meth_direct', 'rmsd_meth_from_rppa_direct']]
 
     for dim in dims:
         dim_data = all_rmsd_data[all_rmsd_data["dim"] == dim]
@@ -181,6 +204,17 @@ def main():
             json.dump(meth_rppa_results[dim], handle)
         with open(BASEDIR / f"{args.output_dir}/rppa->meth.{dim}.json", "wt") as handle:
             json.dump(rppa_meth_results[dim], handle)
+        with open(BASEDIR / f"{args.output_dir}/meth->rppa_direct.{dim}.json", "wt") as handle:
+            json.dump(meth_rppa_direct_results[dim], handle)
+        with open(BASEDIR / f"{args.output_dir}/rppa->meth_direct.{dim}.json", "wt") as handle:
+            json.dump(rppa_meth_direct_results[dim], handle)
+
+    for dim in dims: # Rotations and scalings (per seed) for the 4 full transforms
+        flat = {}
+        for seed_name, transforms in rotation_results[dim].items():
+            for name, arr in transforms.items():
+                flat[f"{seed_name}_{name}"] = arr
+        np.savez(BASEDIR / f"{args.output_dir}/rotations.{dim}.npz", **flat)
 
 if __name__ == "__main__":
      main()
