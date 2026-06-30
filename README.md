@@ -41,12 +41,12 @@ nextflow build_gene_split_models.nf --outdir  models/genesplit/
 ```
 
 Generate performance statistics (for decode and nodecode) by running
-- [`Figure_1_pancan_performance.py`](notebooks/Figure_1_pancan_performance.py)
-- [`genesplit_alignment_learning_curve.py`](notebooks/genesplit_alignment_learning_curve.py)
+- [`Figure_1_pancan_performance.py`](scripts/Figure_1_pancan_performance.py)
+- [`genesplit_alignment_learning_curve.py`](scripts/genesplit_alignment_learning_curve.py)
 
 as shown below. Note this may take some time.
 ```bash
-./notebooks/Figure_1_pancan_performance.py \
+./scripts/Figure_1_pancan_performance.py \
     -d 64 128 256 512 768 1024 1280 \ # dims (default)
     -m ../models/genesplit \ # models dir (default)
     -s 42 123 456 789 101112 \ # seeds (default)
@@ -56,7 +56,7 @@ as shown below. Note this may take some time.
 ```
 
 ```bash
-./notebooks/genesplit_alignment_learning_curve.py \
+./scripts/genesplit_alignment_learning_curve.py \
     -d 64 128 256 512 768 1024 1280 \ # dims (default)
     -m ../models/genesplit \ # models dir (default)
     -se 42 123 456 789 101112 \ # seeds (default)
@@ -68,7 +68,7 @@ as shown below. Note this may take some time.
 
 ## Panel 1: RMSD & subtype recognition (pan cancer) vs dimensions of VAE
 
-The necessary RMSD .tsv(s) and BA .json(s) are generated using [`Figure_1_pancan_performance.py`](notebooks/Figure_1_pancan_performance.py). To create this figure, run cells in section 2.1 of [`benchmarking_figures.ipynb`](figures/benchmarking_figures.ipynb) or, identically:
+The necessary RMSD .tsv(s) and BA .json(s) are generated using [`Figure_1_pancan_performance.py`](scripts/Figure_1_pancan_performance.py). To create this figure, run cells in section 2.1 of [`benchmarking_figures.ipynb`](figures/benchmarking_figures.ipynb) or, identically:
 
 #### Regular (Raw vs Embedded, Rotated, Decoded):
 ```bash
@@ -93,7 +93,7 @@ The necessary RMSD .tsv(s) and BA .json(s) are generated using [`Figure_1_pancan
 
 ## Panel 2: Accuracy vs # of anchors (samples) used for rotational alignment
 
-The necessary .json is generated using [`genesplit_alignment_learning_curve.py`](notebooks/genesplit_alignment_learning_curve.py). To create this figure, run cells in section 2.2 of [`benchmarking_figures.ipynb`](figures/benchmarking_figures.ipynb) or, identically:
+The necessary .json is generated using [`genesplit_alignment_learning_curve.py`](scripts/genesplit_alignment_learning_curve.py). To create this figure, run cells in section 2.2 of [`benchmarking_figures.ipynb`](figures/benchmarking_figures.ipynb) or, identically:
 
 
 #### By-dim figure:
@@ -113,7 +113,7 @@ The necessary .json is generated using [`genesplit_alignment_learning_curve.py`]
 ```
 ## Panel 3: Demonstrate per cancer RMSD and molecular subtype recognition (using best dimension from previous panel)
 
-The necessary result files (RMSD TSVs, transfer/set1comp/nodecode JSONs) are generated using [`Figure_1_pancan_performance.py`](notebooks/Figure_1_pancan_performance.py).  This figure also requires Table S4 (CSV format) at `../data/S4.csv`, reference Table S4 in [***Classification of non-TCGA cancer samples to TCGA molecular subtypes using compact feature sets***](https://doi.org/10.1016/j.ccell.2024.12.002). The script should automatically fetch this file. If this fails, run the following bash command to download directly:
+The necessary result files (RMSD TSVs, transfer/set1comp/nodecode JSONs) are generated using [`Figure_1_pancan_performance.py`](scripts/Figure_1_pancan_performance.py).  This figure also requires Table S4 (CSV format) at `../data/S4.csv`, reference Table S4 in [***Classification of non-TCGA cancer samples to TCGA molecular subtypes using compact feature sets***](https://doi.org/10.1016/j.ccell.2024.12.002). The script should automatically fetch this file. If this fails, run the following bash command to download directly:
 ```bash
 wget -O ./data/S4.xlsx https://ars.els-cdn.com/content/image/1-s2.0-S153561082400477X-mmc5.xlsx
 ```
@@ -133,7 +133,7 @@ To create this figure, run cells in section 2.3 of [`benchmarking_figures.ipynb`
 
 ## Panel 4: Per-gene reconstruction difference across model dimensions
 
-The necessary gene reconstruction TSVs are generated using [`Figure_1_pancan_performance.py`](notebooks/Figure_1_pancan_performance.py). To create this figure, run cells in section 2.4 of [`benchmarking_figures.ipynb`](figures/benchmarking_figures.ipynb) or, identically:
+The necessary gene reconstruction TSVs are generated using [`Figure_1_pancan_performance.py`](scripts/Figure_1_pancan_performance.py). To create this figure, run cells in section 2.4 of [`benchmarking_figures.ipynb`](figures/benchmarking_figures.ipynb) or, identically:
 
 
 ```bash
@@ -148,7 +148,7 @@ The necessary gene reconstruction TSVs are generated using [`Figure_1_pancan_per
 # Figure 3: Cross cohort transformation
 
 ## Panel 1: Accuracy vs # of anchors (samples) used for rotational alignment
-The necessary `<transformation>_alignment_learning_curve.json` files are generated using [`metabric_alignment_learning_curve.py`](../notebooks/metabric_alignment_learning_curve.py). This takes a while. To create this figure, run cells in section 3.1 of [`cross_cohort_figures.ipynb`](figures/cross_cohort_figures.ipynb) or, identically:
+The necessary `<transformation>_alignment_learning_curve.json` files are generated using [`metabric_alignment_learning_curve.py`](../scripts/metabric_alignment_learning_curve.py). This takes a while. To create this figure, run cells in section 3.1 of [`cross_cohort_figures.ipynb`](figures/cross_cohort_figures.ipynb) or, identically:
 #### TCGA → MetaBric:
 ```bash
 ./figures/fig22_accuracy_by_anchor.py \
@@ -173,7 +173,7 @@ To create this figure, run cells in section 3.2 of [`cross_cohort_figures.ipynb`
     -o ./fig32_umap_alignment.svg \ # output (default)
 ```
 ## Panel 3: Sankey (TCGA true value, Embedding based prediction, Decoded based prediction)
-The necessary gene reconstruction TSVs are generated using [`Figure_1_pancan_performance.py`](notebooks/Figure_1_pancan_performance.py). To create this figure, run cells in section 2.4 of [`cross_cohort_figures.ipynb`](figures/cross_cohort_figures.ipynb) or, identically:
+The necessary gene reconstruction TSVs are generated using [`Figure_1_pancan_performance.py`](scripts/Figure_1_pancan_performance.py). To create this figure, run cells in section 2.4 of [`cross_cohort_figures.ipynb`](figures/cross_cohort_figures.ipynb) or, identically:
 ```bash
 ./figures/fig33_transform_prediction_sankey.py \
     -a 100 \ # anchors for rotation (default)
@@ -187,10 +187,10 @@ The necessary gene reconstruction TSVs are generated using [`Figure_1_pancan_per
 ---
 
 # Figure 4: Cross data modailty transformation
-#### **Note:** Cross modality transformation scripts are resource intensive, largely due to large HM450 file size (40+ GB). Ensure sufficeint VRAM when running [`Figure_4_crossmod_performance.py`](../notebooks/Figure_4_crossmod_performance.py), [`Figure_4_crossmod_ffnn.py`](../notebooks/Figure_4_crossmod_ffnn.py), and [`cross_modality_prediction.py`](../notebooks/cross_modality_prediction.py). While the code to generate the figures exists in [`cross_modality_figures.ipynb`](figures/cross_modality_figures.ipynb), it is reccomended that the scripts to generate the figures, specifically 4.3, are allocated sufficient VRAM and ran via CLI.
+#### **Note:** Cross modality transformation scripts are resource intensive, largely due to large HM450 file size (40+ GB). Ensure sufficeint VRAM when running [`Figure_4_crossmod_performance.py`](../scripts/Figure_4_crossmod_performance.py), [`Figure_4_crossmod_ffnn.py`](../scripts/Figure_4_crossmod_ffnn.py), and [`cross_modality_prediction.py`](../scripts/cross_modality_prediction.py). While the code to generate the figures exists in [`cross_modality_figures.ipynb`](figures/cross_modality_figures.ipynb), it is reccomended that the scripts to generate the figures, specifically 4.3, are allocated sufficient VRAM and ran via CLI.
 
 ## Panel 1: RMSD vs Class recognition across classes
-The necessary files are generated using  [`Figure_4_crossmod_performance.py`](../notebooks/Figure_4_crossmod_performance.py). To create this figure, please run cells in section 4.1 of [`cross_modality_figures.ipynb`](figures/cross_modality_figures.ipynb) or, identically:
+The necessary files are generated using  [`Figure_4_crossmod_performance.py`](../scripts/Figure_4_crossmod_performance.py). To create this figure, please run cells in section 4.1 of [`cross_modality_figures.ipynb`](figures/cross_modality_figures.ipynb) or, identically:
 ```bash
 ./figures/fig41_cross_modality.py \
     -d 64 128 256 512 768 1024 1280 \ # dims (default)
@@ -200,7 +200,7 @@ The necessary files are generated using  [`Figure_4_crossmod_performance.py`](..
     --savestats \ # Optional: save summary stats
 ```
 ## Panel 2: RNA -> RPPA Train FNN vs rotation matrix across cancer types and training set sizes
-The necessary files are generated using [`Figure_4_crossmod_ffnn.py`](../notebooks/Figure_4_crossmod_ffnn.py). This takes a while. To create this figure, please run cells in section 4.2 of [`cross_modality_figures.ipynb`](figures/cross_modality_figures.ipynb) or, identically:
+The necessary files are generated using [`Figure_4_crossmod_ffnn.py`](../scripts/Figure_4_crossmod_ffnn.py). This takes a while. To create this figure, please run cells in section 4.2 of [`cross_modality_figures.ipynb`](figures/cross_modality_figures.ipynb) or, identically:
 ```bash
 ./figures/fig42_ffnn_comparison.py \
     -r ../results \ # results dir (default)

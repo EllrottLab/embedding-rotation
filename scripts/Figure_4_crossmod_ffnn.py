@@ -13,7 +13,7 @@ from embkit.optimize import fit
 from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import balanced_accuracy_score, f1_score
-import notebooks.common as common
+import common
 from embkit import factory
 from embkit.align import procrustes_scale
 import embkit.models.vae.vae
@@ -25,7 +25,7 @@ def get_args():
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
     parser.add_argument("-s", "--seeds", nargs="+", type=int, default=[42,123,456,789,101112], help="List of random seeds for reproducibility of anchor sampling and RF training.")  # Matches gene_split - we are splitting data on a single dataset
     parser.add_argument("-rp", "--repeats", type=int, default=30, help="Number of repeats (anchor sampling).")  # Matches repeats from cross-cohort and gene_split
-    parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 5)) + list(range(100, 950, 50)) + list(range(1000, 2001, 100)) + [3000, 4000, 5000]), help="List of anchor counts to evaluate (Ex: 10, 15, 20, ..., 100, 150, ..., 900, 1000, 1100, ..., 2000, 3000, 4000, 5000).")
+    parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 5)) + list(range(100, 950, 50))), help="List of anchor counts to evaluate (Ex: 10, 15, 20, ..., 100, 150, ..., 1000).")
     parser.add_argument("-o", "--output_dir", type=str, default="../results/cross_modality/", help="Directory to save results (default: ../results).")
     return parser.parse_args()
 
@@ -141,31 +141,34 @@ def main():
                         rna_rot_corr = rna_rot_out.loc[test_idx].corrwith(rna_df_norm.loc[test_idx], axis = 1).mean()
                         rna_rot_tt["correlation"] = rna_rot_corr
                         rna_rot_m[c, anchors, repeat_idx, fold_idx, rand_seed] = rna_rot_tt
-                # new ffnn w/ anchor
-                anchor_samples = sample_isect[alignSet]
-                rna_anchor_tensor = dataframe_tensor(rna_df_norm.loc[anchor_samples], device="cpu")
-                rppa_anchor_tensor = dataframe_tensor(rppa_df_norm.loc[anchor_samples], device="cpu")
 
-                rppa_nn = FFNN(rna_anchor_tensor.shape[1], rppa_anchor_tensor.shape[1], rppa_layers)
-                fit(rppa_nn, rna_anchor_tensor, rppa_anchor_tensor, epochs=100)
-                rna_nn = FFNN(rppa_anchor_tensor.shape[1], rna_anchor_tensor.shape[1], rna_layers)
-                fit(rna_nn, rppa_anchor_tensor, rna_anchor_tensor, epochs=100)
+        for fold_idx in range(10): #train one FFNN per fold
+            fold_test = pd.Index([s for c in cancers for s in test_indices[c][fold_idx]])
+            fold_train = sample_isect.difference(fold_test)
 
-                with torch.no_grad():
-                    rppa_pred = tensor_dataframe(rppa_nn(rna_df_tensor), index=sample_isect, columns=rppa_df_norm.columns)
-                    rna_pred = tensor_dataframe(rna_nn(rppa_df_tensor), index=sample_isect, columns=rna_df_norm.columns)
+            rna_train_tensor = dataframe_tensor(rna_df_norm.loc[fold_train], device="cpu")
+            rppa_train_tensor = dataframe_tensor(rppa_df_norm.loc[fold_train], device="cpu")
 
-                for c in cancers:
-                    for fold_idx, test_idx in enumerate(test_indices[c]):
-                        rppa_nn_tt = eval_transfer(rppa_cls[c][fold_idx], rppa_pred, tcga_types, test_idx)
-                        rppa_nn_cor = rppa_pred.loc[test_idx].corrwith(rppa_df_norm.loc[test_idx], axis=1).mean()
-                        rppa_nn_tt["correlation"] = rppa_nn_cor
-                        rppa_nn_m[c, anchors, repeat_idx, fold_idx, rand_seed] = rppa_nn_tt
+            rppa_nn = FFNN(rna_train_tensor.shape[1], rppa_train_tensor.shape[1], rppa_layers)
+            fit(rppa_nn, rna_train_tensor, rppa_train_tensor, epochs=100)
+            rna_nn = FFNN(rppa_train_tensor.shape[1], rna_train_tensor.shape[1], rna_layers)
+            fit(rna_nn, rppa_train_tensor, rna_train_tensor, epochs=100)
 
-                        rna_nn_tt = eval_transfer(rna_cls[c][fold_idx], rna_pred, tcga_types, test_idx)
-                        rna_nn_cor = rna_pred.loc[test_idx].corrwith(rna_df_norm.loc[test_idx], axis=1).mean()
-                        rna_nn_tt["correlation"] = rna_nn_cor
-                        rna_nn_m[c, anchors, repeat_idx, fold_idx, rand_seed] = rna_nn_tt
+            with torch.no_grad():
+                rppa_pred = tensor_dataframe(rppa_nn(rna_df_tensor), index=sample_isect, columns=rppa_df_norm.columns)
+                rna_pred = tensor_dataframe(rna_nn(rppa_df_tensor), index=sample_isect, columns=rna_df_norm.columns)
+
+            for c in cancers:
+                test_idx = test_indices[c][fold_idx]
+                rppa_nn_tt = eval_transfer(rppa_cls[c][fold_idx], rppa_pred, tcga_types, test_idx)
+                rppa_nn_cor = rppa_pred.loc[test_idx].corrwith(rppa_df_norm.loc[test_idx], axis=1).mean()
+                rppa_nn_tt["correlation"] = rppa_nn_cor
+                rppa_nn_m[c, fold_idx, rand_seed] = rppa_nn_tt
+
+                rna_nn_tt = eval_transfer(rna_cls[c][fold_idx], rna_pred, tcga_types, test_idx)
+                rna_nn_cor = rna_pred.loc[test_idx].corrwith(rna_df_norm.loc[test_idx], axis=1).mean()
+                rna_nn_tt["correlation"] = rna_nn_cor
+                rna_nn_m[c, fold_idx, rand_seed] = rna_nn_tt
 
     rppa_rot_mdf = pd.DataFrame(rppa_rot_m).T
     rppa_rot_mdf.index = rppa_rot_mdf.index.set_names(["cancer", "anchors", "repeat", "fold", "seed"])
@@ -174,10 +177,10 @@ def main():
     rna_rot_mdf.index = rna_rot_mdf.index.set_names(["cancer", "anchors", "repeat", "fold", "seed"])
     rna_rot_mdf = rna_rot_mdf.sort_values("f1")
     rppa_nn_mdf = pd.DataFrame(rppa_nn_m).T
-    rppa_nn_mdf.index = rppa_nn_mdf.index.set_names(["cancer", "anchors", "repeat", "fold", "seed"])
+    rppa_nn_mdf.index = rppa_nn_mdf.index.set_names(["cancer", "fold", "seed"])
     rppa_nn_mdf = rppa_nn_mdf.sort_values("f1")
     rna_nn_mdf = pd.DataFrame(rna_nn_m).T
-    rna_nn_mdf.index = rna_nn_mdf.index.set_names(["cancer", "anchors", "repeat", "fold", "seed"])
+    rna_nn_mdf.index = rna_nn_mdf.index.set_names(["cancer", "fold", "seed"])
     rna_nn_mdf = rna_nn_mdf.sort_values("f1")
     rppa_benchmark_mdf = pd.DataFrame(rppa_benchmark_m).T
     rppa_benchmark_mdf.index = rppa_benchmark_mdf.index.set_names(["cancer", "fold", "seed"])

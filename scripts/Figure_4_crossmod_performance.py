@@ -6,7 +6,7 @@ import numpy as np
 import os
 import sys
 sys.path.append(os.path.abspath(".."))
-import notebooks.common as common
+import common
 import torch
 import argparse
 from pathlib import Path

@@ -6,8 +6,8 @@ import os
 np.random.seed(123)
 sys.path.append(os.path.abspath(".."))
 sys.path.append(os.path.abspath("../.."))
-from notebooks.common import outfile_save
-import notebooks.cross_cohort_prediction as cross_cohort_prediction
+from common import outfile_save
+import scripts.cross_cohort_prediction as cross_cohort_prediction
 from sklearn.preprocessing import StandardScaler
 import argparse
 import matplotlib.pyplot as plt

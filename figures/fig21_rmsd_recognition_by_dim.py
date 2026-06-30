@@ -6,7 +6,7 @@ import argparse
 import numpy as np
 import pandas as pd  
 sys.path.append(os.path.abspath(".."))
-from notebooks.common import json_to_df, outfile_save
+from common import json_to_df, outfile_save
 import matplotlib.pyplot as plt
 
 def get_args():

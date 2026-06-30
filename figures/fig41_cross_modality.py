@@ -15,7 +15,7 @@ from matplotlib.cm import ScalarMappable
 from matplotlib import colormaps
 from matplotlib.ticker import MultipleLocator
 sys.path.append(os.path.abspath(".."))
-from notebooks.common import outfile_save, get_datatype_colors
+from common import outfile_save, get_datatype_colors
 from fig23_rmsd_recognition_by_cancer import get_cancer_datatypes, prepare_data_23
 
 def get_args():

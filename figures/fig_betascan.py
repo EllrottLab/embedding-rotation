@@ -9,7 +9,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MultipleLocator
 sys.path.append(os.path.abspath(".."))
-from notebooks.common import json_to_df
+from common import json_to_df
 
 def get_args():
     parser = argparse.ArgumentParser(description="Beta scan figure: subtype recognition and RMSD vs beta regularization parameter.")

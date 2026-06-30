@@ -9,7 +9,7 @@ import sys
 import os
 sys.path.append(os.path.abspath(".."))
 sys.path.append(os.path.abspath("../.."))
-import notebooks.common as common
+import common
 import torch
 import pandas as pd
 import numpy as np

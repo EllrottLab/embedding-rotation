@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 import os 
 import sys 
 sys.path.append(os.path.abspath(".."))
-from notebooks.common import outfile_save
+from common import outfile_save
 
 def get_args():
     parser = argparse.ArgumentParser(description="Add Later")

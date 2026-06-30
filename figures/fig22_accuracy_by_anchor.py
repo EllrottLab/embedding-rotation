@@ -8,7 +8,7 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 sys.path.append(os.path.abspath(".."))
-from notebooks.common import outfile_save
+from common import outfile_save
 
 def get_args():
     parser = argparse.ArgumentParser(description="Add later")

@@ -1,5 +1,5 @@
 
-splitScript = file("./scripts/gene-split.py")
+splitScript = file("./prep/gene-split.py")
 
 include { trainVAE } from "./wflib/process.nf"
 

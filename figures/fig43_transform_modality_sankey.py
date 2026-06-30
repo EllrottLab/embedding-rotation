@@ -7,7 +7,7 @@ import matplotlib.cm as cm
 import matplotlib.colors as mcolors
 sys.path.append(os.path.abspath(".."))
 sys.path.append(os.path.abspath("../.."))
-import notebooks.cross_modality_prediction as cross_modality_prediction
+import scripts.cross_modality_prediction as cross_modality_prediction
 from fig33_transform_prediction_sankey import create_sankey
 # May require large VRAM allocation to load models. Request 40GB+ GPU if VRAM OOM occurs. (Tested with 10GB ,40GB)
 

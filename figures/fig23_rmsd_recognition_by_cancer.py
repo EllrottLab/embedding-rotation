@@ -12,7 +12,7 @@ from matplotlib.transforms import blended_transform_factory, offset_copy
 from matplotlib.cm import ScalarMappable
 from matplotlib import colormaps
 sys.path.append(os.path.abspath(".."))
-from notebooks.common import load_tcga_types, json_to_df, outfile_save, get_datatype_colors
+from common import load_tcga_types, json_to_df, outfile_save, get_datatype_colors
 import matplotlib.pyplot as plt
 import urllib.request
 
