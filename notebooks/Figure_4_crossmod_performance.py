@@ -12,6 +12,7 @@ import argparse
 from pathlib import Path
 from embkit import dataframe_tensor, get_device
 from embkit import factory
+import embkit.models.vae
 from embkit.align import procrustes_scale
     
 def get_args():
