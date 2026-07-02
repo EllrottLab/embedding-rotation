@@ -18,15 +18,15 @@ subtypes_order = ['LumA', 'LumB', 'Basal', 'Her2']
 cohort_colors = {'TCGA': '#E53935', 'MetaBric': "#0F9C8E"}
 
 def get_args():
-    parser = argparse.ArgumentParser(description="Creates a 2x3 UMAP grid: rows=Metabric-space/TCGA-space, cols=true/part1-pred/part2-pred.")
+    parser = argparse.ArgumentParser(description="Creates a 2x3 UMAP grid: cols=TCGA/MetaBric/Joint, rows=source/transform.")
     parser.add_argument("-d", "--dim", type=int, default=512, help="Dimension to use for the panel plot (default = 512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Directory where the built models live (default = ../models/allmodels)")
     parser.add_argument("-c", "--count", default=None, help="Number of Anchors to Use for Alignment (default = None -> All Genes).")
     parser.add_argument("-o", "--outfile", default="./fig32_umap_alignment.svg", help="Path to save the figure. (None -> No Save)")
     return parser.parse_args()
 
-def umap_scatter(ax, coords, labels, title, xlim, ylim, ba=None, n=None, alpha=1.0,
-                 label_order=None, cmap=None, show_counts=True):
+def umap_scatter(ax, coords, labels, title, xlim, ylim, ba=None, alpha=1.0,
+                 label_order=None, cmap=None, title_pad=18):
     label_order = label_order if label_order is not None else subtypes_order
     cmap = cmap if cmap is not None else color_map
     labels_arr = np.array(labels)
@@ -39,28 +39,16 @@ def umap_scatter(ax, coords, labels, title, xlim, ylim, ba=None, n=None, alpha=1
             handles.append(sc)
     ax.set_xlim(*xlim)
     ax.set_ylim(*ylim)
-    ax.set_title(title, fontsize=14, pad=6)
-    ax.tick_params(axis="both", labelsize=12)
-    ax.grid(True, color="lightgray", linewidth=0.5, zorder=0)
-
-    box = dict(boxstyle="round,pad=0.2", fc="white", alpha=0.75, lw=0)
+    ax.set_title(title, fontsize=14, pad=title_pad)
     if ba is not None:
-        ax.text(0.03, 0.03, f"BA={ba:.3f}", transform=ax.transAxes,
-                fontsize=9, va="bottom", ha="left", bbox=box)
-    if n is not None:
-        ax.text(0.97, 0.03, f"n={n}", transform=ax.transAxes,
-                fontsize=9, va="bottom", ha="right", bbox=box)
-
-    if show_counts:
-        for idx, subtype in enumerate(label_order):
-            count = int(np.sum(labels_arr == subtype))
-            ax.text((idx + 0.5) / len(label_order), -0.08, f"{subtype}: {count}",
-                    transform=ax.transAxes, fontsize=8, color=cmap[subtype],
-                    ha="center", va="top", clip_on=False)
+        ax.text(0.5, 1.02, f"BA={ba:.3f}", transform=ax.transAxes,
+                fontsize=10, va="bottom", ha="center", color="dimgray")
+    ax.tick_params(axis="both", labelsize=12)
+    #ax.grid(True, color="lightgray", linewidth=0.5, zorder=0)
 
     return handles
 
-def _scatter_cohort(ax, coords, cohort_labels, title, overlay_order=('TCGA', 'MetaBric')):
+def _scatter_cohort(ax, coords, cohort_labels, title, overlay_order=('TCGA', 'MetaBric'), title_pad=6):
     """overlay_order: last cohort in the tuple is drawn on top."""
     handles = []
     for cohort in overlay_order:
@@ -68,13 +56,13 @@ def _scatter_cohort(ax, coords, cohort_labels, title, overlay_order=('TCGA', 'Me
         sc = ax.scatter(coords[mask, 0], coords[mask, 1], label=cohort, s=3,
                         alpha=0.3, color=cohort_colors[cohort], zorder=2)
         handles.append(sc)
-    ax.set_title(title, fontsize=14, pad=6)
+    ax.set_title(title, fontsize=14, pad=title_pad)
     ax.tick_params(axis="both", labelsize=12)
-    ax.grid(True, color="lightgray", linewidth=0.5, zorder=0)
+    #ax.grid(True, color="lightgray", linewidth=0.5, zorder=0)
     return handles
 
 def create_figure32(dim: int, models_dir: str, count=None, outfile="./fig32_umap_alignment.svg"):
-    """Creates a 3x3 UMAP visualizing transforms."""
+    """Creates a 2x3 UMAP grid visualizing transforms: cols=TCGA/MetaBric/Joint, rows=source/transform."""
     data = cross_cohort_prediction.load_cohort_data(dim=dim, models_dir=models_dir, brca = True)
 
     mbSamples   = data["mbSamples"]
@@ -118,9 +106,6 @@ def create_figure32(dim: int, models_dir: str, count=None, outfile="./fig32_umap
     mb_xlim,   mb_ylim   = _lim(r_mb_true,   r_mb_rot)
     tcga_xlim, tcga_ylim = _lim(r_tcga_true, r_tcga_rot)
 
-    n_mb   = stats_tm["n_target"]
-    n_tcga = stats_mt["n_target"]
-
     rot_meta_in_tcga = np.array(emb_mt["sourceRotated"])
     rot_tcga_in_mb   = np.array(emb_tm["sourceRotated"])
 
@@ -137,59 +122,65 @@ def create_figure32(dim: int, models_dir: str, count=None, outfile="./fig32_umap
     j_tm_coords  = reducer_joint.transform(scaler_joint.transform(np.vstack([rot_tcga_in_mb, mb_arr])))
     j_tm_labels  = ['TCGA'] * len(rot_tcga_in_mb) + ['MetaBric'] * len(mb_arr)
 
-    fig, axes = plt.subplots(3, 3, figsize=(11, 13), sharey='row')
+    # Columns = TCGA, MetaBric, Joint. Row 0 = source, row 1 = transform.
+    # Joint's transform row keeps the tm/mt panels sharing one square (touching, wspace=0).
+    fig = plt.figure(figsize=(11.5, 8))
+    gs = fig.add_gridspec(2, 3, left=0.07, right=0.99, top=0.92, bottom=0.18,
+                          hspace=0.3, wspace=0.15)
+
+    ax_tcga_true = fig.add_subplot(gs[0, 0])
+    ax_tcga_rot  = fig.add_subplot(gs[1, 0], sharey=ax_tcga_true)
+
+    ax_mb_true = fig.add_subplot(gs[0, 1])
+    ax_mb_rot  = fig.add_subplot(gs[1, 1], sharey=ax_mb_true)
+
+    ax_joint_raw = fig.add_subplot(gs[0, 2])
+    gs_joint_transform = gs[1, 2].subgridspec(1, 2, wspace=0.0)
+    ax_joint_tm  = fig.add_subplot(gs_joint_transform[0, 0], sharey=ax_joint_raw)
+    ax_joint_mt  = fig.add_subplot(gs_joint_transform[0, 1], sharey=ax_joint_raw)
 
     # MetaBric
     legend_handles = umap_scatter(
-        axes[0, 0], r_mb_true, mbSubtypes[mbSamples].values,
+        ax_mb_true, r_mb_true, mbSubtypes[mbSamples].values,
         "MetaBric", mb_xlim, mb_ylim,
-        ba=stats_tm["benchmark_ba_emb"], n=n_mb)
+        ba=stats_tm["benchmark_ba_emb"])
 
-    umap_scatter(axes[0, 1], r_mb_rot, pred_tm["Embedded"].values,
-             "TCGA→Meta Input, Meta Cls", mb_xlim, mb_ylim,
-             ba=stats_tm["row2_ba"], n=stats_tm["n_source"])
-
-    umap_scatter(axes[0, 2], r_mb_true, target_tm["Rotated"].values,
-             "Meta Input, TCGA→Meta Cls", mb_xlim, mb_ylim,
-             ba=stats_tm["row3_ba"], n=n_mb)
+    umap_scatter(ax_mb_rot, r_mb_rot, pred_tm["Embedded"].values,
+             "TCGA → Meta, Meta Classifier", mb_xlim, mb_ylim,
+             ba=stats_tm["row2_ba"])
 
     # TCGA
-    umap_scatter(axes[1, 0], r_tcga_true, tcgaSubtypes[tcgaSamples].values,
+    umap_scatter(ax_tcga_true, r_tcga_true, tcgaSubtypes[tcgaSamples].values,
              "TCGA", tcga_xlim, tcga_ylim,
-             ba=stats_mt["benchmark_ba_emb"], n=n_tcga)
+             ba=stats_mt["benchmark_ba_emb"])
 
-    umap_scatter(axes[1, 1], r_tcga_rot, pred_mt["Embedded"].values,
-             "Meta→TCGA Input, TCGA Cls", tcga_xlim, tcga_ylim,
-             ba=stats_mt["row2_ba"], n=stats_mt["n_source"])
-
-    umap_scatter(axes[1, 2], r_tcga_true, target_mt["Rotated"].values,
-             "TCGA Input, Meta→TCGA Cls", tcga_xlim, tcga_ylim,
-             ba=stats_mt["row3_ba"], n=n_tcga)
+    umap_scatter(ax_tcga_rot, r_tcga_rot, pred_mt["Embedded"].values,
+             "Meta → TCGA, TCGA Classifier", tcga_xlim, tcga_ylim,
+             ba=stats_mt["row2_ba"])
 
     all_j = np.vstack([j_raw_coords, j_mt_coords, j_tm_coords]) # Joint
     j_xlim = (all_j[:, 0].min() - 1, all_j[:, 0].max() + 1)
     j_ylim = (all_j[:, 1].min() - 1, all_j[:, 1].max() + 1)
 
-    cohort_handles = _scatter_cohort(axes[2, 0], j_raw_coords, j_raw_labels, "TCGA & MetaBric")
-    _scatter_cohort(axes[2, 1], j_tm_coords, j_tm_labels, "TCGA→Meta", overlay_order=("MetaBric", "TCGA"))  # TCGA (from) on top
-    _scatter_cohort(axes[2, 2], j_mt_coords, j_mt_labels, "Meta→TCGA", overlay_order=("TCGA", "MetaBric"))  # MetaBric (from) on top
-    for col in range(3):
-        axes[2, col].set_xlim(*j_xlim)
-        axes[2, col].set_ylim(*j_ylim)
+    cohort_handles = _scatter_cohort(ax_joint_raw, j_raw_coords, j_raw_labels, "TCGA & MetaBric", title_pad=18)
+    _scatter_cohort(ax_joint_tm, j_tm_coords, j_tm_labels, "TCGA → Meta", overlay_order=("MetaBric", "TCGA"), title_pad=18)  # TCGA (from) on top
+    _scatter_cohort(ax_joint_mt, j_mt_coords, j_mt_labels, "Meta → TCGA", overlay_order=("TCGA", "MetaBric"), title_pad=18)  # MetaBric (from) on top
+    j_mid = (j_xlim[0] + j_xlim[1]) / 2
+    ax_joint_raw.set_xlim(*j_xlim)
+    ax_joint_tm.set_xlim(j_xlim[0], j_mid)
+    ax_joint_mt.set_xlim(j_mid, j_xlim[1])
+    for ax in (ax_joint_raw, ax_joint_tm, ax_joint_mt):
+        ax.set_ylim(*j_ylim)
 
-    for row in range(3): # Panels touch horizontally — remove tick labels AND marks on right
-        for col in range(1, 3):
-            axes[row, col].tick_params(labelleft=False, left=False)
+    ax_joint_mt.tick_params(labelleft=False, left=False) # Shares a square with ax_joint_tm — remove tick labels AND marks on the touching side
 
     from matplotlib.lines import Line2D
     mk = lambda c: Line2D([0], [0], marker="o", color="w", markerfacecolor=c, markersize=8)
     leg1 = fig.legend([mk(color_map[s]) for s in subtypes_order], subtypes_order,
-                      title="Subtype", loc="lower left", bbox_to_anchor=(0.05, 0.0), fontsize=11)
+                      title="Subtype", loc="lower left", bbox_to_anchor=(0.05, -0.08), fontsize=11)
     leg2 = fig.legend([mk(cohort_colors[c]) for c in ["TCGA", "MetaBric"]], ["TCGA", "MetaBric"],
                       title="Cohort", loc="lower right", bbox_to_anchor=(0.95, 0.0), fontsize=11)
     fig.add_artist(leg1)
-    fig.subplots_adjust(left=0.08, right=0.99, top=0.96, bottom=0.18,
-                        hspace=0.25, wspace=0.0)
 
     outfile_save(fig, outfile)
     return fig

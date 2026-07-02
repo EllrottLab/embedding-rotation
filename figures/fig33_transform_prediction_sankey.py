@@ -21,17 +21,32 @@ def get_args():
     parser.add_argument("--savestats", action="store_true", help="Save the prediction stats as TSV (flag).")
     return parser.parse_args()
 
-def create_sankey(df, color_map, outfile=None, report:bool = False, font_size=None, height=None):
+def create_sankey(df, color_map, outfile=None, report:bool = False, font_size=None, height=None, width=None,
+                   label_order=None, node_alpha=0.7, stage_labels=None):
     cols = df.columns.tolist()
     if cols[0] != "True" or len(cols) < 3:
         raise ValueError("To create Sankey, df must start with 'True' and have at least 3 columns.")
 
-    labels = df["True"].unique().tolist()
+    labels = label_order if label_order is not None else df["True"].unique().tolist()
     n = len(labels)
     stages = cols
     num_stages = len(stages)
-    node_labels = labels * num_stages
-    node_colors = [color_map[l] for l in labels] * num_stages
+    node_colors = []
+    for l in labels:
+        h = color_map[l]
+        r, g, b = int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
+        node_colors.append(f'rgba({r},{g},{b},{node_alpha})')
+    node_colors = node_colors * num_stages
+
+    node_labels = []
+    for k in range(num_stages):
+        counts = df[stages[k]].value_counts().reindex(labels, fill_value=0)
+        node_labels.extend([f"{l} (n={counts[l]})" for l in labels])
+
+    display_labels = list(node_labels)
+    for i in range(n):
+        display_labels[i] = ""
+        display_labels[(num_stages-1)*n + i] = ""
 
     cms = []
     for k in range(num_stages - 1):
@@ -62,16 +77,49 @@ def create_sankey(df, color_map, outfile=None, report:bool = False, font_size=No
         r, g, b = int(h[1:3],16), int(h[3:5],16), int(h[5:7],16)
         link_colors.append(f'rgba({r},{g},{b},0.4)')
 
+    height = height if height is not None else 450
+    width = width if width is not None else 700
+    pad, thickness = 20, 20
+    margin = dict(l=120, r=120, t=40, b=20)
+    plot_h = height - margin['t'] - margin['b']
+
+    node_y = []
+    for k in range(num_stages):
+        counts = df[stages[k]].value_counts().reindex(labels, fill_value=0)
+        scale = (plot_h - pad*(n-1)) / counts.sum()
+        top = 0.0
+        for l in labels:
+            node_h = counts[l] * scale
+            node_y.append((top + node_h/2) / plot_h)
+            top += node_h + pad
+
     sankey_kwargs = dict(
-        arrangement='snap',
-        node=dict(label=node_labels, color=node_colors, pad=20, thickness=20),
+        arrangement='fixed',
+        node=dict(label=display_labels, color=node_colors, pad=pad, thickness=thickness,
+                   x=[0.001 + (k/(num_stages-1))*0.998 for k in range(num_stages) for _ in range(n)],
+                   y=node_y),
         link=dict(source=sources, target=targets, value=values, color=link_colors))
     if font_size is not None:
         sankey_kwargs['textfont'] = dict(size=font_size)
 
     fig = go.Figure(go.Sankey(**sankey_kwargs))
-    if height is not None:
-        fig.update_layout(height=height)
+    fig.update_layout(width=width, height=height, margin=margin)
+
+    annotations = []
+    for i in range(n):
+        y_paper = 1 - margin['t']/height - node_y[i]*plot_h/height
+        annotations.append(dict(x=0, y=y_paper, xref="paper", yref="paper", xanchor="right",
+                                 yanchor="middle", text=node_labels[i], showarrow=False, xshift=-10))
+        j = (num_stages-1)*n + i
+        y_paper = 1 - margin['t']/height - node_y[j]*plot_h/height
+        annotations.append(dict(x=1, y=y_paper, xref="paper", yref="paper", xanchor="left",
+                                 yanchor="middle", text=node_labels[j], showarrow=False, xshift=10))
+    if stage_labels is not None:
+        for k, text in enumerate(stage_labels):
+            annotations.append(dict(x=k/(num_stages-1), y=1, xref="paper", yref="paper",
+                                     xanchor="center", yanchor="bottom", text=f"<b>{text}</b>",
+                                     showarrow=False, yshift=8))
+    fig.update_layout(annotations=annotations)
 
     outfile_save(fig, outfile)
 
@@ -79,7 +127,9 @@ def create_sankey(df, color_map, outfile=None, report:bool = False, font_size=No
 
 def create_figure_33(df, outfile=None, report:bool = False):
     color_map = {'LumA': '#5F8BFB', 'LumB': '#DC1274', 'Basal': '#E76617', 'Her2': '#F3A808'}
-    return create_sankey(df, color_map=color_map, outfile=outfile, report=report)
+    label_order = ['LumA', 'LumB', 'Her2', 'Basal']
+    return create_sankey(df, color_map=color_map, outfile=outfile, report=report, width=700,
+                          label_order=label_order, stage_labels=["Source", "Embedded", "Target"])
 
 def main():
     args = get_args()
