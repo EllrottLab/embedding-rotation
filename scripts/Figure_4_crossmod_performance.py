@@ -42,6 +42,7 @@ def main():
     rotation_results = {dim: {} for dim in dims}
 
     BASEDIR = Path(__file__).parent
+    os.makedirs(BASEDIR / args.output_dir, exist_ok=True)
     device = get_device()
     dtype=torch.float32
     
@@ -90,9 +91,7 @@ def main():
                 "rppa_rna_R": R_rppa_rna, "rppa_rna_k": k_rppa_rna,
                 "rna_rppa_R": R_rna_rppa, "rna_rppa_k": k_rna_rppa,
                 "meth_rppa_direct_R": R_meth_rppa_direct, "meth_rppa_direct_k": k_meth_rppa_direct,
-                "rppa_meth_direct_R": R_rppa_meth_direct, "rppa_meth_direct_k": k_rppa_meth_direct,
-            }
-
+                "rppa_meth_direct_R": R_rppa_meth_direct, "rppa_meth_direct_k": k_rppa_meth_direct}
 
             meth_rna_rot = torch.matmul(meth_embedded, torch.tensor(R_meth_rna, dtype = dtype).to(device)) * torch.tensor(k_meth_rna, dtype=dtype).to(device) # Rotate
             rna_meth_rot = torch.matmul(rna_embedded, torch.tensor(R_rna_meth, dtype = dtype).to(device)) * torch.tensor(k_rna_meth, dtype=dtype).to(device)
@@ -103,7 +102,6 @@ def main():
             rppa_meth_rot_direct = torch.matmul(rppa_embedded, torch.tensor(R_rppa_meth_direct, dtype = dtype).to(device)) * torch.tensor(k_rppa_meth_direct, dtype=dtype).to(device) # Direct
             meth_rppa_rot_direct = torch.matmul(meth_embedded, torch.tensor(R_meth_rppa_direct, dtype = dtype).to(device)) * torch.tensor(k_meth_rppa_direct, dtype=dtype).to(device)
 
-        
             with torch.no_grad():
                 meth_rna_transfer = pd.DataFrame(rna_model.decoder(meth_rna_rot).cpu().numpy(), index=meth.index, columns=rna.columns) #Decode
                 rna_meth_transfer = pd.DataFrame(meth_model.decoder(rna_meth_rot).cpu().numpy(), index = rna.index, columns=meth.columns)
@@ -175,23 +173,18 @@ def main():
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
 
-    all_rmsd_data = []
-    for dim in dims:
+        dim_rmsd_data = []
         for seed_name, rmsd_df in rmsd_results[dim].items():
             rmsd_copy = rmsd_df.copy()
             rmsd_copy["dim"] = dim
             rmsd_copy["seed"] = seed_name
             rmsd_copy["sample"] = rmsd_copy.index
-            all_rmsd_data.append(rmsd_copy)
+            dim_rmsd_data.append(rmsd_copy)
 
-    all_rmsd_data = pd.concat(all_rmsd_data, ignore_index=True)
-    all_rmsd_data = all_rmsd_data[['dim', 'seed', 'sample', 'rmsd_rna_from_rppa', 'rmsd_rna_from_meth', 'rmsd_meth_from_rna', 'rmsd_rppa_from_rna', 'rmsd_rppa_from_meth', 'rmsd_meth_from_rppa', 'rmsd_rna_baseline', 'rmsd_rppa_baseline', 'rmsd_meth_baseline', 'rmsd_rppa_from_meth_direct', 'rmsd_meth_from_rppa_direct']]
+        dim_rmsd_data = pd.concat(dim_rmsd_data, ignore_index=True)
+        dim_rmsd_data = dim_rmsd_data[['dim', 'seed', 'sample', 'rmsd_rna_from_rppa', 'rmsd_rna_from_meth', 'rmsd_meth_from_rna', 'rmsd_rppa_from_rna', 'rmsd_rppa_from_meth', 'rmsd_meth_from_rppa', 'rmsd_rna_baseline', 'rmsd_rppa_baseline', 'rmsd_meth_baseline', 'rmsd_rppa_from_meth_direct', 'rmsd_meth_from_rppa_direct']]
+        dim_rmsd_data.to_csv(BASEDIR / f"{args.output_dir}/tcga_genesplit_rmsd.{dim}.tsv", sep="\t", index=False)
 
-    for dim in dims:
-        dim_data = all_rmsd_data[all_rmsd_data["dim"] == dim]
-        dim_data.to_csv(BASEDIR / f"{args.output_dir}/tcga_genesplit_rmsd.{dim}.tsv", sep="\t", index=False)
-
-    for dim in dims:
         with open(BASEDIR / f"{args.output_dir}/meth->rna.{dim}.json", "wt") as handle:
             json.dump(meth_rna_results[dim], handle)
         with open(BASEDIR / f"{args.output_dir}/rppa->rna.{dim}.json", "wt") as handle:
@@ -210,12 +203,11 @@ def main():
         with open(BASEDIR / f"{args.output_dir}/rppa->meth_direct.{dim}.json", "wt") as handle:
             json.dump(rppa_meth_direct_results[dim], handle)
 
-    for dim in dims: # Rotations and scalings (per seed) for the 4 full transforms
-        flat = {}
+        flat = {} # Rotations and scalings (per seed) for the 4 full transforms
         for seed_name, transforms in rotation_results[dim].items():
             for name, arr in transforms.items():
                 flat[f"{seed_name}_{name}"] = arr
-        np.savez(BASEDIR / f"{args.output_dir}/rotations.{dim}.npz", **flat)
+        np.savez(BASEDIR / f"{args.output_dir}/rotations.{dim}.npz", **flat) #npz save?
 
 if __name__ == "__main__":
      main()
