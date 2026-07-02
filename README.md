@@ -127,7 +127,6 @@ To create this figure, run cells in section 2.3 of [`benchmarking_figures.ipynb`
     -o ../figures/fig23_rmsd_recognition_by_cancer.svg \ # output (default)
     -m f1 \ # metric (default: f1; choices: f1, recall)
     -s ../data/S4.csv \ #Table S4 CSV path (default)
-    -p original \ # x-axis grouping: original (Original Diagnosis) or top (Top Data Type) (default: original)
     --savestats \ # Optional: save summary stats
 ```
 

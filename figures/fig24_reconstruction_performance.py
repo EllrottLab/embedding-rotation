@@ -48,11 +48,7 @@ def create_figure_24(
         outfile = None, #"../figures/fig24_reconstruction_performance.svg",
         color: str = "#aaaaaa"):
     
-    '''
-    Creates a sortd bar chart of per-gene reconstruction difference as described in README.md 2.4.
-        - result: DataFrame from prepare_data_24
-        - outfile: Path to save figure (default: None -> No Save)
-    '''
+    '''Creates a sortd bar chart of per-gene reconstruction difference as described in README.md 2.4.'''
 
     sorted_df = result.sort_values("delta")
     x = np.arange(len(sorted_df))
