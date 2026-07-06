@@ -10,9 +10,10 @@ from matplotlib.lines import Line2D
 from matplotlib.colors import Normalize
 from matplotlib.transforms import blended_transform_factory, offset_copy
 from matplotlib.cm import ScalarMappable
+from matplotlib.ticker import MaxNLocator
 from matplotlib import colormaps
 sys.path.append(os.path.abspath(".."))
-from common import load_tcga_types, json_to_df, outfile_save, get_datatype_colors
+from common import load_tcga_types, json_to_df, outfile_save
 import matplotlib.pyplot as plt
 import urllib.request
 
@@ -24,7 +25,6 @@ def get_args():
     parser.add_argument("-m", "--metric", type=str, default="f1", help="Metric to evaluate for recognition (Currently: f1, recall).")
     parser.add_argument("-s", "--s4path", type=str, default="../data/S4.csv", help="Path to Table S4 CSV (Ex: ../data/S4.csv).")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
-    parser.add_argument("-p", "--panel", type=str, default="original", choices=["original", "top"], help="Which panel to orient x-axis grouping with: 'original' (Original Diagnosis) or 'top' (Top Data Type). Default: original.")
     return parser.parse_args()
 
 def get_cancer_datatypes(s4path: str = "../data/S4.csv"):
@@ -93,13 +93,18 @@ def prepare_data_23(
         metric:str = "f1",
         savestats:bool = False,
         rmsd_sort_col:str = "rmsd_2raw_1embrotdec",
-        load_set1comp:bool = True):
+        load_set1comp:bool = True,
+        aggregate_seed:bool = True):
     '''
     Prepares data for Figure 2.3. Returns a DataFrame of per-tissue delta metric and RMSD across dims.
         - resultsdir: Directory containing JSON and TSV outputs from Figure_1_pancan_performance.py
         - metric: Recognition metric to evaluate; "f1" or "recall" (default: "f1")
         - savestats: Save stats DataFrame as TSV (default: False)
-    '''    
+        - aggregate_seed: Collapse F1 (fold+subtype) and RMSD (per-sample) down to one row per
+          (tissue, seed, dim) before merging (default: True). When False, both keep their raw rows
+          instead (fold-level for F1, sample-level for RMSD) and are stacked rather than joined,
+          since they have different natural units and row-joining them would cross-product.
+    '''
     if metric not in ["f1", "recall"]:
         raise ValueError("Invalid metric specified. Please select 'f1' or 'recall'.")
 
@@ -147,7 +152,11 @@ def prepare_data_23(
 
         merged = test_long.merge(transfer_long, on=["seed", "fold", "dim", "tissue", "subtype"], how="inner")
         merged["delta"] = merged["trans"] - merged["test"]
-        return merged.groupby(["tissue", "seed", "dim"])[["test", "trans", "delta"]].mean().reset_index()
+        if aggregate_seed:
+            return merged.groupby(["tissue", "seed", "dim"])[["test", "trans", "delta"]].mean().reset_index()
+        return merged[["tissue", "seed", "dim", "fold", "subtype", "test", "trans", "delta"]]
+
+    join_keys = ["tissue", "seed", "dim"] if aggregate_seed else ["tissue", "seed", "dim", "fold", "subtype"]
 
     latentstats_long = compute_delta(all_dfs).rename(columns={"test": "test_standard", "trans": "trans_standard", "delta": "delta_standard"})
 
@@ -155,12 +164,13 @@ def prepare_data_23(
     raw_concat.rename(columns={"cancer": "tissue"}, inplace=True)
     ba_cols = [c for c in ["test_balanced", "transfer_test_balanced"] if c in raw_concat.columns]
     if ba_cols:
-        ba_summary = raw_concat.groupby(["tissue", "seed", "dim"])[ba_cols].mean().reset_index()
-        latentstats_long = latentstats_long.merge(ba_summary, on=["tissue", "seed", "dim"], how="left")
+        ba_keys = ["tissue", "seed", "dim"] if aggregate_seed else ["tissue", "seed", "dim", "fold"]
+        ba_summary = raw_concat.groupby(ba_keys)[ba_cols].mean().reset_index() if aggregate_seed else raw_concat[ba_keys + ba_cols]
+        latentstats_long = latentstats_long.merge(ba_summary, on=ba_keys, how="left")
 
     if load_set1comp:
-        latentstats_set1comp = compute_delta(all_dfs_set1comp)[["tissue", "seed", "dim", "delta"]].rename(columns={"delta": "delta_set1comp"})
-        latentstats_long = latentstats_long.merge(latentstats_set1comp, on=["tissue", "seed", "dim"], how="left")
+        latentstats_set1comp = compute_delta(all_dfs_set1comp)[join_keys + ["delta"]].rename(columns={"delta": "delta_set1comp"})
+        latentstats_long = latentstats_long.merge(latentstats_set1comp, on=join_keys, how="left")
 
     rmsd_df = pd.concat(all_rmsd_dfs)
     rmsd_df.set_index("sample", inplace=True)
@@ -173,9 +183,13 @@ def prepare_data_23(
 
     rmsd_pancan_with_tissue["seed"] = rmsd_pancan_with_tissue["seed"].astype(str).str.replace("gene_split_", "")
     rmsd_cols = [col for col in rmsd_pancan_with_tissue.columns if col.startswith('rmsd_')]
-    rmsd_pancan_with_tissue = rmsd_pancan_with_tissue.groupby(['tissue','seed','dim'])[rmsd_cols].agg(lambda x: np.sqrt((x.values ** 2).mean())).reset_index()
+    if aggregate_seed:
+        rmsd_pancan_with_tissue = rmsd_pancan_with_tissue.groupby(['tissue','seed','dim'])[rmsd_cols].agg(lambda x: np.sqrt((x.values ** 2).mean())).reset_index()
 
-    stats_long = latentstats_long.merge(rmsd_pancan_with_tissue, on=["seed", "dim", "tissue"], how="inner").sort_values([rmsd_sort_col], ascending=True).reset_index(drop=True)
+    if aggregate_seed:
+        stats_long = latentstats_long.merge(rmsd_pancan_with_tissue, on=["seed", "dim", "tissue"], how="inner").sort_values([rmsd_sort_col], ascending=True).reset_index(drop=True)
+    else:
+        stats_long = pd.concat([latentstats_long, rmsd_pancan_with_tissue.reset_index(drop=True)], axis=0, ignore_index=True, sort=False)
 
     if savestats:
         if not os.path.exists("../benchmarking_stats"):
@@ -190,77 +204,63 @@ def create_figure_23(
         outfile = None, #"../figures/fig23_rmsd_recognition_by_cancer.svg",
         color_a = "#d62728",
         color_b = "#1f77b4",
-        color_c = "#2ca02c",
-        panel: str = "original"):
+        color_c = "#2ca02c"):
 
     '''
     Creates a stacked subplot of per-cancer delta recognition and RMSD as described in README.md 2.3.
         - df: DataFrame from prepare_data_23 (stats_long)
         - metric: Metric label for y-axis (default: "f1")
-        - panel: X-axis grouping; "original" (Original Diagnosis) or "top" (Top Data Type In Prediction Tasks) (default: "original")
         - outfile: Path to save figure (default: None -> No Save)
     '''
-    datatype_colors = get_datatype_colors()
-
-    FS_LABEL  = 11
+    FS_LABEL  = 14
     FS_TICK   = 10
-    FS_LEGEND = 9
+    FS_LEGEND = 10
 
-    tissue_rmsd = df.groupby("tissue")["rmsd_2raw_1embrotdec"].mean()
-
-    joined = get_cancer_datatypes()
-    j = joined.set_index("Cancer Cohort")
-    tissue_df = pd.DataFrame({"rmsd": tissue_rmsd})
-    tissue_df["orig_diag"] = tissue_df.index.map(j["Original Data Type"])
-    tissue_df["top_diag"] = tissue_df.index.map(j["Top Model Input Data Type"])
-    sort_col = "top_diag" if panel == "top" else "orig_diag"
-    tissues = tissue_df.sort_values([sort_col, "rmsd"]).index
+    tissue_f1 = df.groupby("tissue")["test_standard"].mean()
+    tissues = tissue_f1.sort_values(ascending=False).index
 
     x = np.arange(len(tissues))
     xlim = (-0.5, len(tissues) - 0.5)
 
     with plt.rc_context({"font.family": "sans-serif", "font.size": FS_TICK}):
         fig, axes = plt.subplots(
-            5, 1, figsize=(10, 6.7), sharex=True,
-            gridspec_kw={"height_ratios": [1.2, 1.2, 0.35, 0.35, 0.35], "hspace": 0})
-        ax1, ax2, ax3, ax4, ax5 = axes
+            3, 1, figsize=(10, 5.3), sharex=True,
+            gridspec_kw={"height_ratios": [1.2, 1.2, 0.35], "hspace": 0})
+        ax1, ax2, ax3 = axes
         fig.subplots_adjust(top=0.97, right=0.88)
 
-        # Rescale the strip rows (ax3-ax5) so each per-tissue cell is square
+        # Rescale the strip row (ax3) so each per-tissue cell is square
         fig.canvas.draw()
         to_inches = fig.dpi_scale_trans.inverted()
         cell_width_in = ax1.get_window_extent().transformed(to_inches).width / len(tissues)
         total_height_in = sum(ax.get_window_extent().transformed(to_inches).height for ax in axes)
         k = cell_width_in / total_height_in
-        strip_ratio = 2.4 * k / (1 - 3 * k)
+        strip_ratio = 2.4 * k / (1 - k)
         gs = ax1.get_gridspec()
-        gs.set_height_ratios([1.2, 1.2, strip_ratio, strip_ratio, strip_ratio])
+        gs.set_height_ratios([1.2, 1.2, strip_ratio])
         bottoms, tops, lefts, rights = gs.get_grid_positions(fig)
         for i, ax in enumerate(axes):
             ax.set_position([lefts[0], bottoms[i], rights[0] - lefts[0], tops[i] - bottoms[i]])
 
+        dodge = 0.15
         for i, tissue in enumerate(tissues):
             y = df[df["tissue"] == tissue]["delta_standard"]
-            ax1.scatter(np.full(len(y), x[i]), y, alpha=0.3, color=color_b, s=7)
-            ax1.hlines(y.mean(), x[i] - 0.5, x[i] + 0.5, colors=color_b, linewidth=3)
+            ax1.errorbar(x[i] - dodge, y.mean(), yerr=y.std(), fmt="o", color=color_b, markersize=4, capsize=3, linewidth=1.5, zorder=3)
 
         for i, tissue in enumerate(tissues):
             y = df[df["tissue"] == tissue]["delta_set1comp"]
-            ax1.scatter(np.full(len(y), x[i]), y, alpha=0.3, color=color_c, s=7)
-            ax1.hlines(y.mean(), x[i] - 0.5, x[i] + 0.5, colors=color_c, linewidth=3)
+            ax1.errorbar(x[i] + dodge, y.mean(), yerr=y.std(), fmt="o", color=color_c, markersize=4, capsize=3, linewidth=1.5, zorder=3)
 
-        ax1.axhline(y=0, color="black", linestyle="--", linewidth=1.5, alpha=0.8)
+        ax1.axhline(y=0, color="black", linestyle="--", linewidth=1.5, alpha=0.8, zorder=1)
 
         for i, tissue in enumerate(tissues):
             y = df[df["tissue"] == tissue]["rmsd_2raw_1embrotdec"]
-            ax2.scatter(np.full(len(y), x[i]), y, alpha=0.3, color=color_a, s=7)
-            ax2.hlines(y.mean(), x[i] - 0.5, x[i] + 0.5, colors=color_a, linewidth=3)
+            ax2.errorbar(x[i], y.mean(), yerr=y.std(), fmt="o", color=color_a, markersize=4, capsize=3, linewidth=1.5, zorder=3)
 
         baseline_rmsd = df["rmsd_2raw_2embdec"].mean()
-        ax2.axhline(y=baseline_rmsd, color="gray", linestyle=":", linewidth=1.2, alpha=0.7)
-
-        ax1.set_ylim(-0.6, 0.1)
-        ax2.set_ylim(0.04, 0.12)
+        ax2.axhline(y=baseline_rmsd, color=color_a, linestyle="--", linewidth=1.5, alpha=0.8, zorder=1)
+        ax1.set_ylim(-0.25, 0.1)
+        ax2.set_ylim(0.04, 0.1)
 
         boundaries = np.arange(len(tissues) + 1) - 0.5
         for ax in [ax1, ax2]:
@@ -273,91 +273,64 @@ def create_figure_23(
 
         ax1.set_ylabel(f"Δ Mean {metric.upper()}", color="black", size=FS_LABEL)
         ax1.tick_params(axis="y", labelcolor="black", labelsize=FS_TICK)
+        ax1.yaxis.set_major_locator(MaxNLocator(prune="lower"))
         ax2.set_ylabel("Mean RMSD", color=color_a, size=FS_LABEL)
         ax2.tick_params(axis="y", labelcolor=color_a, labelsize=FS_TICK)
+        ax2.yaxis.set_major_locator(MaxNLocator(prune="upper"))
 
         series_handles = [
-            Line2D([0], [0], color=color_b, linewidth=3, label="Set1 Projected to Set2"),
-            Line2D([0], [0], color=color_c, linewidth=3, label="Set1 Reconstructed (No Rot.)"),
-            Line2D([0], [0], color=color_a, linewidth=3, label="Mean RMSD"),
-        ]
+            Line2D([0], [0], color=color_b, marker="o", markersize=5, linewidth=1.5, label="Set1 Transformed to Set2"),
+            Line2D([0], [0], color=color_c, marker="o", markersize=5, linewidth=1.5, label="Set1 Reconstruction"),
+            Line2D([0], [0], color=color_a, marker="o", markersize=5, linewidth=1.5, label="Mean RMSD")]
 
-        for strip_ax, ylabel, col in [
-            (ax3, "Top\nPerforming", "Top Model Input Data Type"),
-            (ax4, "Diagnosis",       "Original Data Type"),
-        ]:
-            for i, tissue in enumerate(tissues):
-                dt = j.loc[tissue, col] if tissue in j.index else "Other"
-                strip_ax.add_patch(
-                    mpatches.Rectangle((i - 0.5, 0), 1, 1,
-                                       color=datatype_colors.get(dt, "#000000ff"), linewidth=0.5,
-                                       edgecolor="black"))
-            strip_ax.set_xlim(xlim)
-            strip_ax.set_ylim(0, 1)
-            strip_ax.set_yticks([0.5])
-            strip_ax.set_yticklabels([ylabel], size=FS_LEGEND)
-            strip_ax.tick_params(axis="y", length=0)
-            strip_ax.tick_params(axis="x", which="minor", length=0)
-            strip_ax.grid(axis="x", which="minor", color="lightgrey", linewidth=0.5)
-            strip_ax.spines["top"].set_visible(False)
-
-        # Mean F1 heatmap strip: shows the achievable performance level (test_standard)
-        # per tissue, so a near-zero delta can be read as "robust" vs. "floor effect".
-        tissue_f1 = df.groupby("tissue")["test_standard"].mean()
+        # Mean F1 heatmap strip: shows achievable performance per tissue, so a near-zero delta can be read as "robust" vs. "floor effect".
         mean_f1 = tissue_f1.mean()
-        cmap = colormaps["coolwarm"]
+        cmap = colormaps["PuOr"]
         norm = Normalize(vmin=tissue_f1.min(), vmax=tissue_f1.max())
 
         for i, tissue in enumerate(tissues):
-            ax5.add_patch(
+            ax3.add_patch(
                 mpatches.Rectangle((i - 0.5, 0), 1, 1,
                                    color=cmap(norm(tissue_f1[tissue])), linewidth=0.5,
                                    edgecolor="black"))
-        ax5.set_xlim(xlim)
-        ax5.set_ylim(0, 1)
-        ax5.set_yticks([0.5])
-        ax5.set_yticklabels([f"Mean {metric.upper()}"], size=FS_LEGEND)
-        ax5.tick_params(axis="y", length=0)
-        ax5.set_xticks(boundaries, minor=True)
-        ax5.tick_params(axis="x", which="minor", length=0)
-        ax5.grid(axis="x", which="minor", color="lightgrey", linewidth=0.5)
-        ax5.spines["top"].set_visible(False)
+        ax3.set_xlim(xlim)
+        ax3.set_ylim(0, 1)
+        ax3.set_yticks([0.5])
+        ax3.set_yticklabels([f"Mean {metric.upper()}"], size=FS_TICK)
+        ax3.tick_params(axis="y", length=0)
+        ax3.set_xticks(boundaries, minor=True)
+        ax3.tick_params(axis="x", which="minor", length=0)
+        ax3.grid(axis="x", which="minor", color="lightgrey", linewidth=0.5)
+        ax3.spines["top"].set_visible(False)
 
         ax2.spines["bottom"].set_visible(True)
-        ax3.spines["bottom"].set_visible(True)
-        ax3.spines["top"].set_visible(False)
-        ax4.spines["bottom"].set_visible(True)
-        ax4.spines["top"].set_visible(False)
 
-        ax5.set_xticks(x)
-        ax5.set_xticklabels(tissues, size=FS_TICK, rotation=45, ha="right")
+        ax3.set_xticks(x)
+        ax3.set_xticklabels(tissues, size=FS_TICK, rotation=90, ha="center")
 
-        all_dt = set(j["Top Model Input Data Type"]) | set(j["Original Data Type"])
-        type_patches = [mpatches.Patch(color=datatype_colors[dt], label=dt)
-                        for dt in sorted(all_dt) if dt in datatype_colors]
-
-        type_leg = fig.legend(handles=type_patches, bbox_to_anchor=(0.3, -0.02), loc="upper center",
-                              fontsize=FS_LEGEND, title="Data Type", title_fontsize=FS_LEGEND,
-                              ncol=2, frameon=False)
-        fig.add_artist(type_leg)
-        fig.legend(handles=series_handles, bbox_to_anchor=(0.78, -0.02), loc="upper center",
+        fig.legend(handles=series_handles, bbox_to_anchor=(0.5, -0.02), loc="upper center",
                    fontsize=FS_LEGEND, title="Series", title_fontsize=FS_LEGEND, frameon=False)
 
-        # Full-height colorbar for the Mean F1 strip, with a marker at the unweighted mean
-        pos_top = ax1.get_position()
-        pos_bot = ax5.get_position()
-        cbar_ax = fig.add_axes([pos_top.x1 + 0.02, pos_bot.y0, 0.02, pos_top.y1 - pos_bot.y0])
+        pos_top = ax1.get_position() # Full-height colorbar for the Mean F1 strip, with a marker at the unweighted mean
+        pos_bot = ax3.get_position()
+        cbar_ax = fig.add_axes([pos_top.x1, pos_bot.y0, 0.02, pos_top.y1 - pos_bot.y0])
         sm = ScalarMappable(cmap=cmap, norm=norm)
         sm.set_array([])
         cbar = fig.colorbar(sm, cax=cbar_ax)
+        max_f1 = tissue_f1.max()
+        min_f1 = tissue_f1.min()
         cbar.ax.axhline(mean_f1, color="black", linewidth=2)
+        cbar.ax.axhline(max_f1, color="black", linewidth=2)
+        cbar.ax.axhline(min_f1, color="black", linewidth=2)
         trans = blended_transform_factory(cbar.ax.transAxes, cbar.ax.transData)
         for val in tissue_f1.values:
             cbar.ax.plot([0, 0.2], [val, val], color="black", linewidth=0.8, alpha=0.6, transform=trans)
+
         pad_pts = plt.rcParams["ytick.major.pad"]
         offset_trans = offset_copy(trans, fig=fig, x=pad_pts, y=0, units="points")
         cbar.ax.text(1, mean_f1, f"{mean_f1:.2f}", transform=offset_trans, va="center", ha="left", fontsize=FS_TICK)
-        cbar.set_label(f"Mean {metric.upper()}", size=FS_LABEL)
+        cbar.ax.text(1, max_f1, f"{max_f1:.2f}", transform=offset_trans, va="center", ha="left", fontsize=FS_TICK)
+        cbar.ax.text(1, min_f1, f"{min_f1:.2f}", transform=offset_trans, va="center", ha="left", fontsize=FS_TICK)
         cbar.ax.tick_params(labelsize=FS_TICK)
 
         outfile_save(fig, outfile)
@@ -366,8 +339,8 @@ def create_figure_23(
 
 def main():
     args = get_args()
-    stats_long = prepare_data_23(dims=args.dims, resultsdir=args.resultsdir, metric=args.metric, savestats=args.savestats)
-    create_figure_23(df = stats_long, outfile=args.outfile, metric=args.metric, panel=args.panel)
+    stats_long = prepare_data_23(dims=args.dims, resultsdir=args.resultsdir, metric=args.metric, savestats=args.savestats, aggregate_seed=False)
+    create_figure_23(df = stats_long, outfile=args.outfile, metric=args.metric)
 
 if __name__ == "__main__":
     main()

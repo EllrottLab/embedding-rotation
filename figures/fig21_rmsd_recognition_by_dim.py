@@ -38,12 +38,7 @@ def prepare_data_21(dims = [64, 128, 256, 512, 768, 1024, 1280],
                  tsvpath = "../results/tcga_genesplit_rmsd.{d}.tsv",
                  savestats = False,
                  nodecode:bool = False):
-    '''
-    Prepares data for Figure 2.1. Returns (combined, means) DataFrames of per-seed RMSD and BA by dim.
-        - jsonpath/tsvpath: Path templates with {d} placeholder for Figure_1_pancan_performance.py outputs
-        - nodecode: Set True if using nodecode experiment JSON (default: False)
-        - savestats: Save means DataFrame as TSV (default: False)
-    '''
+    '''Prepares data for Figure 2.1. Returns (combined, means) DataFrames of per-seed RMSD and BA by dim.'''
     dfs = {}
     for d in dims:
         json = jsonpath.format(d=d)
@@ -72,17 +67,14 @@ def create_figure_21(combined,
                      nodecode:bool = False,
                      color_a = "#d62728",
                      color_b = "#1f77b4"):
-    '''
-    Creates a dual-axis RMSD vs. subtype recognition plot as described in README.md 2.1.
-        - combined, means: DataFrames from prepare_data_21
-        - nodecode: Set True if nodecode results were passed to prepare_data_21 (default: False)
-        - outfile: Path to save figure (default: None -> No Save)
-    '''
+    '''Creates a dual-axis RMSD vs. subtype recognition plot as described in README.md 2.1.'''
     dims = combined["dim"].unique()
     seeds = combined.index.unique()
 
     fig, ax1 = plt.subplots(figsize=(7, 4.5))
     ax2 = ax1.twinx()
+    ax1.grid(axis="y", color="lightgrey", alpha=0.5, zorder=1)
+
     if nodecode:
         rmsd_option = "rmsd_2emb_1embrot"
     else:
@@ -92,35 +84,34 @@ def create_figure_21(combined,
         seed_data = combined[combined.index == seed].set_index("dim")
         x = seed_data.index.tolist()
         
-        ax1.plot(x, seed_data[rmsd_option], color=color_a, alpha=0.1, linewidth=0.8)
-        ax1.scatter(x, seed_data[rmsd_option], color=color_a, alpha=0.15, marker = "o", s=20)
-        ax2.plot(x, seed_data["transfer_test_balanced"], color=color_b, alpha=0.1, linewidth=0.8)
-        ax2.scatter(x, seed_data["transfer_test_balanced"], color=color_b, alpha=0.15, marker = "D", s=20)
+        ax1.plot(x, seed_data[rmsd_option], color=color_a, alpha=0.1, linewidth=0.8, zorder=3)
+        ax1.scatter(x, seed_data[rmsd_option], color=color_a, alpha=0.15, marker = "o", s=20, zorder=3)
+        ax2.plot(x, seed_data["transfer_test_balanced"], color=color_b, alpha=0.1, linewidth=0.8, zorder=4)
+        ax2.scatter(x, seed_data["transfer_test_balanced"], color=color_b, alpha=0.15, marker = "D", s=20, zorder=4)
 
     ax1.plot(dims, means.loc[dims, rmsd_option], color=color_a, linewidth=2.5, zorder=5)
-    ax2.plot(dims, means.loc[dims, "transfer_test_balanced"], color=color_b, linewidth=2.5, zorder=5)
+    ax2.plot(dims, means.loc[dims, "transfer_test_balanced"], color=color_b, linewidth=2.5, zorder=6)
 
-    ax1.scatter(dims, means.loc[dims, rmsd_option], color=color_a, s=70, marker="o", zorder=6,
+    ax1.scatter(dims, means.loc[dims, rmsd_option], color=color_a, s=70, marker="o", zorder=5,
                 label="Mean RMSD" + " (Emb vs Emb-Rot)" if nodecode else "Mean RMSD" + " (Raw vs Emb-Rot-Dec)")
-                
+
     ax2.scatter(dims, means.loc[dims, "transfer_test_balanced"], color=color_b, s=70, marker="D", zorder=6,
                 label="Mean BA (Transfer Test)")
 
-    ax2.axhline(y=combined["test_balanced"].max(), color=color_b, linewidth=1.5, linestyle="--", label=f'Max Achieved BA {round(combined["test_balanced"].max(),3)}', zorder=4)
-
+    ax2.axhline(y=combined["test_balanced"].max(), color=color_b, linewidth=1.5, linestyle="--", label=f'Max Achieved BA {round(combined["test_balanced"].max(),3)}', zorder=2)
     ax1.set_ylim(0.04, 0.2)  # combined[rmsd_option].min() - pad, combined[rmsd_option].max() + pad
     ax2.set_ylim(0.4, 0.8)  # combined["transfer_test_balanced"].min() - pad, combined["transfer_test_balanced"].max() + pad
     ax1.set_xlabel("Model Latent Dimensions", fontsize=14)
 
     if nodecode:
-        ax1.set_ylabel("Error (RMSD)", color=color_a, fontsize=14)
+        ax1.set_ylabel("Alignment Error (RMSD)", color=color_a, fontsize=14)
         if outfile is not None:
             if not outfile.endswith(".svg"):
                 outfile += ".svg"
             outfile = outfile.replace(".svg", "_nodecode.svg")
     else:
         ax1.set_ylabel("Reconstruction Error (RMSD)", color=color_a, fontsize=14)
-        ax1.axhline(y=combined["rmsd_2raw_2embdec"].min(), color=color_a, linewidth=1.5, linestyle="--", label=f'Baseline RMSD {round(combined["rmsd_2raw_2embdec"].min(),3)}', zorder=4)
+        ax1.axhline(y=combined["rmsd_2raw_2embdec"].min(), color=color_a, linewidth=1.5, linestyle="--", label=f'Baseline RMSD {round(combined["rmsd_2raw_2embdec"].min(),3)}', zorder=2)
 
     ax2.set_ylabel("Subtype Recognition (Mean BA)", color=color_b, fontsize=14)
     ax1.tick_params(axis="y", labelcolor=color_a, labelsize=12)
@@ -131,12 +122,9 @@ def create_figure_21(combined,
     h2, l2 = ax2.get_legend_handles_labels()
     fig.legend(h1 + h2, l1 + l2, fontsize=10, loc="lower center",
                bbox_to_anchor=(0.5, -0.12), ncol=2, frameon=False)
-
-    plt.grid(axis="y", color="lightgrey", alpha=0.5)
     plt.tight_layout()
     
     outfile_save(fig, outfile)
-
     return fig
 
 def main():
