@@ -248,15 +248,15 @@ def sample_train_transfer_common(X, y, samples, X_transfer, seed):
 
     return scores
 
-def sample_train_transfer_common_pc(X, y, samples, X_transfer, seed, n_splits=5):
+def sample_train_transfer_common_pc(X, y, samples, folds, transfer_frames, seed):
     """
     Train a classifier on the given samples and evaluate on the test fold and the transfer set.
-    Samples common to both sets are in samples parameter. X_transfer is the inputs from a transferred view of the dataset.
+    Samples common to both sets are in samples parameter. folds is the precomputed list of
+    (train, test) position arrays for samples (e.g. from StratifiedKFold, computed by the caller
+    so anchors for transfer_frames can be drawn from each fold's training samples up front).
+    transfer_frames[fold_i] is the transferred view of the dataset for that fold.
     Also computes per-class metrics aggregated by tissue type.
     """
-
-    kf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
-    folds = list(kf.split(X.loc[samples], y[samples]))
 
     scores = []
     for fold_i, (train, test) in enumerate(tqdm(folds)):
@@ -279,6 +279,8 @@ def sample_train_transfer_common_pc(X, y, samples, X_transfer, seed, n_splits=5)
         full_preds = cls.predict(X.loc[samples])
         s_full_balanced = balanced_accuracy_score(y[samples], full_preds)
         s_full_f1 = f1_score(y[samples], full_preds, average="weighted")
+
+        X_transfer = transfer_frames[fold_i]
 
         preds_test_transfer = cls.predict(X_transfer.loc[samples[test]])
         labels_test_transfer = y[samples[test]]

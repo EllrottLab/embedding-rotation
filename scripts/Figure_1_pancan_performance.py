@@ -13,6 +13,8 @@ from pathlib import Path
 from embkit import dataframe_tensor, get_device
 from embkit import factory
 from embkit.align import procrustes_scale
+from sklearn.model_selection import StratifiedKFold
+import embkit.models.vae.vae
 
 BASEDIR = Path(__file__).parent
 device = get_device()
@@ -24,7 +26,7 @@ def get_args():
     parser.add_argument("-m", "--models_dir", type=str, default="../models/genesplit", help="Path to models/data directory")
     parser.add_argument("-s", "--seeds", nargs="+", type=int, default=[42, 123, 456, 789, 101112], help="Seeds to evaluate (Ex: 123 456).")
     parser.add_argument("-a", "--anchors", type=int, default=400, help="Number of anchors to use for Procrustes alignment (default: 400).")
-    parser.add_argument("-o", "--output_dir", type=str, default="../results", help="Directory to save results (default: ../results).")
+    parser.add_argument("-o", "--output_dir", type=str, default="../results/genesplit", help="Directory to save results (default: ../results).")
     parser.add_argument("--nodecode", action="store_true", help="In addition to standard decode, RF trained and assessed in latent space without decoding (BA is expensive). Full RMSD metrics always computed.")
     return parser.parse_args()
 
@@ -44,13 +46,12 @@ def main():
 
         mapping[name] = pathbase
 
-    (BASEDIR / args.output_dir).mkdir(exist_ok=True, parents=True) # Make sure a results exists
+    os.makedirs(BASEDIR / args.output_dir, exist_ok=True) # Make sure a results exists
 
     transfer_dim_results = {dim: {} for dim in dims}
     nodecode_dim_results = {dim: {} for dim in dims}
     set1comp_dim_results = {dim: {} for dim in dims}
     set2comp_dim_results = {dim: {} for dim in dims}
-
     dim_rmsd_results = {dim: {} for dim in dims}
     dim_gene_recon_results = {dim: {} for dim in dims}
 
@@ -70,6 +71,19 @@ def main():
         tcgaTypes = tcgaTypes[isect]
         tissueMap = tcgaTypes.map(lambda x:x.split("_")[0])
         tissues = tissueMap.unique()
+        full_pool = df1.index  # aligned with df1Embedded/df2Embedded row order
+
+        # Split each tissue into train/test up front (same call common.py used to run internally), so anchors can be drawn from each fold's training samples.
+        n_splits = 5 # KICH 5 Sample
+        folds_by_tissue = {}
+        train_pool_by_fold = [pd.Index([]) for _ in range(n_splits)]
+        for t in tissues:
+            curSet = tissueMap[tissueMap == t].index
+            kf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=rand_seed)
+            tissue_folds = list(kf.split(curSet, tcgaTypes[curSet]))
+            folds_by_tissue[t] = tissue_folds
+            for fold_i, (train, test) in enumerate(tissue_folds):
+                train_pool_by_fold[fold_i] = train_pool_by_fold[fold_i].union(curSet[train])
 
         for dim in dims:
             model1 = factory.load( (pathbase[0].parent / (pathbase[0].stem + f".{dim}.model")), device=device )
@@ -90,6 +104,18 @@ def main():
             df1EmbeddedRotated = torch.matmul( df1Embedded, torch.tensor(R, dtype=dtype).to(device) ) * torch.tensor(k, dtype=dtype).to(device)
             pc_cols = [f"PC{i}" for i in range(df1Embedded.shape[1])]
 
+            # Per-fold df1 -> df2 rotation, anchors from fold's training pool, only for metrics, (single global-anchor rotation for non train/test metrics)
+            df1_rotated_decoded_frames = []
+            df1_rotated_frames = []
+            for fold_i in range(n_splits):
+                anchor_samples = np.random.choice(train_pool_by_fold[fold_i], args.anchors, replace=False)
+                anchor_pos = full_pool.get_indexer(anchor_samples)
+                R_fold, k_fold = procrustes_scale(df1Embedded[anchor_pos].cpu().numpy(), df2Embedded[anchor_pos].cpu().numpy())
+                rotated = torch.matmul(df1Embedded, torch.tensor(R_fold, dtype=dtype).to(device)) * torch.tensor(k_fold, dtype=dtype).to(device)
+                with torch.no_grad():
+                    df1_rotated_decoded_frames.append(pd.DataFrame(model2.decoder(rotated).cpu().numpy(), index=df1.index, columns=df2.columns))
+                df1_rotated_frames.append(pd.DataFrame(rotated.cpu().numpy(), index=df1.index, columns=pc_cols))
+
             with torch.no_grad(): # All Decoding
                 df1EmbeddedDecoded = pd.DataFrame(model1.decoder(df1Embedded).cpu().numpy(), index=df1.index, columns=df1.columns)
                 df2EmbeddedDecoded = pd.DataFrame(model2.decoder(df2Embedded).cpu().numpy(), index=df2.index, columns=df2.columns)
@@ -98,21 +124,21 @@ def main():
                 df2Embedded = pd.DataFrame(df2Embedded.cpu().numpy(), index=df2.index, columns=pc_cols)
                 df1EmbeddedRotated = pd.DataFrame(df1EmbeddedRotated.cpu().numpy(), index=df1.index, columns=pc_cols)
             
-            def train_rfs_calc_ba(results_dict, training_df, transfer_df):
+            def train_rfs_calc_ba(results_dict, training_df, transfer_frames):
                 '''Trains RFs and calculates Balanced Accuracy for each tissue type.'''
                 results = {}
 
                 for t in (tissues):
                     curSet = tissueMap[tissueMap == t].index # Curset is already subsetted to the common samples in line 65-66.
-                    r = common.sample_train_transfer_common_pc(training_df, tcgaTypes, curSet, transfer_df, rand_seed)
+                    r = common.sample_train_transfer_common_pc(training_df, tcgaTypes, curSet, folds_by_tissue[t], transfer_frames, rand_seed)
                     results[t] = r
 
                 results_dict[dim][name] = results
 
-            train_rfs_calc_ba(transfer_dim_results, training_df=df2, transfer_df=df1EmbeddedRotatedDecoded)
-            train_rfs_calc_ba(nodecode_dim_results, training_df=df2Embedded, transfer_df=df1EmbeddedRotated)
-            train_rfs_calc_ba(set1comp_dim_results, training_df = df1, transfer_df = df1EmbeddedDecoded) # Check df1 performance to later compare to df2, then see how df1 to df1EmbeddedDecoded compares to df1
-            train_rfs_calc_ba(set2comp_dim_results, training_df = df2, transfer_df = df2EmbeddedDecoded) # As long as df1 and df2 performance is similar, Isolate rotation. 
+            train_rfs_calc_ba(transfer_dim_results, training_df=df2, transfer_frames=df1_rotated_decoded_frames)
+            train_rfs_calc_ba(nodecode_dim_results, training_df=df2Embedded, transfer_frames=df1_rotated_frames)
+            train_rfs_calc_ba(set1comp_dim_results, training_df = df1, transfer_frames = [df1EmbeddedDecoded] * n_splits) # Check df1 performance to later compare to df2, then see how df1 to df1EmbeddedDecoded compares to df1
+            train_rfs_calc_ba(set2comp_dim_results, training_df = df2, transfer_frames = [df2EmbeddedDecoded] * n_splits) # As long as df1 and df2 performance is similar, Isolate rotation.
             
             del model1, model2 # CLEAR MEM
             if torch.cuda.is_available():
@@ -168,13 +194,10 @@ def main():
     for dim in dims:
         with open(BASEDIR / f"{args.output_dir}/tcga_genesplit_nodecode.{dim}.json", "wt") as handle:
             json.dump(nodecode_dim_results[dim], handle)
-
         with open(BASEDIR / f"{args.output_dir}/tcga_genesplit_set1comp.{dim}.json", "wt") as handle:
             json.dump(set1comp_dim_results[dim], handle)
-
         with open(BASEDIR / f"{args.output_dir}/tcga_genesplit_set2comp.{dim}.json", "wt") as handle:
             json.dump(set2comp_dim_results[dim], handle)
-
         with open(BASEDIR / f"{args.output_dir}/tcga_genesplit.{dim}.json", "wt") as handle:
             json.dump(transfer_dim_results[dim], handle)
 

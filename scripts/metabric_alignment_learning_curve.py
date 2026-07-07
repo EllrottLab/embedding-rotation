@@ -25,7 +25,7 @@ def get_args():
     parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models", help="Path to models/data directory")
     parser.add_argument("-t", "--transformation", type=str, default="tcga>meta", help="Cross cohort transformation (tcga>meta, meta>tcga, or both)")
-    parser.add_argument("-rp", "--repeats", type=int, default=30, help="Number of repeats (anchor sampling).")
+    parser.add_argument("-rp", "--repeats", type=int, default=10, help="Number of repeats (anchor sampling).")
     parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 5)) + list(range(100, 950, 50))), help="List of anchor counts to evaluate (Ex: 10, 15, 20, ..., 100, 150, ..., 1000).")
     parser.add_argument("-sr", "--save_rotation", type=bool, default=False, help="Whether to save the computed rotation matrices in the output JSON (Consumes Memory - Not Reccomended).")
     parser.add_argument("-se", "--seed", type=int, default=42, help="Random seed for reproducibility of anchor sampling.")
@@ -145,6 +145,7 @@ def run_anchor_experiment(direction,
 
 def __main__():
     args = get_args()
+    os.makedirs(os.path.dirname(args.outfile), exist_ok=True)
     device = get_device()
     dtype = torch.float32
 

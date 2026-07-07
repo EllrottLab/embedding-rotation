@@ -24,23 +24,22 @@ def get_args():
     parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/genesplit", help="Path to models/data directory")
     parser.add_argument("-se", "--seeds", nargs="+", type=int, default=[42, 123, 456, 789, 101112], help="Seeds to evaluate (Ex: 123 456).")
-    parser.add_argument("-rp", "--repeats", type=int, default=30, help="Number of repeats (anchor sampling).")
+    parser.add_argument("-rp", "--repeats", type=int, default=10, help="Number of repeats (anchor sampling).")
     parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 5)) + list(range(100, 950, 50))), help="List of anchor counts to evaluate (Ex: 10, 15, 20, ..., 100, 150, ..., 1000).")
     parser.add_argument("-sr", "--save_rotation", type=bool, default=False, help="Whether to save the computed rotation matrices in the output JSON (Consumes Memory - Not Reccomended).")
-    parser.add_argument("-o", "--outfile", type=str, default="../results/tcga_genesplit_alignment_learning_curve.json", help="Path to JSON file to write output to.")
+    parser.add_argument("-o", "--outfile", type=str, default="../results/gene_split/tcga_genesplit_alignment_learning_curve.json", help="Path to JSON file to write output to.")
     return parser.parse_args()
 
 def run_anchor_experiment(model1,
                           model2,
                           experiment_range,
                           repeats,
-                          align1,
-                          align2,
                           clsDict,
                           df1,
                           df2,
                           tcgaSubtypes,
                           testIndicesDict,
+                          trainIndicesDict,
                           tissues,
                           device,
                           dtype,
@@ -48,7 +47,9 @@ def run_anchor_experiment(model1,
                           dim,
                           save_rotation: bool = False):
 
-    '''Run an anchor-based alignment experiment and evaluate classification performance per tissue.'''
+    '''Run an anchor-based alignment experiment and evaluate classification performance per tissue.
+    Anchors for a given fold are drawn only from that fold's own training samples (unioned across
+    tissues), so the alignment used to score a fold's classifier never touches its held-out test set.'''
     print("Running Anchor Experiment...")
     rows = []
 
@@ -58,32 +59,37 @@ def run_anchor_experiment(model1,
         model1Encoded = tensor_dataframe(model1.encoder(df1Tensor)[2], index=df1.index)
         model2Encoded = tensor_dataframe(model2.encoder(df2Tensor)[2], index=df2.index)
 
+    n_folds = len(trainIndicesDict[tissues[0]])
+    train_pool_by_fold = []
+    for fold_i in range(n_folds):
+        pool = pd.Index([])
+        for tissue in tissues:
+            pool = pool.union(trainIndicesDict[tissue][fold_i])
+        train_pool_by_fold.append(pool)
+
     warningPrinted = False
     for count in tqdm(experiment_range):
         for _ in range(repeats):
-            idx = np.random.choice(len(align1), count, replace=False)
+            for clfIdx in range(n_folds):
+                anchor_samples = np.random.choice(train_pool_by_fold[clfIdx], count, replace=False)
+                R, k = procrustes_scale(
+                    model1Encoded.loc[anchor_samples],
+                    model2Encoded.loc[anchor_samples])
 
-            anchor1Ids = align1[idx]
-            anchor2Ids = align2[idx]
-            R, k = procrustes_scale(
-                model1Encoded.loc[anchor1Ids],
-                model2Encoded.loc[anchor2Ids])
+                model1RotateTensor = dataframe_tensor(
+                    ((model1Encoded.dot(R)) * k),
+                    device=device,
+                    dtype=dtype)
 
-            model1RotateTensor = dataframe_tensor(
-                ((model1Encoded.dot(R)) * k),
-                device=device,
-                dtype=dtype)
+                model1ToDF2 = tensor_dataframe(
+                    model2.decoder(model1RotateTensor),
+                    index=df1.index,
+                    columns=df2.columns)
 
-            model1ToDF2 = tensor_dataframe(
-                model2.decoder(model1RotateTensor),
-                index=df1.index,
-                columns=df2.columns)
+                for tissue in tissues:
+                    clf = clsDict[tissue][clfIdx]
+                    testIndices = testIndicesDict[tissue][clfIdx]
 
-            for tissue in tissues:
-                tissueTestIndicesList = testIndicesDict[tissue]
-                tissueClsArray = clsDict[tissue]
-
-                for clfIdx, (clf, testIndices) in enumerate(zip(tissueClsArray, tissueTestIndicesList)):
                     xTest = model1ToDF2.loc[testIndices]
                     yTrue = tcgaSubtypes[testIndices]
 
@@ -105,7 +111,7 @@ def run_anchor_experiment(model1,
                         "ba": ba,
                         "rotation": R.tolist() if save_rotation else None})
 
-            del model1RotateTensor, model1ToDF2
+                del model1RotateTensor, model1ToDF2
 
     return pd.DataFrame(rows)
 
@@ -117,6 +123,7 @@ def __main__():
     anchorDFList = {}
 
     outpath = args.outfile
+    os.makedirs(os.path.dirname(outpath), exist_ok=True)
     seeds = args.seeds
     dims = args.dims
     tcgaTypes = common.load_tcga_types()
@@ -131,10 +138,6 @@ def __main__():
         df1 = common.load_expminmax_df(f"{args.models_dir}/gene_split_{seed}.set1.tsv").rename(index=lambda x: x[:12])
         df2 = common.load_expminmax_df(f"{args.models_dir}/gene_split_{seed}.set2.tsv").rename(index=lambda x: x[:12])
 
-        sharedSamples = df1.index.intersection(df2.index)
-        align1 = pd.Index(sharedSamples)
-        align2 = pd.Index(sharedSamples)
-
         # Pan-cancer tissue types
         isect = tcgaTypes.index.intersection(df1.index)
         tcgaTypes = tcgaTypes[isect]
@@ -148,6 +151,7 @@ def __main__():
 
         clsDict = {}
         testIndicesDict = {}
+        trainIndicesDict = {}
         holdout_ba = []
 
         for tissue in tissues:
@@ -159,6 +163,7 @@ def __main__():
 
             clsArrayTissue = []
             testIndicesList = []
+            trainIndicesList = []
 
             folds = 10
             for foldIdx in range(folds):
@@ -172,10 +177,12 @@ def __main__():
                 clf.fit(xTrain, yTrain)
                 clsArrayTissue.append(clf)
                 testIndicesList.append(xTest.index)
+                trainIndicesList.append(xTrain.index)
                 holdout_ba.append(balanced_accuracy_score(yTest, clf.predict(xTest)))
 
             clsDict[tissue] = clsArrayTissue
             testIndicesDict[tissue] = testIndicesList
+            trainIndicesDict[tissue] = trainIndicesList
 
         seed_benchmark_ba[seed] = float(np.mean(holdout_ba))
 
@@ -192,13 +199,12 @@ def __main__():
                 model2=model2,
                 experiment_range=args.experiment_range,
                 repeats=args.repeats,
-                align1=align1,
-                align2=align2,
                 clsDict=clsDict,
                 df1=df1,
                 df2=df2,
                 tcgaSubtypes=tcgaTypes,
                 testIndicesDict=testIndicesDict,
+                trainIndicesDict=trainIndicesDict,
                 tissues=tissues,
                 device=device,
                 dtype=dtype,
