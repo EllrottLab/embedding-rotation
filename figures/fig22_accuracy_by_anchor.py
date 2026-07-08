@@ -59,7 +59,7 @@ def prepare_data_22(jsonpath: str = "../results/tcga_genesplit_alignment_learnin
 
     return dim_mean_anchor, ovr_mean_anchor, benchmark_ba
 
-def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = 512, ylim: list = [0.375, 0.75]): # Update For XC
+def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = 512, ylim: list = [0.375, 0.75]):
     dim = dim
     '''Creates a learning curve plot as described in README.md 2.2 and 3.1'''
     if "Latent Dim" not in df.columns:
@@ -67,26 +67,26 @@ def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = 512
 
     fig = plt.figure(figsize=(8,5))
 
-    if benchmark_ba is not None:
-        plt.axhline(y=benchmark_ba, color="black", linewidth=1.5, linestyle="--", zorder=1, label="Benchmark BA")
-
     for dimi, g in df.groupby('Latent Dim'):
         if dimi == dim:
             alpha = 1.0
         else:
             alpha = 0.4
-        line = plt.plot(g['num_anchors'], g['mean'], label=str(dimi), marker='o', markersize=4, linewidth=1, alpha=alpha, zorder=2) # Import sns if palette is desired
-        plt.fill_between(g['num_anchors'], g['mean'] - g['se'], g['mean'] + g['se'], color=line[0].get_color(), alpha=alpha * 0.2, zorder=2)
+        line = plt.plot(g['num_anchors'], g['mean'], label=str(dimi), marker='o', markersize=4, linewidth=1, alpha=alpha, markeredgewidth=0) # Import sns if palette is desired
+        plt.fill_between(g['num_anchors'], g['mean'] - g['se'], g['mean'] + g['se'], color=line[0].get_color(), alpha=alpha / 3, edgecolor='none')
 
-    plt.legend(title='Latent Dim', loc='lower right')
-    plt.xlabel("Anchors for Rotational Alignment", size = 14)
+    if benchmark_ba is not None:
+        plt.axhline(y=benchmark_ba, color="black", linewidth=1.5, linestyle="--")
+    
+    plt.legend(title='Latent Dim', loc='upper center', bbox_to_anchor=(0.5, -0.15), ncol=df['Latent Dim'].nunique())
+    plt.xlabel("Anchors", size = 14)
     plt.ylabel("Subtype Recognition (Mean BA)", size = 14)
     plt.yticks(size=12)
     plt.xticks(size=12)
-    plt.grid(color="lightgrey", zorder=0)
+    plt.grid(color="lightgrey")
     ax = plt.gca()
     ax.set_xticks(range(200, 1000, 100), minor=True)
-    ax.grid(True, which='minor', axis='x', color='lightgrey', linewidth=0.5, zorder=0)
+    ax.grid(True, which='minor', axis='x', color='lightgrey', linewidth=0.5)
     plt.ylim(ylim[0], ylim[1]) #0.75 if benchmark_ba is None else max(0.75, benchmark_ba + 0.05).. what?
     plt.xscale('log')
     plt.tight_layout()
