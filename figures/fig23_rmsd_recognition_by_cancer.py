@@ -244,23 +244,23 @@ def create_figure_23(
 
         dodge = 0.15
         for i, tissue in enumerate(tissues):
+            y = df[df["tissue"] == tissue]["rmsd_2raw_1embrotdec"]
+            ax1.errorbar(x[i], y.mean(), yerr=y.std(), fmt="o", color=color_a, markersize=4, capsize=3, linewidth=1.5, zorder=3)
+
+        baseline_rmsd = df["rmsd_2raw_2embdec"].mean()
+        ax1.axhline(y=baseline_rmsd, color=color_a, linestyle="--", linewidth=1.5, alpha=0.8, zorder=1)
+
+        for i, tissue in enumerate(tissues):
             y = df[df["tissue"] == tissue]["delta_standard"]
-            ax1.errorbar(x[i] - dodge, y.mean(), yerr=y.std(), fmt="o", color=color_b, markersize=4, capsize=3, linewidth=1.5, zorder=3)
+            ax2.errorbar(x[i] - dodge, y.mean(), yerr=y.std(), fmt="o", color=color_b, markersize=4, capsize=3, linewidth=1.5, zorder=3)
 
         for i, tissue in enumerate(tissues):
             y = df[df["tissue"] == tissue]["delta_set1comp"]
-            ax1.errorbar(x[i] + dodge, y.mean(), yerr=y.std(), fmt="o", color=color_c, markersize=4, capsize=3, linewidth=1.5, zorder=3)
+            ax2.errorbar(x[i] + dodge, y.mean(), yerr=y.std(), fmt="o", color=color_c, markersize=4, capsize=3, linewidth=1.5, zorder=3)
 
-        ax1.axhline(y=0, color="black", linestyle="--", linewidth=1.5, alpha=0.8, zorder=1)
-
-        for i, tissue in enumerate(tissues):
-            y = df[df["tissue"] == tissue]["rmsd_2raw_1embrotdec"]
-            ax2.errorbar(x[i], y.mean(), yerr=y.std(), fmt="o", color=color_a, markersize=4, capsize=3, linewidth=1.5, zorder=3)
-
-        baseline_rmsd = df["rmsd_2raw_2embdec"].mean()
-        ax2.axhline(y=baseline_rmsd, color=color_a, linestyle="--", linewidth=1.5, alpha=0.8, zorder=1)
-        ax1.set_ylim(-0.25, 0.1)
-        ax2.set_ylim(0.04, 0.1)
+        ax2.axhline(y=0, color="black", linestyle="--", linewidth=1.5, alpha=0.8, zorder=1)
+        ax1.set_ylim(0.04, 0.1)
+        ax2.set_ylim(-0.25, 0.1)
 
         boundaries = np.arange(len(tissues) + 1) - 0.5
         for ax in [ax1, ax2]:
@@ -271,11 +271,11 @@ def create_figure_23(
             ax.grid(axis="x", which="minor", color="lightgrey", linewidth=0.5)
 
 
-        ax1.set_ylabel(f"Δ Mean {metric.upper()}", color="black", size=FS_LABEL)
-        ax1.tick_params(axis="y", labelcolor="black", labelsize=FS_TICK)
+        ax1.set_ylabel("Mean RMSD", color=color_a, size=FS_LABEL)
+        ax1.tick_params(axis="y", labelcolor=color_a, labelsize=FS_TICK)
         ax1.yaxis.set_major_locator(MaxNLocator(prune="lower"))
-        ax2.set_ylabel("Mean RMSD", color=color_a, size=FS_LABEL)
-        ax2.tick_params(axis="y", labelcolor=color_a, labelsize=FS_TICK)
+        ax2.set_ylabel(f"Δ Mean {metric.upper()}", color="black", size=FS_LABEL)
+        ax2.tick_params(axis="y", labelcolor="black", labelsize=FS_TICK)
         ax2.yaxis.set_major_locator(MaxNLocator(prune="upper"))
 
         series_handles = [

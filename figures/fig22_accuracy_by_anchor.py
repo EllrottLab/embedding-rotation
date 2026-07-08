@@ -72,14 +72,14 @@ def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = 512
             alpha = 1.0
         else:
             alpha = 0.4
-        line = plt.plot(g['num_anchors'], g['mean'], label=str(dimi), marker='o', markersize=4, linewidth=1, alpha=alpha) # Import sns if palette is desired
-        plt.fill_between(g['num_anchors'], g['mean'] - g['se'], g['mean'] + g['se'], color=line[0].get_color(), alpha=alpha * 0.2)
+        line = plt.plot(g['num_anchors'], g['mean'], label=str(dimi), marker='o', markersize=4, linewidth=1, alpha=alpha, markeredgewidth=0) # Import sns if palette is desired
+        plt.fill_between(g['num_anchors'], g['mean'] - g['se'], g['mean'] + g['se'], color=line[0].get_color(), alpha=alpha / 3, edgecolor='none')
 
     if benchmark_ba is not None:
         plt.axhline(y=benchmark_ba, color="black", linewidth=1.5, linestyle="--")
     
-    plt.legend(title='Latent Dim', loc='lower right')
-    plt.xlabel("Anchors for Rotational Alignment", size = 14)
+    plt.legend(title='Latent Dim', loc='upper center', bbox_to_anchor=(0.5, -0.15), ncol=df['Latent Dim'].nunique())
+    plt.xlabel("Anchors", size = 14)
     plt.ylabel("Subtype Recognition (Mean BA)", size = 14)
     plt.yticks(size=12)
     plt.xticks(size=12)
