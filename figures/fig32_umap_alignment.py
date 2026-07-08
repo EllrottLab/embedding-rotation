@@ -35,7 +35,7 @@ def umap_scatter(ax, coords, labels, title, xlim, ylim, ba=None, alpha=1.0,
         mask = labels_arr == subtype
         if mask.any():
             sc = ax.scatter(coords[mask, 0], coords[mask, 1], label=subtype, s=3,
-                            alpha=alpha, color=cmap[subtype], zorder=2)
+                            alpha=alpha, color=cmap[subtype], zorder=2, linewidths=0)
             handles.append(sc)
     ax.set_xlim(*xlim)
     ax.set_ylim(*ylim)
@@ -48,13 +48,13 @@ def umap_scatter(ax, coords, labels, title, xlim, ylim, ba=None, alpha=1.0,
 
     return handles
 
-def _scatter_cohort(ax, coords, cohort_labels, title, overlay_order=('TCGA', 'MetaBric'), title_pad=6):
+def _scatter_cohort(ax, coords, cohort_labels, title, overlay_order=('TCGA', 'MetaBric'), title_pad=6, alpha=0.3, linewidths=0):
     """overlay_order: last cohort in the tuple is drawn on top."""
     handles = []
     for cohort in overlay_order:
         mask = np.array(cohort_labels) == cohort
         sc = ax.scatter(coords[mask, 0], coords[mask, 1], label=cohort, s=3,
-                        alpha=0.3, color=cohort_colors[cohort], zorder=2)
+                        alpha=alpha, color=cohort_colors[cohort], zorder=2, linewidths=linewidths)
         handles.append(sc)
     ax.set_title(title, fontsize=14, pad=title_pad)
     ax.tick_params(axis="both", labelsize=12)
@@ -162,7 +162,7 @@ def create_figure32(dim: int, models_dir: str, count=None, outfile="./fig32_umap
     j_xlim = (all_j[:, 0].min() - 1, all_j[:, 0].max() + 1)
     j_ylim = (all_j[:, 1].min() - 1, all_j[:, 1].max() + 1)
 
-    cohort_handles = _scatter_cohort(ax_joint_raw, j_raw_coords, j_raw_labels, "TCGA & MetaBric", title_pad=18)
+    cohort_handles = _scatter_cohort(ax_joint_raw, j_raw_coords, j_raw_labels, "TCGA & MetaBric", title_pad=18, alpha=1.0)
     _scatter_cohort(ax_joint_tm, j_tm_coords, j_tm_labels, "TCGA → Meta", overlay_order=("MetaBric", "TCGA"), title_pad=18)  # TCGA (from) on top
     _scatter_cohort(ax_joint_mt, j_mt_coords, j_mt_labels, "Meta → TCGA", overlay_order=("TCGA", "MetaBric"), title_pad=18)  # MetaBric (from) on top
     j_mid = (j_xlim[0] + j_xlim[1]) / 2
