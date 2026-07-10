@@ -13,7 +13,7 @@ from common import json_to_df
 
 def get_args():
     parser = argparse.ArgumentParser(description="Beta scan figure: subtype recognition and RMSD vs beta regularization parameter.")
-    parser.add_argument("-r", "--results-dir", type=str, default="../results_betascan", help="Directory containing betascan JSON and TSV files.")
+    parser.add_argument("-r", "--results-dir", type=str, default="../results/betascan", help="Directory containing betascan JSON and TSV files.")
     parser.add_argument("-o", "--outfile", type=str, default=None, help="Path to save the figure (default: <results-dir>/fig_betascan.svg).")
     return parser.parse_args()
 
