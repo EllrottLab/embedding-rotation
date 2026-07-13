@@ -32,8 +32,7 @@ def create_sankey(df, color_map, outfile=None, report:bool = False, font_size=No
     stages = cols
     num_stages = len(stages)
     flow_alpha = node_alpha
-    bar_alpha = (flow_alpha * 1.25)
-    edge_alpha = 1
+    bar_alpha = 1
 
     node_colors = []
     node_line_colors = []
@@ -41,7 +40,7 @@ def create_sankey(df, color_map, outfile=None, report:bool = False, font_size=No
         h = color_map[l]
         r, g, b = int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
         node_colors.append(f'rgba({r},{g},{b},{bar_alpha})')
-        node_line_colors.append(f'rgba({r},{g},{b},{edge_alpha})')
+        node_line_colors.append('white')
     node_colors = node_colors * num_stages
     node_line_colors = node_line_colors * num_stages
 
@@ -112,8 +111,6 @@ def create_sankey(df, color_map, outfile=None, report:bool = False, font_size=No
     fig = go.Figure(go.Sankey(**sankey_kwargs))
     fig.update_layout(width=width, height=height, margin=margin)
 
-    # go.Sankey's node.line.color silently ignores per-node arrays (falls back to
-    # black), so draw the per-category borders ourselves as overlaid rect shapes.
     plot_w = width - margin['l'] - margin['r']
     half_w_frac = (thickness/2) / plot_w
     for idx in range(len(node_y)):
