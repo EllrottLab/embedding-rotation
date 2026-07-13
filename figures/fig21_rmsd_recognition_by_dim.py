@@ -12,8 +12,8 @@ import matplotlib.pyplot as plt
 def get_args():
     parser = argparse.ArgumentParser(description="Add LAter")
     parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512, 768, 1024, 1280).")
-    parser.add_argument("-j", "--jsonpath", type=str, default="../results/tcga_genesplit.{d}.json", help="Path to the json files output from Figure_1_pancan_performance.py (Ex: ../results/tcga_genesplit.{d}.json).")
-    parser.add_argument("-t", "--tsvpath", type=str, default="../results/tcga_genesplit_rmsd.{d}.tsv", help="Path to the tsv files output from Figure_1_pancan_performance.py (Ex: ../results/tcga_genesplit_rmsd.{d}.tsv).")
+    parser.add_argument("-j", "--jsonpath", type=str, default="../results/gene_split/tcga_genesplit.{d}.json", help="Path to the json files output from Figure_1_pancan_performance.py (Ex: ../results/gene_split/tcga_genesplit.{d}.json).")
+    parser.add_argument("-t", "--tsvpath", type=str, default="../results/gene_split/tcga_genesplit_rmsd.{d}.tsv", help="Path to the tsv files output from Figure_1_pancan_performance.py (Ex: ../results/gene_split/tcga_genesplit_rmsd.{d}.tsv).")
     parser.add_argument("-o", "--outfile", type=str, default="../figures/fig21_rmsd_recognition_by_dim.svg", help="Path to save the figure (Ex: ../figures/fig21_rmsd_recognition_by_dim.svg).")
     parser.add_argument("--nodecode", action="store_true", help="Flag to indicate if the json files passed to the jsonpath argument are from the nodecode experiment. Othersie, assumes regular (with reconstruction).")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
@@ -110,7 +110,7 @@ def create_figure_21(combined,
                 outfile += ".svg"
             outfile = outfile.replace(".svg", "_nodecode.svg")
     else:
-        ax1.set_ylabel("Reconstruction Error (RMSD)", color=color_a, fontsize=14)
+        ax1.set_ylabel("Transform Reconstruction Error (RMSD)", color=color_a, fontsize=14)
         ax1.axhline(y=combined["rmsd_2raw_2embdec"].min(), color=color_a, linewidth=1.5, linestyle="--", label=f'Baseline RMSD {round(combined["rmsd_2raw_2embdec"].min(),3)}', zorder=2)
 
     ax2.set_ylabel("Subtype Recognition (Mean BA)", color=color_b, fontsize=14)

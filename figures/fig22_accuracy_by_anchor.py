@@ -7,12 +7,14 @@ import sys
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
+import seaborn as sns
+import seaborn as sns
 sys.path.append(os.path.abspath(".."))
 from common import outfile_save
 
 def get_args():
     parser = argparse.ArgumentParser(description="Add later")
-    parser.add_argument("-j", "--jsonpath", type=str, default="../results/tcga_genesplit_alignment_learning_curve.json", help="Path to the json files output from genesplit_alignment_learning_curve.py (Ex: ../results/tcga_genesplit_alignment_learning_curve.json).")
+    parser.add_argument("-j", "--jsonpath", type=str, default="../results/gene_split/tcga_genesplit_alignment_learning_curve.json", help="Path to the json files output from genesplit_alignment_learning_curve.py (Ex: ../results/tcga_genesplit_alignment_learning_curve.json).")
     parser.add_argument("-o", "--outfile", type=str, default="../figures/fig22_accuracy_by_anchor.svg", help="Path to save the figure or None to skip.(Ex: ../figures/fig22_accuracy_by_anchor.svg).")
     parser.add_argument("-d", "--dim", type=int, default=512, help="Latent dimension to focus plot on (default: 512).")
     parser.add_argument("-y", "--ylim", nargs=2, type=float, default=[0.375, 0.75], help="Y-axis limits as two floats, low high (Default: 0.375 0.75).")
@@ -67,12 +69,15 @@ def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = 512
 
     fig = plt.figure(figsize=(8,5))
 
+    dims_sorted = sorted(df['Latent Dim'].unique())
+    dim_colors = dict(zip(dims_sorted, sns.color_palette("colorblind", n_colors=len(dims_sorted))))
+
     for dimi, g in df.groupby('Latent Dim'):
         if dimi == dim:
             alpha = 1.0
         else:
             alpha = 0.4
-        line = plt.plot(g['num_anchors'], g['mean'], label=str(dimi), marker='o', markersize=4, linewidth=1, alpha=alpha, markeredgewidth=0) # Import sns if palette is desired
+        line = plt.plot(g['num_anchors'], g['mean'], label=str(dimi), marker='o', markersize=4, linewidth=1, alpha=alpha, markeredgewidth=0, color=dim_colors[dimi])
         plt.fill_between(g['num_anchors'], g['mean'] - g['se'], g['mean'] + g['se'], color=line[0].get_color(), alpha=alpha / 3, edgecolor='none')
 
     if benchmark_ba is not None:

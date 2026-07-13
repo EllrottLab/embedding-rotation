@@ -12,7 +12,7 @@ from common import outfile_save
 def get_args():
     parser = argparse.ArgumentParser(description="Add Later")
     parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280],help="Latent dimensions to evaluate.")
-    parser.add_argument("-t", "--tsvpath", type=str, default="../results/tcga_genesplit_gene_reconstruction.{d}.tsv",help="Reconstruction tsv path (use {d} for dim).")
+    parser.add_argument("-t", "--tsvpath", type=str, default="../results/gene_split/tcga_genesplit_gene_reconstruction.{d}.tsv",help="Reconstruction tsv path (use {d} for dim).")
     parser.add_argument("-o", "--outfile", type=str, default="../figures/fig24_reconstruction_performance.svg", help="Path to save the figure.")
     return parser.parse_args()
 

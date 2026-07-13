@@ -20,7 +20,7 @@ import urllib.request
 def get_args():
     parser = argparse.ArgumentParser(description="Add Later")
     parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512, 768, 1024, 1280).")
-    parser.add_argument("-r", "--resultsdir", type=str, default="../results", help="Directory containing json and tsv result files (Ex: ../results).")
+    parser.add_argument("-r", "--resultsdir", type=str, default="../results/gene_split/", help="Directory containing json and tsv result files (Ex: ../results).")
     parser.add_argument("-o", "--outfile", type=str, default="../figures/fig23_rmsd_recognition_by_cancer.svg", help="Path to save the figure (default: None -> No Save).")
     parser.add_argument("-m", "--metric", type=str, default="f1", help="Metric to evaluate for recognition (Currently: f1, recall).")
     parser.add_argument("-s", "--s4path", type=str, default="../data/S4.csv", help="Path to Table S4 CSV (Ex: ../data/S4.csv).")
@@ -256,7 +256,7 @@ def create_figure_23(
 
         for i, tissue in enumerate(tissues):
             y = df[df["tissue"] == tissue]["delta_set1comp"]
-            ax2.errorbar(x[i] + dodge, y.mean(), yerr=y.std(), fmt="o", color=color_c, markersize=4, capsize=3, linewidth=1.5, zorder=3)
+            ax2.errorbar(x[i] + dodge, y.mean(), yerr=y.std(), fmt="^", color=color_c, markersize=4, capsize=3, linewidth=1.5, zorder=3)
 
         ax2.axhline(y=0, color="black", linestyle="--", linewidth=1.5, alpha=0.8, zorder=1)
         ax1.set_ylim(0.04, 0.1)
@@ -280,7 +280,7 @@ def create_figure_23(
 
         series_handles = [
             Line2D([0], [0], color=color_b, marker="o", markersize=5, linewidth=1.5, label="Set1 Transformed to Set2"),
-            Line2D([0], [0], color=color_c, marker="o", markersize=5, linewidth=1.5, label="Set1 Reconstruction"),
+            Line2D([0], [0], color=color_c, marker="^", markersize=5, linewidth=1.5, label="Set1 Reconstruction"),
             Line2D([0], [0], color=color_a, marker="o", markersize=5, linewidth=1.5, label="Mean RMSD")]
 
         # Mean F1 heatmap strip: shows achievable performance per tissue, so a near-zero delta can be read as "robust" vs. "floor effect".
