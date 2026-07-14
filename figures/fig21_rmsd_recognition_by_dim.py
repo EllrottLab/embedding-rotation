@@ -110,7 +110,7 @@ def create_figure_21(combined,
                 outfile += ".svg"
             outfile = outfile.replace(".svg", "_nodecode.svg")
     else:
-        ax1.set_ylabel("Transform Reconstruction Error (RMSD)", color=color_a, fontsize=14)
+        ax1.set_ylabel("Transform Error (RMSD)", color=color_a, fontsize=14)
         ax1.axhline(y=combined["rmsd_2raw_2embdec"].min(), color=color_a, linewidth=1.5, linestyle="--", label=f'Baseline RMSD {round(combined["rmsd_2raw_2embdec"].min(),3)}', zorder=2)
 
     ax2.set_ylabel("Subtype Recognition (Mean BA)", color=color_b, fontsize=14)

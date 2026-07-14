@@ -212,7 +212,7 @@ def create_figure_23(
         - metric: Metric label for y-axis (default: "f1")
         - outfile: Path to save figure (default: None -> No Save)
     '''
-    FS_LABEL  = 14
+    FS_LABEL  = 12
     FS_TICK   = 10
     FS_LEGEND = 10
 
@@ -252,7 +252,7 @@ def create_figure_23(
 
         for i, tissue in enumerate(tissues):
             y = df[df["tissue"] == tissue]["delta_standard"]
-            ax2.errorbar(x[i] - dodge, y.mean(), yerr=y.std(), fmt="o", color=color_b, markersize=4, capsize=3, linewidth=1.5, zorder=3)
+            ax2.errorbar(x[i] - dodge, y.mean(), yerr=y.std(), fmt="s", color=color_b, markersize=4, capsize=3, linewidth=1.5, zorder=3)
 
         for i, tissue in enumerate(tissues):
             y = df[df["tissue"] == tissue]["delta_set1comp"]
@@ -271,7 +271,7 @@ def create_figure_23(
             ax.grid(axis="x", which="minor", color="lightgrey", linewidth=0.5)
 
 
-        ax1.set_ylabel("Mean RMSD", color=color_a, size=FS_LABEL)
+        ax1.set_ylabel("Transform Error (RMSD)", color=color_a, size=FS_LABEL)
         ax1.tick_params(axis="y", labelcolor=color_a, labelsize=FS_TICK)
         ax1.yaxis.set_major_locator(MaxNLocator(prune="lower"))
         ax2.set_ylabel(f"Δ Mean {metric.upper()}", color="black", size=FS_LABEL)
@@ -313,7 +313,8 @@ def create_figure_23(
 
         pos_top = ax1.get_position() # Full-height colorbar for the Mean F1 strip, with a marker at the unweighted mean
         pos_bot = ax3.get_position()
-        cbar_ax = fig.add_axes([pos_top.x1, pos_bot.y0, 0.02, pos_top.y1 - pos_bot.y0])
+        cbar_width = cell_width_in / fig.get_size_inches()[0] # Same width as one per-tissue cell in the ax3 strip
+        cbar_ax = fig.add_axes([pos_top.x1, pos_bot.y0, cbar_width, pos_top.y1 - pos_bot.y0])
         sm = ScalarMappable(cmap=cmap, norm=norm)
         sm.set_array([])
         cbar = fig.colorbar(sm, cax=cbar_ax)
