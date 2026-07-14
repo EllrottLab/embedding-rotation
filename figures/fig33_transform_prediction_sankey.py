@@ -21,7 +21,7 @@ def get_args():
     parser.add_argument("--savestats", action="store_true", help="Save the prediction stats as TSV (flag).")
     return parser.parse_args()
 
-def create_sankey(df, color_map, outfile=None, report:bool = False, font_size=None, height=None, width=None,
+def create_sankey(df, color_map, outfile=None, font_size=None, height=None, width=None,
                    label_order=None, node_alpha=0.5, stage_labels=None):
     cols = df.columns.tolist()
     if cols[0] != "True" or len(cols) < 3:
@@ -54,16 +54,6 @@ def create_sankey(df, color_map, outfile=None, report:bool = False, font_size=No
     cms = []
     for k in range(num_stages - 1):
         cms.append(confusion_matrix(df[stages[k]], df[stages[k+1]], labels=labels))
-
-    if report:
-        print("####### REPORTS #######")
-        for k in range(num_stages - 1):
-            print(f"### {stages[k]} → {stages[k+1]} ###")
-            print(f"Balanced Accuracy: {balanced_accuracy_score(df[stages[k]], df[stages[k+1]]):.4f}")
-            print(classification_report(df[stages[k]], df[stages[k+1]], labels=labels))
-        print(f"### {stages[0]} → {stages[-1]} ###")
-        print(f"Balanced Accuracy: {balanced_accuracy_score(df[stages[0]], df[stages[-1]]):.4f}")
-        print(classification_report(df[stages[0]], df[stages[-1]], labels=labels))
 
     sources, targets, values = [], [], []
     for k, cm in enumerate(cms):
@@ -153,17 +143,17 @@ def create_sankey(df, color_map, outfile=None, report:bool = False, font_size=No
 
 COHORT_DISPLAY = {"tcga": "TCGA", "meta": "METABRIC"}
 
-def create_figure_33(df, outfile=None, report:bool = False, transformation: str = "meta>tcga"):
+def create_figure_33(df, outfile=None, transformation: str = "meta>tcga"):
     color_map = {'LumA': '#5F8BFB', 'LumB': '#DC1274', 'Basal': '#E76617', 'Her2': '#F3A808'}
     label_order = ['LumA', 'LumB', 'Her2', 'Basal']
     src_key, dst_key = transformation.split(">")
     src, dst = COHORT_DISPLAY.get(src_key, src_key), COHORT_DISPLAY.get(dst_key, dst_key)
     big, small = "font-size:13px", "font-size:10px"
     stage_labels = [
-        f"<span style='{big}'><b>Source</b></span><br><span style='{small}'>{src}</span>",
-        f"<span style='{big}'><b>Embedded</b></span><br><span style='{small}'>{src} → {dst} (No Decode)</span>",
-        f"<span style='{big}'><b>Target</b></span><br><span style='{small}'>{src} → {dst}</span>"]
-    return create_sankey(df, color_map=color_map, outfile=outfile, report=report, width=700,
+        f"<span style='{big}'><b>True</b></span><br><span style='{small}'>{src}</span>",
+        f"<span style='{big}'><b>Embedded Prediction</b></span><br><span style='{small}'>{src} → {dst} (No Decode)</span>",
+        f"<span style='{big}'><b>Target Prediction</b></span><br><span style='{small}'>{src} → {dst}</span>"]
+    return create_sankey(df, color_map=color_map, outfile=outfile, width=700,
                           label_order=label_order, stage_labels=stage_labels)
 
 def main():
