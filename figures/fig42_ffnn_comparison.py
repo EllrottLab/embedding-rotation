@@ -1,10 +1,11 @@
 #!/usr/bin/env python
 
 import argparse
+import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-import os 
-import sys 
+import os
+import sys
 sys.path.append(os.path.abspath(".."))
 from common import outfile_save
 
@@ -14,6 +15,24 @@ def get_args():
     parser.add_argument("-o", "--outfile", default="./fig42_ffnn_comparison.svg", help="Output path for figure (None -> No Save).")
     parser.add_argument("--savestats", action="store_true", help="Save the comparison stats as TSV (flag).")
     return parser.parse_args()
+
+def find_intersection(x_vals, y1, y2):
+    '''First point where curve y1 crosses y2, linearly interpolated between the bracketing samples.'''
+    diff = np.array(y1) - np.array(y2)
+    sign_changes = np.where(np.diff(np.sign(diff)) != 0)[0]
+    if len(sign_changes) == 0:
+        return None
+    i = sign_changes[0]
+    frac = diff[i] / (diff[i] - diff[i + 1])
+    x_cross = x_vals[i] + frac * (x_vals[i + 1] - x_vals[i])
+    y_cross = y1[i] + frac * (y1[i + 1] - y1[i])
+    return x_cross, y_cross
+
+def mean_se(seed_series, by=None):
+    '''Returns (mean, se) across seeds, optionally grouped by `by` (e.g. "anchors").'''
+    grouped = seed_series.groupby(by) if by else seed_series
+    stats = grouped.agg(["mean", "std", "count"])
+    return stats["mean"], stats["std"] / np.sqrt(stats["count"])
 
 def create_figure_42(resultsdir, outfile, savestats=False):
     if resultsdir is None:
@@ -34,19 +53,19 @@ def create_figure_42(resultsdir, outfile, savestats=False):
 
     rppa_rot_seed = rppa_rot.groupby(["anchors", "seed"])["balanced_accuracy"].mean()
     rna_rot_seed  = rna_rot.groupby(["anchors", "seed"])["balanced_accuracy"].mean()
-    rppa_rot_mean = rppa_rot_seed.groupby("anchors").mean()
-    rna_rot_mean  = rna_rot_seed.groupby("anchors").mean()
+    rppa_rot_mean, rppa_rot_se = mean_se(rppa_rot_seed, by="anchors")
+    rna_rot_mean,  rna_rot_se  = mean_se(rna_rot_seed, by="anchors")
 
     if nn_by_anchors:
         rppa_nn_seed = rppa_nn.groupby(["anchors", "seed"])["balanced_accuracy"].mean()
         rna_nn_seed  = rna_nn.groupby(["anchors", "seed"])["balanced_accuracy"].mean()
-        rppa_nn_mean = rppa_nn_seed.groupby("anchors").mean()
-        rna_nn_mean  = rna_nn_seed.groupby("anchors").mean()
+        rppa_nn_mean, rppa_nn_se = mean_se(rppa_nn_seed, by="anchors")
+        rna_nn_mean,  rna_nn_se  = mean_se(rna_nn_seed, by="anchors")
     else:
         rppa_nn_seed = rppa_nn.groupby("seed")["balanced_accuracy"].mean()
         rna_nn_seed  = rna_nn.groupby("seed")["balanced_accuracy"].mean()
-        rppa_nn_mean = rppa_nn_seed.mean()
-        rna_nn_mean  = rna_nn_seed.mean()
+        rppa_nn_mean, rppa_nn_se = mean_se(rppa_nn_seed)
+        rna_nn_mean,  rna_nn_se  = mean_se(rna_nn_seed)
 
     rppa_bm_max = rppa_bm.groupby("seed")["balanced_accuracy"].mean().max()
     rna_bm_max  = rna_bm.groupby("seed")["balanced_accuracy"].mean().max()
@@ -57,7 +76,6 @@ def create_figure_42(resultsdir, outfile, savestats=False):
     rna_nn_corr   = rna_nn["correlation"].mean()
 
     anchors = sorted(rppa_rot_seed.index.get_level_values("anchors").unique())
-    seeds = rppa_rot_seed.index.get_level_values("seed").unique()
 
     if savestats:
         if not os.path.exists("../benchmarking_stats"):
@@ -83,38 +101,44 @@ def create_figure_42(resultsdir, outfile, savestats=False):
     pad = (ymax - ymin) * 0.05
     ylims = (ymin - pad, ymax + pad)
 
-    fig, (ax_rppa, ax_rna) = plt.subplots(1, 2, figsize=(14, 4.5))
+    fig, (ax_rppa, ax_rna) = plt.subplots(1, 2, figsize=(9.75, 4.5), sharey=True, gridspec_kw={"wspace": 0})
 
-    for ax, rot_seed, rot_mean, nn_seed, nn_mean, bm_max, rot_corr, nn_corr, title in [
-        (ax_rppa, rppa_rot_seed, rppa_rot_mean, rppa_nn_seed, rppa_nn_mean, rppa_bm_max, rppa_rot_corr, rppa_nn_corr, "RNA → RPPA"),
-        (ax_rna,  rna_rot_seed,  rna_rot_mean,  rna_nn_seed,  rna_nn_mean,  rna_bm_max,  rna_rot_corr,  rna_nn_corr,  "RPPA → RNA")]:
-        for seed in seeds:
-            seed_rot = rot_seed.xs(seed, level="seed")
-            ax.plot(seed_rot.index, seed_rot.values, color=color_rot, alpha=0.4, linewidth=1.5)
-
-            if nn_by_anchors:
-                seed_nn = nn_seed.xs(seed, level="seed")
-                ax.plot(seed_nn.index, seed_nn.values, color=color_nn, alpha=0.4, linewidth=1.5)
-            else:
-                ax.axhline(y=nn_seed[seed], color=color_nn, alpha=0.4, linewidth=1.5)
-
+    for ax, rot_mean, rot_se, nn_mean, nn_se, bm_max, title in [
+        (ax_rppa, rppa_rot_mean, rppa_rot_se, rppa_nn_mean, rppa_nn_se, rppa_bm_max, "RNA → RPPA"),
+        (ax_rna,  rna_rot_mean,  rna_rot_se,  rna_nn_mean,  rna_nn_se,  rna_bm_max,  "RPPA → RNA")]:
         rot_max = rot_mean.max()
-        ax.plot(anchors, rot_mean.loc[anchors], color=color_rot, linewidth=1.5, zorder=5, label=f"Rotation ({rot_max:.3f}, r={rot_corr:.3f})")
+        ax.plot(anchors, rot_mean.loc[anchors], color=color_rot, linewidth=1.5, zorder=5, label=f"Rotation ({rot_max:.3f})")
+        ax.fill_between(anchors, (rot_mean - rot_se).loc[anchors], (rot_mean + rot_se).loc[anchors], color=color_rot, alpha=0.2, edgecolor="none", zorder=3)
 
         if nn_by_anchors:
             nn_max = nn_mean.max()
-            ax.plot(anchors, nn_mean.loc[anchors], color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN ({nn_max:.3f}, r={nn_corr:.3f})")
+            ax.plot(anchors, nn_mean.loc[anchors], color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN ({nn_max:.3f})")
+            ax.fill_between(anchors, (nn_mean - nn_se).loc[anchors], (nn_mean + nn_se).loc[anchors], color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
         else:
-            ax.axhline(y=nn_mean, color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN ({nn_mean:.3f}, r={nn_corr:.3f})")
+            ax.axhline(y=nn_mean, color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN ({nn_mean:.3f})")
+            ax.axhspan(nn_mean - nn_se, nn_mean + nn_se, color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
 
         ax.axhline(y=bm_max, color=color_bm, linewidth=1.5, zorder=4, linestyle="--", label=f"Max Achieved BA ({bm_max:.3f})")
+
+        nn_y = nn_mean.loc[anchors].values if nn_by_anchors else np.full(len(anchors), nn_mean)
+        crossing = find_intersection(anchors, rot_mean.loc[anchors].values, nn_y)
+        if crossing is not None:
+            x_cross, y_cross = crossing
+            ax.scatter([x_cross], [y_cross], color="black", s=25, zorder=6, edgecolor="white", linewidth=0.8)
+            ax.annotate(f"n={x_cross:.0f}", xy=(x_cross, y_cross), xytext=(8, -12),
+                        textcoords="offset points", ha="left", va="top", fontsize=9, zorder=6)
+
         ax.set_ylim(ylims)
-        ax.set_xlabel("Anchors", fontsize=14)
-        ax.set_ylabel("Balanced Accuracy", fontsize=14)
+        ax.set_xlabel("Anchors or Training Set Size", fontsize=14)
+        if ax is ax_rppa:
+            ax.set_ylabel("Subtype Recognition (Mean BA)", fontsize=14)
+        else:
+            ax.tick_params(labelleft=False, left=False)
+            ax.spines["left"].set_visible(False)
         ax.set_title(title, fontsize=14)
         ax.tick_params(axis="both", labelsize=12)
         ax.grid(axis="y", color="lightgrey", alpha=0.5)
-        ax.legend(fontsize=10, loc="upper center", bbox_to_anchor=(0.5, -0.15), ncol=1, frameon=False)
+        ax.legend(fontsize=10, loc="upper center", bbox_to_anchor=(0.5, -0.25), ncol=1, frameon=False)
 
     fig.tight_layout()
 
