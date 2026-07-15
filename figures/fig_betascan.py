@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 from matplotlib.transforms import blended_transform_factory
+from matplotlib.ticker import MultipleLocator, FormatStrFormatter
 sys.path.append(os.path.abspath(".."))
 from common import json_to_df
 
@@ -117,6 +118,8 @@ def plot_betascan(
 
     ax1.set_ylabel("Alignment Error (RMSD)", color=color_a, labelpad=10, fontsize=14)
     ax2.set_ylabel("Subtype Recognition (Mean BA)", color=color_b, labelpad=10, fontsize=14)
+    ax1.yaxis.set_major_locator(MultipleLocator(0.05))
+    ax2.yaxis.set_major_locator(MultipleLocator(0.05))
     ax1.tick_params(axis="y", labelcolor=color_a, labelsize=12)
     ax2.tick_params(axis="y", labelcolor=color_b, labelsize=12)
     ax1.set_xticks(x_pos)
@@ -141,6 +144,8 @@ def plot_betascan(
 
     ax3.set_ylabel("Reconstruction Error (RMSD)", labelpad=10, fontsize=14)
     ax4.set_ylabel("Proportion of Active Units", color=color_c, labelpad=10, fontsize=14)
+    ax3.yaxis.set_major_formatter(FormatStrFormatter("%.2f"))
+    ax4.yaxis.set_major_formatter(FormatStrFormatter("%.2f"))
     ax3.tick_params(axis="y", labelsize=12)
     ax4.tick_params(axis="y", labelcolor=color_c, labelsize=12)
     ax3.grid(axis="y", color="lightgrey", alpha=0.5)

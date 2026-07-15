@@ -8,6 +8,7 @@ import pandas as pd
 sys.path.append(os.path.abspath(".."))
 from common import json_to_df, outfile_save
 import matplotlib.pyplot as plt
+from matplotlib.transforms import blended_transform_factory
 
 def get_args():
     parser = argparse.ArgumentParser(description="Add LAter")
@@ -75,6 +76,9 @@ def create_figure_21(combined,
     ax2 = ax1.twinx()
     ax1.grid(axis="y", color="lightgrey", alpha=0.5, zorder=1)
 
+    trans_ba = blended_transform_factory(ax1.transData, ax2.transData)
+    trans_ba_line = blended_transform_factory(ax1.transAxes, ax2.transData)
+
     if nodecode:
         rmsd_option = "rmsd_2emb_1embrot"
     else:
@@ -83,22 +87,23 @@ def create_figure_21(combined,
     for seed in seeds:
         seed_data = combined[combined.index == seed].set_index("dim")
         x = seed_data.index.tolist()
-        
+
         ax1.plot(x, seed_data[rmsd_option], color=color_a, alpha=0.1, linewidth=0.8, zorder=3)
         ax1.scatter(x, seed_data[rmsd_option], color=color_a, alpha=0.15, marker = "o", s=20, zorder=3)
-        ax2.plot(x, seed_data["transfer_test_balanced"], color=color_b, alpha=0.1, linewidth=0.8, zorder=4)
-        ax2.scatter(x, seed_data["transfer_test_balanced"], color=color_b, alpha=0.15, marker = "D", s=20, zorder=4)
+        ax1.plot(x, seed_data["transfer_test_balanced"], color=color_b, alpha=0.1, linewidth=0.8, transform=trans_ba, zorder=3)
+        ax1.scatter(x, seed_data["transfer_test_balanced"], color=color_b, alpha=0.15, marker = "D", s=20, transform=trans_ba, zorder=3)
 
-    ax1.plot(dims, means.loc[dims, rmsd_option], color=color_a, linewidth=2.5, zorder=5)
-    ax2.plot(dims, means.loc[dims, "transfer_test_balanced"], color=color_b, linewidth=2.5, zorder=6)
+    ax1.plot(dims, means.loc[dims, rmsd_option], color=color_a, linewidth=2.5, zorder=4)
+    ax1.plot(dims, means.loc[dims, "transfer_test_balanced"], color=color_b, linewidth=2.5, transform=trans_ba, zorder=4)
 
-    ax1.scatter(dims, means.loc[dims, rmsd_option], color=color_a, s=70, marker="o", zorder=5,
+    ax1.scatter(dims, means.loc[dims, rmsd_option], color=color_a, s=70, marker="o", zorder=4,
                 label="Mean RMSD" + " (Emb vs Emb-Rot)" if nodecode else "Mean RMSD" + " (Raw vs Emb-Rot-Dec)")
 
-    ax2.scatter(dims, means.loc[dims, "transfer_test_balanced"], color=color_b, s=70, marker="D", zorder=6,
+    ax1.scatter(dims, means.loc[dims, "transfer_test_balanced"], color=color_b, s=70, marker="D", transform=trans_ba, zorder=4,
                 label="Mean BA (Transfer Test)")
 
-    ax2.axhline(y=combined["test_balanced"].max(), color=color_b, linewidth=1.5, linestyle="--", label=f'Max Achieved BA {round(combined["test_balanced"].max(),3)}', zorder=2)
+    ax1.plot([0, 1], [combined["test_balanced"].max()] * 2, color=color_b, linewidth=1.5, linestyle="--",
+              label=f'Max Achieved BA {round(combined["test_balanced"].max(),3)}', transform=trans_ba_line, zorder=2)
     ax1.set_ylim(0.04, 0.2)  # combined[rmsd_option].min() - pad, combined[rmsd_option].max() + pad
     ax2.set_ylim(0.4, 0.8)  # combined["transfer_test_balanced"].min() - pad, combined["transfer_test_balanced"].max() + pad
     ax1.set_xlabel("Model Latent Dimensions", fontsize=14)
