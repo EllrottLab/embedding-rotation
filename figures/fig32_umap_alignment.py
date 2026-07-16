@@ -60,7 +60,7 @@ def umap_scatter(ax,
 
     return handles
 
-def scatter_cohort(ax, coords, cohort_labels, title, overlay_order=('TCGA', 'METABRIC'), title_pad=6, alpha=0.3, linewidths=0):
+def scatter_cohort(ax, coords, cohort_labels, title, overlay_order=('TCGA', 'METABRIC'), title_pad=6, alpha=0.3, linewidths=0, title_x=0.5):
     """overlay_order: last cohort in the tuple is drawn on top."""
     handles = []
     for cohort in overlay_order:
@@ -68,7 +68,7 @@ def scatter_cohort(ax, coords, cohort_labels, title, overlay_order=('TCGA', 'MET
         sc = ax.scatter(coords[mask, 0], coords[mask, 1], label=cohort, s=4,
                         alpha=alpha, color=cohort_colors[cohort], zorder=2, linewidths=linewidths)
         handles.append(sc)
-    ax.set_title(title, fontsize=12, pad=title_pad)
+    ax.set_title(title, fontsize=12, pad=title_pad, x=title_x)
     ax.tick_params(axis="both", labelsize=12)
     #ax.grid(True, color="lightgray", linewidth=0.5, zorder=0)
     return handles
@@ -126,19 +126,16 @@ def create_figure32(dim: int, models_dir: str, count=None, outfile="./fig32_umap
 
     j_raw_coords = reducer_joint.transform(scaler_joint.transform(combined_raw))
     j_raw_labels = ['TCGA'] * len(tcga_arr) + ['METABRIC'] * len(mb_arr)
-
     j_mt_coords  = reducer_joint.transform(scaler_joint.transform(np.vstack([tcga_arr, rot_meta_in_tcga])))
     j_mt_labels  = ['TCGA'] * len(tcga_arr) + ['METABRIC'] * len(rot_meta_in_tcga)
-
     j_tm_coords  = reducer_joint.transform(scaler_joint.transform(np.vstack([rot_tcga_in_mb, mb_arr])))
     j_tm_labels  = ['TCGA'] * len(rot_tcga_in_mb) + ['METABRIC'] * len(mb_arr)
 
     fig = plt.figure(figsize=(8, 9.5))
-    gs = fig.add_gridspec(3, 2, left=0.07, right=0.99, top=0.94, bottom=0.14, hspace=0.45, wspace=0.15, height_ratios=[1, 1, 0.45]) # Adjusting to clean this up
+    gs = fig.add_gridspec(3, 2, left=0.07, right=0.99, top=0.94, bottom=0.14, hspace=0.4, wspace=0.075, height_ratios=[1, 1, 0.45]) # Adjusting to clean this up
 
     ax_tcga_true = fig.add_subplot(gs[0, 0])
     ax_tcga_rot  = fig.add_subplot(gs[0, 1], sharey=ax_tcga_true)
-
     ax_mb_true = fig.add_subplot(gs[1, 0])
     ax_mb_rot  = fig.add_subplot(gs[1, 1], sharey=ax_mb_true)
 
@@ -170,9 +167,9 @@ def create_figure32(dim: int, models_dir: str, count=None, outfile="./fig32_umap
     j_xlim = (all_j[:, 0].min() - 1, all_j[:, 0].max() + 1)
     j_ylim = (all_j[:, 1].min() - 1, all_j[:, 1].max() + 1)
 
-    cohort_handles = scatter_cohort(ax_joint_raw, j_raw_coords, j_raw_labels, "TCGA & METABRIC", alpha=1.0)
-    scatter_cohort(ax_joint_tm, j_tm_coords, j_tm_labels, "TCGA to METABRIC", overlay_order=("METABRIC", "TCGA"))  # TCGA (from) on top
-    scatter_cohort(ax_joint_mt, j_mt_coords, j_mt_labels, "METABRIC to TCGA", overlay_order=("TCGA", "METABRIC"))  # METABRIC (from) on top
+    cohort_handles = scatter_cohort(ax_joint_raw, j_raw_coords, j_raw_labels, "TCGA & METABRIC Joint", alpha=1.0)
+    scatter_cohort(ax_joint_tm, j_tm_coords, j_tm_labels, "TCGA to METABRIC", overlay_order=("METABRIC", "TCGA"), title_x=0.4)  # TCGA (from) on top
+    scatter_cohort(ax_joint_mt, j_mt_coords, j_mt_labels, "METABRIC to TCGA", overlay_order=("TCGA", "METABRIC"), title_x=0.6)  # METABRIC (from) on top
     j_mid = (j_xlim[0] + j_xlim[1]) / 2
     ax_joint_raw.set_xlim(*j_xlim)
     ax_joint_tm.set_xlim(j_xlim[0], j_mid)
@@ -181,7 +178,33 @@ def create_figure32(dim: int, models_dir: str, count=None, outfile="./fig32_umap
         ax.set_ylim(*j_ylim)
         ax.set_aspect('equal', adjustable='box') # True UMAP no stretch
 
+
     ax_joint_mt.tick_params(labelleft=False, left=False)
+    fig.canvas.draw()
+
+    row_pairs = [
+        (ax_tcga_true, [ax_tcga_rot]),
+        (ax_mb_true, [ax_mb_rot]),
+        (ax_joint_raw, [ax_joint_tm, ax_joint_mt])]
+    
+    target_width = min(
+        min(left.get_position().width, sum(r.get_position().width for r in rights))
+        for left, rights in row_pairs)
+    col_gap = 0.05
+    col0_x0 = ax_tcga_true.get_position().x0  # shared left edge, so columns line up across rows
+
+    for left, rights in row_pairs:
+        pos = left.get_position()
+        left.set_aspect('auto')
+        left.set_position([col0_x0, pos.y0, target_width, pos.height], which='both')
+
+        share = target_width / len(rights)
+        x0 = col0_x0 + target_width + col_gap
+        for r in rights:
+            rpos = r.get_position()
+            r.set_aspect('auto')
+            r.set_position([x0, rpos.y0, share, rpos.height], which='both')
+            x0 += share
 
     mk = lambda c: Line2D([0], [0], marker="o", color="w", markerfacecolor=c, markersize=8)
     leg1 = fig.legend([mk(color_map[s]) for s in subtypes_order], subtypes_order,

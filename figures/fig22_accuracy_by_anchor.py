@@ -139,10 +139,10 @@ def create_figure_grid(panels, row_labels, col_labels, ylim: list = [0.375, 0.75
         fig.text(row_label_x, (pos.y0 + pos.y1) / 2, row_label, size=14, ha='center', va='center', rotation=90)
 
     grid_ycenter = (topleft_pos.y1 + botleft_pos.y0) / 2
-    fig.text(0.015, grid_ycenter, "Subtype Recognition (Mean BA)", size=14, ha='center', va='center', rotation=90,  fontweight='bold')
+    fig.text(0.015, grid_ycenter, "Subtype Recognition (Mean BA)", size=14, ha='center', va='center', rotation=90)
 
     grid_xcenter = (botleft_pos.x0 + botright_pos.x1) / 2
-    fig.text(grid_xcenter, 0.09, "Anchors", size=14, ha='center', va='center',  fontweight='bold')
+    fig.text(grid_xcenter, 0.09, "Anchors", size=14, ha='center', va='center')
 
     handles = build_legend(dim_colors)
     fig.legend(handles=handles, title='Latent Dim', loc='lower center', bbox_to_anchor=(0.5, 0.02), ncol=len(handles))
