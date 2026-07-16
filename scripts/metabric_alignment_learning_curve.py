@@ -17,9 +17,6 @@ import embkit.models.vae.vae
 import json
 import argparse
 
-# --brca: BRCA-only model (tcga.brca.rna_tumor) + load_tcga_brca_rna(). Default (pan-cancer): tcga.rna_tumor + load_tcga_rna() subsetted to BRCA.
-# Previously hardcoded to load_tcga_brca_rna() + tcga.rna_tumor, causing a normalization mismatch (BRCA-only scaler vs pan-cancer decoder output).
-
 def get_args():
     parser = argparse.ArgumentParser(description="Anchor based alignment experiment for Metabric. Iterates through dim, anchors, classifiers, repeats. -h for help.")
     parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512).")
@@ -111,10 +108,10 @@ def run_anchor_experiment(direction,
 
                 fromRotateTensor = dataframe_tensor(
                     (fromEncoded.dot(R)) * k, device=device, dtype=dtype)
-                transfer = tensor_dataframe(
+                transform = tensor_dataframe(
                     targetModel.decoder(fromRotateTensor), index=sourceDF.index, columns=targetDF.columns)
 
-                xTest = transfer.loc[sourceSamples]
+                xTest = transform.loc[sourceSamples]
                 yTrue = sourceSubtypes[sourceSamples]
 
                 for clf_idx, clf in enumerate(cls_array):
@@ -127,7 +124,7 @@ def run_anchor_experiment(direction,
                         "ba": float(balanced_accuracy_score(yTrue, yPred)),
                         "rotation": R.tolist() if args.save_rotation else None})
 
-                del fromRotateTensor, transfer
+                del fromRotateTensor, transform
 
         print(f"Completed Dimension {dim} Saving Results...")
         results[str(dim)] = {"no-seed": rows}

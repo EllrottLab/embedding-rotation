@@ -94,24 +94,7 @@ def main():
                 "meth_rppa_direct_R": R_meth_rppa_direct, "meth_rppa_direct_k": k_meth_rppa_direct,
                 "rppa_meth_direct_R": R_rppa_meth_direct, "rppa_meth_direct_k": k_rppa_meth_direct}
 
-            meth_rna_rot = torch.matmul(meth_embedded, torch.tensor(R_meth_rna, dtype = dtype).to(device)) * torch.tensor(k_meth_rna, dtype=dtype).to(device) # Rotate
-            rna_meth_rot = torch.matmul(rna_embedded, torch.tensor(R_rna_meth, dtype = dtype).to(device)) * torch.tensor(k_rna_meth, dtype=dtype).to(device)
-            rppa_rna_rot = torch.matmul(rppa_embedded, torch.tensor(R_rppa_rna, dtype = dtype).to(device)) * torch.tensor(k_rppa_rna, dtype=dtype).to(device)
-            rna_rppa_rot = torch.matmul(rna_embedded, torch.tensor(R_rna_rppa, dtype = dtype).to(device)) * torch.tensor(k_rna_rppa, dtype=dtype).to(device)
-            meth_rppa_rot = torch.matmul(meth_rna_rot, torch.tensor(R_rna_rppa, dtype=dtype).to(device)) * torch.tensor(k_rna_rppa, dtype=dtype).to(device) # RNA Intermediate
-            rppa_meth_rot = torch.matmul(rppa_rna_rot, torch.tensor(R_rna_meth, dtype=dtype).to(device)) * torch.tensor(k_rna_meth, dtype=dtype).to(device)
-            rppa_meth_rot_direct = torch.matmul(rppa_embedded, torch.tensor(R_rppa_meth_direct, dtype = dtype).to(device)) * torch.tensor(k_rppa_meth_direct, dtype=dtype).to(device) # Direct
-            meth_rppa_rot_direct = torch.matmul(meth_embedded, torch.tensor(R_meth_rppa_direct, dtype = dtype).to(device)) * torch.tensor(k_meth_rppa_direct, dtype=dtype).to(device)
-
             with torch.no_grad(): # Decode
-                meth_rna_transfer = pd.DataFrame(rna_model.decoder(meth_rna_rot).cpu().numpy(), index=meth.index, columns=rna.columns)
-                rna_meth_transfer = pd.DataFrame(meth_model.decoder(rna_meth_rot).cpu().numpy(), index = rna.index, columns=meth.columns)
-                rppa_rna_transfer = pd.DataFrame(rna_model.decoder(rppa_rna_rot).cpu().numpy(), index=rppa.index, columns=rna.columns)
-                rna_rppa_transfer = pd.DataFrame(rppa_model.decoder(rna_rppa_rot).cpu().numpy(), index=rna.index, columns=rppa.columns)
-                meth_rppa_transfer = pd.DataFrame(rppa_model.decoder(meth_rppa_rot).cpu().numpy(), index=meth.index, columns=rppa.columns) # METH -> RNA latent -> RPPA
-                rppa_meth_transfer = pd.DataFrame(meth_model.decoder(rppa_meth_rot).cpu().numpy(), index=rppa.index, columns=meth.columns) # RPPA -> RNA latent -> METH
-                meth_rppa_transfer_direct = pd.DataFrame(rppa_model.decoder(meth_rppa_rot_direct).cpu().numpy(), index=meth.index, columns = rppa.columns) # METH -> RPPA (DIRECT)
-                rppa_meth_transfer_direct = pd.DataFrame(meth_model.decoder(rppa_meth_rot_direct).cpu().numpy(), index=rppa.index, columns = meth.columns) # RPPA -> METH 
                 rna_baseline = pd.DataFrame(rna_model.decoder(rna_embedded).cpu().numpy(), index = rna.index, columns =rna.columns) # Baseline performance stats
                 meth_baseline = pd.DataFrame(meth_model.decoder(meth_embedded).cpu().numpy(), index = meth.index, columns = meth.columns)
                 rppa_baseline = pd.DataFrame(rppa_model.decoder(rppa_embedded).cpu().numpy(), index = rppa.index, columns = rppa.columns)
@@ -120,6 +103,7 @@ def main():
             n_splits = 3 # KIRC 3 fold
             folds_by_tissue = {}
             train_pool_by_fold = [pd.Index([]) for _ in range(n_splits)]
+            test_pool_by_fold = [pd.Index([]) for _ in range(n_splits)]
             for t in tissues:
                 curSet = tissueMap[tissueMap == t].index
                 kf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=rand_seed)
@@ -127,6 +111,7 @@ def main():
                 folds_by_tissue[t] = tissue_folds
                 for fold_i, (train, test) in enumerate(tissue_folds):
                     train_pool_by_fold[fold_i] = train_pool_by_fold[fold_i].union(curSet[train])
+                    test_pool_by_fold[fold_i] = test_pool_by_fold[fold_i].union(curSet[test])
 
             meth_rna_frames, rna_meth_frames = [], [] # One anchor set per fold, isolating transform differences
             rppa_rna_frames, rna_rppa_frames = [], []
@@ -163,34 +148,34 @@ def main():
                     meth_rppa_direct_frames.append(pd.DataFrame(rppa_model.decoder(meth_rppa_rot_direct_f).cpu().numpy(), index=meth.index, columns=rppa.columns))
                     rppa_meth_direct_frames.append(pd.DataFrame(meth_model.decoder(rppa_meth_rot_direct_f).cpu().numpy(), index=rppa.index, columns=meth.columns))
 
-            def train_rfs_calc_ba(results_dict, training_df, transfer_frames):
-                '''Trains RFs and calculates Balanced Accuracy for each tissue type.'''
-                results = {}
+            # Held-out RMSD inputs: no sample's RMSD is ever computed from a rotation that used it as an anchor.
+            meth_rna_transform = pd.concat([meth_rna_frames[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]).loc[meth.index]
+            rna_meth_transform = pd.concat([rna_meth_frames[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]).loc[rna.index]
+            rppa_rna_transform = pd.concat([rppa_rna_frames[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]).loc[rppa.index]
+            rna_rppa_transform = pd.concat([rna_rppa_frames[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]).loc[rna.index]
+            meth_rppa_transform = pd.concat([meth_rppa_frames[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]).loc[meth.index]
+            rppa_meth_transform = pd.concat([rppa_meth_frames[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]).loc[rppa.index]
+            meth_rppa_transform_direct = pd.concat([meth_rppa_direct_frames[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]).loc[meth.index]
+            rppa_meth_transform_direct = pd.concat([rppa_meth_direct_frames[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]).loc[rppa.index]
 
-                for t in (tissues):
-                    curSet = tissueMap[tissueMap == t].index
-                    r = common.sample_train_transfer_common_pc(training_df, tcgaTypes, curSet, folds_by_tissue[t], transfer_frames, rand_seed)
-                    results[t] = r
-                    
-                results_dict[dim][seed_name] = results
+            common_kwargs = dict(tissues=tissues, tissueMap=tissueMap, tcgaTypes=tcgaTypes, folds_by_tissue=folds_by_tissue, rand_seed=rand_seed)
+            meth_rna_results[dim][seed_name] = common.train_rfs_calc_ba(training_df=rna, transfer_frames=meth_rna_frames, **common_kwargs)
+            rna_meth_results[dim][seed_name] = common.train_rfs_calc_ba(training_df=meth, transfer_frames=rna_meth_frames, **common_kwargs)
+            rppa_rna_results[dim][seed_name] = common.train_rfs_calc_ba(training_df=rna, transfer_frames=rppa_rna_frames, **common_kwargs)
+            rna_rppa_results[dim][seed_name] = common.train_rfs_calc_ba(training_df=rppa, transfer_frames=rna_rppa_frames, **common_kwargs)
+            meth_rppa_direct_results[dim][seed_name] = common.train_rfs_calc_ba(training_df=rppa, transfer_frames=meth_rppa_direct_frames, **common_kwargs)
+            rppa_meth_direct_results[dim][seed_name] = common.train_rfs_calc_ba(training_df=meth, transfer_frames=rppa_meth_direct_frames, **common_kwargs)
+            meth_rppa_results[dim][seed_name] = common.train_rfs_calc_ba(training_df=rppa, transfer_frames=meth_rppa_frames, **common_kwargs)
+            rppa_meth_results[dim][seed_name] = common.train_rfs_calc_ba(training_df=meth, transfer_frames=rppa_meth_frames, **common_kwargs)
 
-            train_rfs_calc_ba(meth_rna_results, training_df = rna, transfer_frames = meth_rna_frames)
-            train_rfs_calc_ba(rna_meth_results, training_df = meth, transfer_frames = rna_meth_frames)
-            train_rfs_calc_ba(rppa_rna_results, training_df = rna, transfer_frames = rppa_rna_frames)
-            train_rfs_calc_ba(rna_rppa_results, training_df = rppa, transfer_frames = rna_rppa_frames)
-            train_rfs_calc_ba(meth_rppa_direct_results, training_df = rppa, transfer_frames = meth_rppa_direct_frames)
-            train_rfs_calc_ba(rppa_meth_direct_results, training_df = meth, transfer_frames = rppa_meth_direct_frames)
-            train_rfs_calc_ba(meth_rppa_results, training_df = rppa, transfer_frames = meth_rppa_frames)
-            train_rfs_calc_ba(rppa_meth_results, training_df = meth, transfer_frames = rppa_meth_frames)
-
-            rmsd_rnafromrppa = [common.rmsd(rna.iloc[i].values, rppa_rna_transfer.iloc[i].values) for i in range(rna.shape[0])]
-            rmsd_rnafrommeth = [common.rmsd(rna.iloc[i].values, meth_rna_transfer.iloc[i].values) for i in range(rna.shape[0])]
-            rmsd_methfromrna = [common.rmsd(meth.iloc[i].values, rna_meth_transfer.iloc[i].values) for i in range(meth.shape[0])]
-            rmsd_rppafromrna = [common.rmsd(rppa.iloc[i].values, rna_rppa_transfer.iloc[i].values) for i in range(rppa.shape[0])]
-            rmsd_rppafrommeth_direct = [common.rmsd(rppa.iloc[i].values, meth_rppa_transfer_direct.iloc[i].values) for i in range(rppa.shape[0])]
-            rmsd_methfromrppa_direct = [common.rmsd(meth.iloc[i].values, rppa_meth_transfer_direct.iloc[i].values) for i in range(meth.shape[0])]
-            rmsd_rppafrommeth = [common.rmsd(rppa.iloc[i].values, meth_rppa_transfer.iloc[i].values) for i in range(rppa.shape[0])]
-            rmsd_methfromrppa = [common.rmsd(meth.iloc[i].values, rppa_meth_transfer.iloc[i].values) for i in range(meth.shape[0])]
+            rmsd_rnafromrppa = [common.rmsd(rna.iloc[i].values, rppa_rna_transform.iloc[i].values) for i in range(rna.shape[0])]
+            rmsd_rnafrommeth = [common.rmsd(rna.iloc[i].values, meth_rna_transform.iloc[i].values) for i in range(rna.shape[0])]
+            rmsd_methfromrna = [common.rmsd(meth.iloc[i].values, rna_meth_transform.iloc[i].values) for i in range(meth.shape[0])]
+            rmsd_rppafromrna = [common.rmsd(rppa.iloc[i].values, rna_rppa_transform.iloc[i].values) for i in range(rppa.shape[0])]
+            rmsd_rppafrommeth_direct = [common.rmsd(rppa.iloc[i].values, meth_rppa_transform_direct.iloc[i].values) for i in range(rppa.shape[0])]
+            rmsd_methfromrppa_direct = [common.rmsd(meth.iloc[i].values, rppa_meth_transform_direct.iloc[i].values) for i in range(meth.shape[0])]
+            rmsd_rppafrommeth = [common.rmsd(rppa.iloc[i].values, meth_rppa_transform.iloc[i].values) for i in range(rppa.shape[0])]
+            rmsd_methfromrppa = [common.rmsd(meth.iloc[i].values, rppa_meth_transform.iloc[i].values) for i in range(meth.shape[0])]
             rmsd_rna_baseline = [common.rmsd(rna.iloc[i].values, rna_baseline.iloc[i].values) for i in range(rna.shape[0])]
             rmsd_rppa_baseline = [common.rmsd(rppa.iloc[i].values, rppa_baseline.iloc[i].values) for i in range(rppa.shape[0])]
             rmsd_meth_baseline = [common.rmsd(meth.iloc[i].values, meth_baseline.iloc[i].values) for i in range(meth.shape[0])]
@@ -209,8 +194,7 @@ def main():
                 "rmsd_meth_from_rppa_direct":rmsd_methfromrppa_direct},
                 index=rna.index)
 
-            del meth_rna_rot, rna_meth_rot, rppa_rna_rot, rna_rppa_rot, meth_rppa_rot, rppa_meth_rot, rppa_meth_rot_direct, meth_rppa_rot_direct
-            del meth_rna_transfer, rna_meth_transfer, rppa_rna_transfer, rppa_meth_transfer_direct, meth_rppa_transfer_direct, rna_rppa_transfer, meth_rppa_transfer, rppa_meth_transfer
+            del meth_rna_transform, rna_meth_transform, rppa_rna_transform, rppa_meth_transform_direct, meth_rppa_transform_direct, rna_rppa_transform, meth_rppa_transform, rppa_meth_transform
             del rna_baseline, meth_baseline, rppa_baseline
             gc.collect()
 
