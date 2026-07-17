@@ -28,7 +28,7 @@ def get_args():
     parser.add_argument("-g", "--genesplit_dir", type=str, default="../models/genesplit", help="Path to genesplit data directory (gene_split_{seed}.set{1,2}.tsv)")
     parser.add_argument("-s", "--seeds", nargs="+", type=int, default=[42, 123, 456, 789, 101112], help="Seeds to evaluate (Ex: 123 456).")
     parser.add_argument("-a", "--anchors", type=int, default=400, help="Number of anchors to use for Procrustes alignment (default: 400).")
-    parser.add_argument("-o", "--output_dir", type=str, default="../results/betascan", help="Directory to save results (default: ../results/betascan).")
+    parser.add_argument("-o", "--output_dir", type=str, default="../results/beta_scan", help="Directory to save results (default: ../results/betascan).")
     return parser.parse_args()
 
 def main():

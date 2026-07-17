@@ -87,23 +87,20 @@ def get_cancer_datatypes(s4path: str = "../data/S4.csv"):
 
 def prepare_data_23(
         dims:list = [1024],
-        resultsdir:str = "../results",
+        resultsdir:str = "../results/gene_split",
         jsonbase:str = "tcga_genesplit",
         tsvbase:str = "tcga_genesplit_rmsd",
         metric:str = "f1",
         savestats:bool = False,
         rmsd_sort_col:str = "rmsd_2raw_1embrotdec",
-        load_set1comp:bool = True,
-        aggregate_seed:bool = True):
+        load_set1comp:bool = True):
     '''
     Prepares data for Figure 2.3. Returns a DataFrame of per-tissue delta metric and RMSD across dims.
+    F1 (fold+subtype) and RMSD (per-sample) are each collapsed down to one row per (tissue, seed, dim)
+    before merging.
         - resultsdir: Directory containing JSON and TSV outputs from Figure_1_pancan_performance.py
         - metric: Recognition metric to evaluate; "f1" or "recall" (default: "f1")
         - savestats: Save stats DataFrame as TSV (default: False)
-        - aggregate_seed: Collapse F1 (fold+subtype) and RMSD (per-sample) down to one row per
-          (tissue, seed, dim) before merging (default: True). When False, both keep their raw rows
-          instead (fold-level for F1, sample-level for RMSD) and are stacked rather than joined,
-          since they have different natural units and row-joining them would cross-product.
     '''
     if metric not in ["f1", "recall"]:
         raise ValueError("Invalid metric specified. Please select 'f1' or 'recall'.")
@@ -130,33 +127,19 @@ def prepare_data_23(
         all_dfs_concat = pd.concat(all_dfs_list)
         all_dfs_concat.rename(columns={"cancer": "tissue"}, inplace=True)
 
-        test_cols = [c for c in all_dfs_concat.columns if "test_per_class_" in c and "transfer" not in c and c.endswith(f"_{metric}")]
-        transfer_cols = [c for c in all_dfs_concat.columns if "transfer_test_per_class_" in c and c.endswith(f"_{metric}")]
+        records = []
+        for tissue, tdf in all_dfs_concat.groupby("tissue"):
+            test_col = f"test_per_class_{tissue}_{metric}"
+            transfer_col = f"transfer_test_per_class_{tissue}_{metric}"
+            g = tdf.groupby(["seed", "dim"])[[test_col, transfer_col]].mean().reset_index()
+            g = g.rename(columns={test_col: "test", transfer_col: "trans"})
+            g["tissue"] = tissue
+            g["delta"] = g["trans"] - g["test"]
+            records.append(g[["tissue", "seed", "dim", "test", "trans", "delta"]])
 
-        test_long = all_dfs_concat.melt(
-            id_vars=["seed", "fold", "dim", "tissue"],
-            value_vars=test_cols,
-            var_name="subtype",
-            value_name="test")
+        return pd.concat(records, ignore_index=True)
 
-        transfer_long = all_dfs_concat.melt(
-            id_vars=["seed", "fold", "dim", "tissue"],
-            value_vars=transfer_cols,
-            var_name="subtype",
-            value_name="trans")
-
-        test_long["subtype"] = test_long["subtype"].str.replace("test_per_class_", "").str.replace(f"_{metric}", "")
-        test_long = test_long[["seed", "fold", "dim", "tissue", "subtype", "test"]]
-        transfer_long["subtype"] = transfer_long["subtype"].str.replace("transfer_test_per_class_", "").str.replace(f"_{metric}", "")
-        transfer_long = transfer_long[["seed", "fold", "dim", "tissue", "subtype", "trans"]]
-
-        merged = test_long.merge(transfer_long, on=["seed", "fold", "dim", "tissue", "subtype"], how="inner")
-        merged["delta"] = merged["trans"] - merged["test"]
-        if aggregate_seed:
-            return merged.groupby(["tissue", "seed", "dim"])[["test", "trans", "delta"]].mean().reset_index()
-        return merged[["tissue", "seed", "dim", "fold", "subtype", "test", "trans", "delta"]]
-
-    join_keys = ["tissue", "seed", "dim"] if aggregate_seed else ["tissue", "seed", "dim", "fold", "subtype"]
+    join_keys = ["tissue", "seed", "dim"]
 
     latentstats_long = compute_delta(all_dfs).rename(columns={"test": "test_standard", "trans": "trans_standard", "delta": "delta_standard"})
 
@@ -164,9 +147,8 @@ def prepare_data_23(
     raw_concat.rename(columns={"cancer": "tissue"}, inplace=True)
     ba_cols = [c for c in ["test_balanced", "transfer_test_balanced"] if c in raw_concat.columns]
     if ba_cols:
-        ba_keys = ["tissue", "seed", "dim"] if aggregate_seed else ["tissue", "seed", "dim", "fold"]
-        ba_summary = raw_concat.groupby(ba_keys)[ba_cols].mean().reset_index() if aggregate_seed else raw_concat[ba_keys + ba_cols]
-        latentstats_long = latentstats_long.merge(ba_summary, on=ba_keys, how="left")
+        ba_summary = raw_concat.groupby(join_keys)[ba_cols].mean().reset_index()
+        latentstats_long = latentstats_long.merge(ba_summary, on=join_keys, how="left")
 
     if load_set1comp:
         latentstats_set1comp = compute_delta(all_dfs_set1comp)[join_keys + ["delta"]].rename(columns={"delta": "delta_set1comp"})
@@ -183,13 +165,9 @@ def prepare_data_23(
 
     rmsd_pancan_with_tissue["seed"] = rmsd_pancan_with_tissue["seed"].astype(str).str.replace("gene_split_", "")
     rmsd_cols = [col for col in rmsd_pancan_with_tissue.columns if col.startswith('rmsd_')]
-    if aggregate_seed:
-        rmsd_pancan_with_tissue = rmsd_pancan_with_tissue.groupby(['tissue','seed','dim'])[rmsd_cols].agg(lambda x: np.sqrt((x.values ** 2).mean())).reset_index()
+    rmsd_pancan_with_tissue = rmsd_pancan_with_tissue.groupby(['tissue','seed','dim'])[rmsd_cols].agg(lambda x: np.sqrt((x.values ** 2).mean())).reset_index()
 
-    if aggregate_seed:
-        stats_long = latentstats_long.merge(rmsd_pancan_with_tissue, on=["seed", "dim", "tissue"], how="inner").sort_values([rmsd_sort_col], ascending=True).reset_index(drop=True)
-    else:
-        stats_long = pd.concat([latentstats_long, rmsd_pancan_with_tissue.reset_index(drop=True)], axis=0, ignore_index=True, sort=False)
+    stats_long = latentstats_long.merge(rmsd_pancan_with_tissue, on=["seed", "dim", "tissue"], how="inner").sort_values([rmsd_sort_col], ascending=True).reset_index(drop=True)
 
     if savestats:
         if not os.path.exists("../benchmarking_stats"):
@@ -340,7 +318,7 @@ def create_figure_23(
 
 def main():
     args = get_args()
-    stats_long = prepare_data_23(dims=args.dims, resultsdir=args.resultsdir, metric=args.metric, savestats=args.savestats, aggregate_seed=False)
+    stats_long = prepare_data_23(dims=args.dims, resultsdir=args.resultsdir, metric=args.metric, savestats=args.savestats)
     create_figure_23(df = stats_long, outfile=args.outfile, metric=args.metric)
 
 if __name__ == "__main__":

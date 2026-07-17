@@ -27,7 +27,7 @@ def get_args():
     parser.add_argument("-rp", "--repeats", type=int, default=30, help="Number of repeats (anchor sampling).")
     parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 5)) + list(range(100, 950, 50))), help="List of anchor counts to evaluate (Ex: 10, 15, 20, ..., 100, 150, ..., 1000).")
     parser.add_argument("-sr", "--save_rotation", type=bool, default=False, help="Whether to save the computed rotation matrices in the output JSON (Consumes Memory - Not Reccomended).")
-    parser.add_argument("-o", "--outfile", type=str, default="../results/tcga_genesplit_alignment_learning_curve.json", help="Path to JSON file to write output to.")
+    parser.add_argument("-o", "--outfile", type=str, default="../results/gene_split/tcga_genesplit_alignment_learning_curve.json", help="Path to JSON file to write output to.")
     return parser.parse_args()
 
 def run_anchor_experiment(model1,

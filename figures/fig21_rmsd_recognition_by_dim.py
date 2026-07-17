@@ -35,8 +35,8 @@ def create_joined_df(json_path:str, tsv_path:str):
         return joined
 
 def prepare_data_21(dims = [64, 128, 256, 512, 768, 1024, 1280], 
-                 jsonpath = "../results/tcga_genesplit.{d}.json",
-                 tsvpath = "../results/tcga_genesplit_rmsd.{d}.tsv",
+                 jsonpath = "../results/gene_split/tcga_genesplit.{d}.json",
+                 tsvpath = "../results/gene_split/tcga_genesplit_rmsd.{d}.tsv",
                  savestats = False,
                  nodecode:bool = False):
     '''Prepares data for Figure 2.1. Returns (combined, means) DataFrames of per-seed RMSD and BA by dim.'''

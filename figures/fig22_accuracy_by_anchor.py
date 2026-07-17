@@ -9,7 +9,6 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 import seaborn as sns
-import seaborn as sns
 sys.path.append(os.path.abspath(".."))
 from common import outfile_save
 
@@ -17,7 +16,7 @@ def get_args():
     parser = argparse.ArgumentParser(description="Add later")
     parser.add_argument("-j", "--jsonpath", type=str, default="../results/gene_split/tcga_genesplit_alignment_learning_curve.json", help="Path to the json files output from genesplit_alignment_learning_curve.py (Ex: ../results/tcga_genesplit_alignment_learning_curve.json).")
     parser.add_argument("-o", "--outfile", type=str, default="../figures/fig22_accuracy_by_anchor.svg", help="Path to save the figure or None to skip.(Ex: ../figures/fig22_accuracy_by_anchor.svg).")
-    parser.add_argument("-d", "--dim", type=int, default=512, help="Latent dimension to focus plot on (default: 512).")
+    parser.add_argument("-d", "--dim", type=int, default=None, help="Latent dimension to focus plot on (default: None, no highlight).")
     parser.add_argument("-y", "--ylim", nargs=2, type=float, default=[0.375, 0.75], help="Y-axis limits as two floats, low high (Default: 0.375 0.75).")
     parser.add_argument("--savestats", action="store_true", help="Save the stats output from prepare_data (default: No Save).")
     return parser.parse_args()
@@ -40,7 +39,7 @@ def load_learning_curve(jsonpath: str):
 def get_rootname(jsonpath: str) -> str:
     return os.path.basename(jsonpath).split("_alignment_learning_curve")[0]
 
-def prepare_data_22(jsonpath: str = "../results/tcga_genesplit_alignment_learning_curve.json", savestats: bool = False, statpath = None):
+def prepare_data_22(jsonpath: str = "../results/gene_split/tcga_genesplit_alignment_learning_curve.json", savestats: bool = False, statpath = None):
     '''Prepares data for Figure 2.2 and 3.1 by creating a df containing the mean BA for each dim by number of anchors and a df containing the overall mean BA by number of anchors.'''
     acc_by_anchor, benchmark_ba = load_learning_curve(jsonpath)
 
