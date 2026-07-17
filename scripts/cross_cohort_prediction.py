@@ -21,8 +21,8 @@ def get_args():
     parser = argparse.ArgumentParser(description="Anchor based alignment experiment for Metabric. Iterates through dim, anchors, classifiers, repeats. -h for help.")
     parser.add_argument("-d", "--dim", type=int, default=512, help="Model Size to Load (Default:512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
-    parser.add_argument("-t", "--transformation", type=str, default="meta>tcga", help="Cross cohort transformation (tcga>meta, meta>tcga, or both)")
-    parser.add_argument("-o", "--outfile", type=str, default="../results/transformation_cross_cohort_prediction.csv", help="Path to CSV file to write output to with 'transformation' to be replaced with transformation direction.")
+    parser.add_argument("-t", "--transformation", type=str, choices=["tcga>meta", "meta>tcga", "both"], default="meta>tcga", help="Cross cohort transformation (tcga>meta, meta>tcga, or both)")
+    parser.add_argument("-o", "--outfile", type=str, default="../results/cross_cohort/transformation_cross_cohort_prediction.csv", help="Path to CSV file to write output to with 'transformation' to be replaced with transformation direction.")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
     parser.add_argument("--brca", action="store_true", help="Use BRCA-only TCGA model (tcga.brca.rna_tumor) and BRCA-only normalization instead of pan-cancer.")
     return parser.parse_args()
@@ -188,14 +188,12 @@ def generate_predictions(direction, data, num_anchors=400):
     return pred_df, target_pred_df, stats, embeddings
 
 
-def __main__():
+def main():
     args = get_args()
     device = get_device()
     dtype = torch.float32
 
     transformation = args.transformation
-    if transformation not in ["tcga>meta", "meta>tcga", "both"]:
-        raise ValueError(f"{transformation} is unknown. Please select tcga>meta, meta>tcga, or both.")
 
     data = load_cohort_data(dim=args.dim, models_dir=args.models_dir, device=device, dtype=dtype, brca=args.brca)
 
@@ -217,4 +215,4 @@ def __main__():
         stats_df.to_csv("../stats/cross_cohort_prediction_stats.tsv", sep="\t", index=False)
 
 if __name__ == "__main__":
-    __main__()
+    main()

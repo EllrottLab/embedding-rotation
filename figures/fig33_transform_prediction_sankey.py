@@ -16,8 +16,9 @@ def get_args():
     parser.add_argument("-a", "--anchors", type=int, default = 100, help = "Number of anchors to use for rotation.")
     parser.add_argument("-d", "--dim", type=int, default=512, help="Model Size to Load (Default:512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
-    parser.add_argument("-t", "--transformation", type=str, choices=["tcga>meta", "meta>tcga", "both"], default="meta>tcga", help="Cross cohort transformation (tcga>meta, meta>tcga, or both)")
-    parser.add_argument("-o", "--outfile", default = "./fig33_transform_prediction_sankey.py", help = "Outpath to save figure to (None -> No Save).")
+    parser.add_argument("-t", "--transformation", type=str, choices=["tcga>meta", "meta>tcga"], default="meta>tcga", help="Cross cohort transformation (tcga>meta or meta>tcga)")
+    parser.add_argument("-o", "--outfile", default = "./fig33_transform_prediction_sankey.svg", help = "Outpath to save figure to (None -> No Save).")
+    parser.add_argument("--brca", action="store_true", help="Use BRCA-only TCGA model (tcga.brca.rna_tumor) and BRCA-only normalization instead of pan-cancer.")
     parser.add_argument("--savestats", action="store_true", help="Save the prediction stats as TSV (flag).")
     return parser.parse_args()
 
@@ -158,7 +159,7 @@ def create_figure_33(df, outfile=None, transformation: str = "meta>tcga"):
 
 def main():
     args = get_args()
-    data = cross_cohort_prediction.load_cohort_data(dim=args.dim, models_dir=args.models_dir)
+    data = cross_cohort_prediction.load_cohort_data(dim=args.dim, models_dir=args.models_dir, brca=args.brca)
     pred_df, _, _, _ = cross_cohort_prediction.generate_predictions(
         direction=args.transformation, data=data, num_anchors=args.anchors)
     create_figure_33(df=pred_df, outfile=args.outfile, transformation=args.transformation)

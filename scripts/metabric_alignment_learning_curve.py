@@ -29,7 +29,7 @@ def get_args():
     parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 5)) + list(range(100, 950, 50))), help="List of anchor counts to evaluate (Ex: 10, 15, 20, ..., 100, 150, ..., 1000).")
     parser.add_argument("-sr", "--save_rotation", type=bool, default=False, help="Whether to save the computed rotation matrices in the output JSON (Consumes Memory - Not Reccomended).")
     parser.add_argument("-se", "--seed", type=int, default=42, help="Random seed for reproducibility of anchor sampling.")
-    parser.add_argument("-o", "--outfile", type=str, default="../results/transformation_alignment_learning_curve.json", help="Path to JSON file to write output to with 'transformation' to be replaced with transformation direction.")
+    parser.add_argument("-o", "--outfile", type=str, default="../results/cross_cohort/transformation_alignment_learning_curve.json", help="Path to JSON file to write output to with 'transformation' to be replaced with transformation direction.")
     parser.add_argument("--brca", action="store_true", help="Use BRCA-only TCGA model (tcga.brca.rna_tumor) and BRCA-only normalization instead of pan-cancer.")
     return parser.parse_args()
 
