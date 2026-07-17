@@ -11,7 +11,7 @@ from common import outfile_save
 
 def get_args():
     parser = argparse.ArgumentParser(description="Add Later")
-    parser.add_argument("-r", "--resultsdir", default = "../results", help = "Path for results directory (Default: '../results').")
+    parser.add_argument("-r", "--resultsdir", default = "../results/cross_modality/", help = "Path for results directory (Default: '../results/cross_modality/').")
     parser.add_argument("-o", "--outfile", default="./fig42_ffnn_comparison.svg", help="Output path for figure (None -> No Save).")
     parser.add_argument("--savestats", action="store_true", help="Save the comparison stats as TSV (flag).")
     return parser.parse_args()
@@ -36,7 +36,7 @@ def mean_se(seed_series, by=None):
 
 def create_figure_42(resultsdir, outfile, savestats=False):
     if resultsdir is None:
-        resultsdir = "../results" # In Dev -> results_crossmodality
+        resultsdir = "../results/cross_modality/"
 
     color_rot = "#1f77b4"
     color_nn  = "#ff7f0e"
