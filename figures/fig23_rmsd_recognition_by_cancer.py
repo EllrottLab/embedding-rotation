@@ -125,29 +125,17 @@ def prepare_data_23(
         all_dfs_concat = pd.concat(all_dfs_list)
         all_dfs_concat.rename(columns={"cancer": "tissue"}, inplace=True)
 
-        test_cols = [c for c in all_dfs_concat.columns if "test_per_class_" in c and "transfer" not in c and c.endswith(f"_{metric}")]
-        transfer_cols = [c for c in all_dfs_concat.columns if "transfer_test_per_class_" in c and c.endswith(f"_{metric}")]
+        records = []
+        for tissue, tdf in all_dfs_concat.groupby("tissue"):
+            test_col = f"test_per_class_{tissue}_{metric}"
+            transfer_col = f"transfer_test_per_class_{tissue}_{metric}"
+            g = tdf.groupby(["seed", "dim"])[[test_col, transfer_col]].mean().reset_index()
+            g = g.rename(columns={test_col: "test", transfer_col: "trans"})
+            g["tissue"] = tissue
+            g["delta"] = g["trans"] - g["test"]
+            records.append(g[["tissue", "seed", "dim", "test", "trans", "delta"]])
 
-        test_long = all_dfs_concat.melt(
-            id_vars=["seed", "fold", "dim", "tissue"],
-            value_vars=test_cols,
-            var_name="subtype",
-            value_name="test")
-
-        transfer_long = all_dfs_concat.melt(
-            id_vars=["seed", "fold", "dim", "tissue"],
-            value_vars=transfer_cols,
-            var_name="subtype",
-            value_name="trans")
-
-        test_long["subtype"] = test_long["subtype"].str.replace("test_per_class_", "").str.replace(f"_{metric}", "")
-        test_long = test_long[["seed", "fold", "dim", "tissue", "subtype", "test"]]
-        transfer_long["subtype"] = transfer_long["subtype"].str.replace("transfer_test_per_class_", "").str.replace(f"_{metric}", "")
-        transfer_long = transfer_long[["seed", "fold", "dim", "tissue", "subtype", "trans"]]
-
-        merged = test_long.merge(transfer_long, on=["seed", "fold", "dim", "tissue", "subtype"], how="inner")
-        merged["delta"] = merged["trans"] - merged["test"]
-        return merged.groupby(["tissue", "seed", "dim"])[["test", "trans", "delta"]].mean().reset_index()
+        return pd.concat(records, ignore_index=True)
 
     latentstats_long = compute_delta(all_dfs).rename(columns={"test": "test_standard", "trans": "trans_standard", "delta": "delta_standard"})
 
