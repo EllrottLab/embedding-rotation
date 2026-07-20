@@ -147,21 +147,30 @@ The necessary gene reconstruction TSVs are generated using [`Figure_1_pancan_per
 
 # Figure 3: Cross cohort transformation
 
-## Panel 1: Accuracy vs # of anchors (samples) used for rotational alignment
-The necessary `<transformation>_alignment_learning_curve.json` files are generated using [`metabric_alignment_learning_curve.py`](../scripts/metabric_alignment_learning_curve.py). This takes a while. To create this figure, run cells in section 3.1 of [`cross_cohort_figures.ipynb`](figures/cross_cohort_figures.ipynb) or, identically:
-#### TCGA → MetaBric:
+The necessary `<transformation>_alignment_learning_curve.json` files (used by Panel 1) are generated using [`metabric_alignment_learning_curve.py`](../scripts/metabric_alignment_learning_curve.py), as shown below. Note this may take some time.
 ```bash
-./figures/fig22_accuracy_by_anchor.py \
-    -j "../results/tcga>meta_alignment_learning_curve.json" \ # json 
-    -o ../figures/fig31_accuracy_by_anchor_tcga_meta.svg \ # output path
-    --savestats \ # Optional: save summary stats
+./scripts/metabric_alignment_learning_curve.py \
+    -d 64 128 256 512 768 1024 1280 \ # dims (default)
+    -m ../models \ # models dir (default)
+    -t tcga>meta \ # transformation (tcga>meta(default), meta>tcga)
+    -rp 30 \ # anchor sampling repeats (default)
+    -rg range(10,100,5) + range(100,950,50) \ # anchor counts to evaluate (default)
+    -sr False \ # save rotation in JSON (default)
+    -se 42 \ # seed (default)
+    -o ../results/cross_cohort/transformation_alignment_learning_curve.json \ # outfile (default)
+    --brca \ # Optional: BRCA-only, needed for the BRCA-subset columns in Panel 1
 ```
-#### MetaBric → TCGA: (Note the only difference is in which JSON is passed)
+
+## Panel 1: Accuracy vs # of anchors (samples) used for rotational alignment
+To create this figure, run cells in section 3.1 of [`cross_cohort_figures.ipynb`](figures/cross_cohort_figures.ipynb) or, identically:
 ```bash
 ./figures/fig22_accuracy_by_anchor.py \
-    -j "../results/meta>tcga_alignment_learning_curve.json" \ # json
-    -o ../figures/fig31_accuracy_by_anchor_meta_tcga.svg \ # output path
-    --savestats \ # Optional: save summary stats
+    --grid \ # produce the 3.1 2x2 grid (TCGA<->METABRIC x All/BRCA)
+    -r ../results/cross_cohort \ # results dir, expects <tcga>meta,meta>tcga>_alignment_learning_curve[_brca].json (default)
+    --dims 1024 1024 768 128 \ # per-panel highlight dims: tcga-meta, tcga-meta-brca, meta-tcga, meta-tcga-brca (default)
+    -y 0.4 0.84 \ # y-axis limits (default with --grid)
+    -o ./fig31.svg \ # output (default with --grid)
+    --savestats \ # Optional: save summary stats (all four panels)
 ```
 ## Panel 2: UMAP of TCGA BRCA vs MetaBric UMAP before and after rotation
 To create this figure, run cells in section 3.2 of [`cross_cohort_figures.ipynb`](figures/cross_cohort_figures.ipynb) or, identically:
@@ -173,14 +182,15 @@ To create this figure, run cells in section 3.2 of [`cross_cohort_figures.ipynb`
     -o ./fig32_umap_alignment.svg \ # output (default)
 ```
 ## Panel 3: Sankey (TCGA true value, Embedding based prediction, Decoded based prediction)
-The necessary gene reconstruction TSVs are generated using [`Figure_1_pancan_performance.py`](scripts/Figure_1_pancan_performance.py). To create this figure, run cells in section 2.4 of [`cross_cohort_figures.ipynb`](figures/cross_cohort_figures.ipynb) or, identically:
+The necessary cross-cohort predictions are generated using [`cross_cohort_prediction.py`](../scripts/cross_cohort_prediction.py). To create this figure, run cells in section 3.3 of [`cross_cohort_figures.ipynb`](figures/cross_cohort_figures.ipynb) or, identically:
 ```bash
 ./figures/fig33_transform_prediction_sankey.py \
     -a 100 \ # anchors for rotation (default)
     -d 512 \ # dim (default)
     -m ../models/allmodels \ # models dir (default)
-    -t meta>tcga \ # transformation (tcga>meta, meta>tcga(default), both)
+    -t meta>tcga \ # transformation (tcga>meta, meta>tcga(default))
     -o ./fig33_transform_prediction_sankey.svg \ # output (default)
+    --brca \ # Optional: BRCA-only TCGA model + normalization (matches the notebook's 3.3 call)
     --savestats \ # Optional: save summary stats
 ```
 
