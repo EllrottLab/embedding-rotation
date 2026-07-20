@@ -213,7 +213,7 @@ The necessary files are generated using  [`Figure_4_crossmod_performance.py`](..
 The necessary files are generated using [`Figure_4_crossmod_ffnn.py`](../scripts/Figure_4_crossmod_ffnn.py). This takes a while. To create this figure, please run cells in section 4.2 of [`cross_modality_figures.ipynb`](figures/cross_modality_figures.ipynb) or, identically:
 ```bash
 ./figures/fig42_ffnn_comparison.py \
-    -r ../results \ # results dir (default)
+    -r ../results/cross_modality/ \ # results dir (default)
     -o ./fig42_ffnn_comparison.svg \ # output (default)
     --savestats \ #Optional: save summary stats
 ```

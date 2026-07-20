@@ -25,7 +25,7 @@ def get_args():
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
     parser.add_argument("-s", "--seeds", nargs="+", type=int, default=[42,123,456,789,101112], help="List of random seeds for reproducibility of anchor sampling and RF training.")  # Matches gene_split - we are splitting data on a single dataset
     parser.add_argument("-rp", "--repeats", type=int, default=10, help="Number of repeats (anchor sampling).")  # Matches repeats from cross-cohort and gene_split
-    parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 5)) + list(range(100, 950, 50)) + list(range(1000, 2001, 100)) + [3000, 4000, 5000]), help="List of anchor counts to evaluate (Ex: 10, 15, 20, ..., 100, 150, ..., 900, 1000, 1100, ..., 2000, 3000, 4000, 5000).")
+    parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 5)) + list(range(100, 950, 50)) + list(range(1000, 2001, 100)) + [3000, 4000]), help="List of anchor counts to evaluate (Ex: 10, 15, 20, ..., 100, 150, ..., 900, 1000, 1100, ..., 2000, 3000, 4000).")
     parser.add_argument("-o", "--output_dir", type=str, default="../results/cross_modality/", help="Directory to save results (default: ../results).")
     return parser.parse_args()
 
