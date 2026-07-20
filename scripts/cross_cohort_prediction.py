@@ -190,6 +190,7 @@ def generate_predictions(direction, data, num_anchors=400):
 
 def __main__():
     args = get_args()
+    os.makedirs(os.path.dirname(args.outfile), exist_ok=True)
     device = get_device()
     dtype = torch.float32
 
