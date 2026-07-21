@@ -72,6 +72,7 @@ def main():
         n_splits = 5 # KICH 5 Sample
         folds_by_tissue = {}
         train_pool_by_fold = [pd.Index([]) for _ in range(n_splits)]
+        test_pool_by_fold = [pd.Index([]) for _ in range(n_splits)]
         for t in tissues:
             curSet = tissueMap[tissueMap == t].index
             kf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=rand_seed)
@@ -79,6 +80,7 @@ def main():
             folds_by_tissue[t] = tissue_folds
             for fold_i, (train, test) in enumerate(tissue_folds):
                 train_pool_by_fold[fold_i] = train_pool_by_fold[fold_i].union(curSet[train])
+                test_pool_by_fold[fold_i] = test_pool_by_fold[fold_i].union(curSet[test])
 
         for beta in args.betas:
             model1 = factory.load( Path(args.models_dir) / f"{name}.set1.{beta}.{dim}.model", device=device )
@@ -93,30 +95,34 @@ def main():
                 df1Embedded = model1.encode( df1Tensor )
                 df2Embedded = model2.encode( df2Tensor )
 
-            alignSet = np.random.choice( len(df1), args.anchors, replace = False) # Do not want the same anchors
-            R, k = procrustes_scale( df1Embedded[alignSet].cpu().numpy(), df2Embedded[alignSet].cpu().numpy() )
-
-            df1EmbeddedRotated = torch.matmul( df1Embedded, torch.tensor(R, dtype=dtype).to(device) ) * torch.tensor(k, dtype=dtype).to(device)
             pc_cols = [f"PC{i}" for i in range(df1Embedded.shape[1])]
 
-            # Per-fold df1 -> df2 rotation, anchors from fold's training pool, only for the nodecode metric.
             df1_rotated_frames = []
+            df1_rotated_decoded_frames = []
             for fold_i in range(n_splits):
                 anchor_samples = np.random.choice(train_pool_by_fold[fold_i], args.anchors, replace=False)
                 anchor_pos = full_pool.get_indexer(anchor_samples)
                 R_fold, k_fold = procrustes_scale(df1Embedded[anchor_pos].cpu().numpy(), df2Embedded[anchor_pos].cpu().numpy())
                 rotated = torch.matmul(df1Embedded, torch.tensor(R_fold, dtype=dtype).to(device)) * torch.tensor(k_fold, dtype=dtype).to(device)
                 df1_rotated_frames.append(pd.DataFrame(rotated.cpu().numpy(), index=df1.index, columns=pc_cols))
+                with torch.no_grad():
+                    df1_rotated_decoded_frames.append(pd.DataFrame(model2.decoder(rotated).cpu().numpy(), index=df1.index, columns=df2.columns))
 
-            with torch.no_grad(): # Full RMSD metrics always computed, matching Figure_1_pancan_performance.py's --nodecode behavior
+            # Held-out RMSD inputs: no sample's RMSD is ever computed from a rotation that used it as an anchor.
+            df1EmbeddedRotatedDF_heldout = pd.concat(
+                [df1_rotated_frames[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]
+            ).loc[df1.index]
+            df1EmbeddedRotatedDecoded_heldout = pd.concat(
+                [df1_rotated_decoded_frames[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]
+            ).loc[df1.index]
+
+            with torch.no_grad():
                 df1EmbeddedDecoded = pd.DataFrame(model1.decoder(df1Embedded).cpu().numpy(), index=df1.index, columns=df1.columns)
                 df2EmbeddedDecoded = pd.DataFrame(model2.decoder(df2Embedded).cpu().numpy(), index=df2.index, columns=df2.columns)
-                df1EmbeddedRotatedDecoded = pd.DataFrame(model2.decoder(df1EmbeddedRotated).cpu().numpy(), index=df1.index, columns=df2.columns)
                 df1EmbeddedDF = pd.DataFrame(df1Embedded.cpu().numpy(), index=df1.index, columns=pc_cols)
                 df2EmbeddedDF = pd.DataFrame(df2Embedded.cpu().numpy(), index=df2.index, columns=pc_cols)
-                df1EmbeddedRotatedDF = pd.DataFrame(df1EmbeddedRotated.cpu().numpy(), index=df1.index, columns=pc_cols)
 
-            results = {} # Nodecode only: RF trained and assessed in latent space (skips expensive full-gene-space RF).
+            results = {}
             for t in tissues:
                 curSet = tissueMap[tissueMap == t].index
                 r = common.sample_train_transfer_common_pc(df2EmbeddedDF, tcgaTypes, curSet, folds_by_tissue[t], df1_rotated_frames, rand_seed)
@@ -127,18 +133,10 @@ def main():
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
 
-            ### NOTATION: ################## # RMSD
-            # raw: Original Df Space       #
-            # emb: Embedded (Latent)       #
-            # rot: Procrustes Rotatde      #
-            # dec: Decoded (Reconstructed) #
-            # own: Own Decoder Used        #
-            ################################
-
             rmsd_1raw_1embdec = [common.rmsd(df1.iloc[i].values, df1EmbeddedDecoded.iloc[i].values) for i in range(df1.shape[0])]
-            rmsd_2raw_1embrotdec = [common.rmsd(df2.iloc[i].values, df1EmbeddedRotatedDecoded.iloc[i].values) for i in range(df2.shape[0])] # Standard
-            rmsd_2emb_1embrot = [common.rmsd(df2EmbeddedDF.iloc[i].values, df1EmbeddedRotatedDF.iloc[i].values) for i in range(df2.shape[0])] # Nodecode
-            rmsd_2embdec_1embrotdec = [common.rmsd(df2EmbeddedDecoded.iloc[i].values, df1EmbeddedRotatedDecoded.iloc[i].values) for i in range(df2.shape[0])]
+            rmsd_2raw_1embrotdec = [common.rmsd(df2.iloc[i].values, df1EmbeddedRotatedDecoded_heldout.iloc[i].values) for i in range(df2.shape[0])] # Standard
+            rmsd_2emb_1embrot = [common.rmsd(df2EmbeddedDF.iloc[i].values, df1EmbeddedRotatedDF_heldout.iloc[i].values) for i in range(df2.shape[0])] # Nodecode
+            rmsd_2embdec_1embrotdec = [common.rmsd(df2EmbeddedDecoded.iloc[i].values, df1EmbeddedRotatedDecoded_heldout.iloc[i].values) for i in range(df2.shape[0])]
             rmsd_2raw_2embdec = [common.rmsd(df2.iloc[i].values, df2EmbeddedDecoded.iloc[i].values) for i in range(df2.shape[0])]
 
             beta_rmsd_results[beta][name] = pd.DataFrame({

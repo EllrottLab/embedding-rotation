@@ -21,7 +21,7 @@ def get_args():
     parser.add_argument("-d", "--dim", type=int, default=512, help="Model Size to Load (Default:512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
     parser.add_argument("-t", "--transformation", type=str, default="meth>rppa", choices = ["meth>rppa", "rppa>meth", "both"] ,help="Cross cohort transformation (meth>rppa, rppa>meth, or both)")
-    parser.add_argument("-o", "--outfile", type=str, default="../results/transformation_cross_modality_prediction.csv", help="Path to CSV file to write output to with 'transformation' to be replaced with transformation direction.")
+    parser.add_argument("-o", "--outfile", type=str, default="../results/cross_modality/transformation_cross_modality_prediction.csv", help="Path to CSV file to write output to with 'transformation' to be replaced with transformation direction.")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
     return parser.parse_args()
 
@@ -79,10 +79,19 @@ def generate_predictions(direction,
         targetDF = rppa
         targetDF_emb = rppa_embedded
 
+    tissue_splits = {}
+    held_out = pd.Index([])
+    for t in tissues:
+        curSet = tissueMap[tissueMap == t].index
+        tTrain, tTest = train_test_split(curSet, test_size=0.2, random_state=123)
+        tissue_splits[t] = (curSet, tTrain, tTest)
+        held_out = held_out.union(tTest)
+
     np.random.seed(123)
-    c = np.random.choice(len(isect), num_anchors, replace=False)
-    R_to_rna, k_to_rna = procrustes_scale(sourceEmbDF.loc[isect[c]], rna_embedded.loc[isect[c]])
-    R_from_rna, k_from_rna = procrustes_scale(rna_embedded.loc[isect[c]], targetDF_emb.loc[isect[c]])
+    anchor_pool = isect.difference(held_out)
+    anchor_samples = np.random.choice(anchor_pool, num_anchors, replace=False)
+    R_to_rna, k_to_rna = procrustes_scale(sourceEmbDF.loc[anchor_samples], rna_embedded.loc[anchor_samples])
+    R_from_rna, k_from_rna = procrustes_scale(rna_embedded.loc[anchor_samples], targetDF_emb.loc[anchor_samples])
 
     with torch.no_grad():
         rna = (sourceEmbDF.dot(R_to_rna)) * k_to_rna  # Rotated into target latent space
@@ -103,45 +112,36 @@ def generate_predictions(direction,
     tissue_bas_source = []
     tissue_bas_benchmark = []
     tissue_bas_emb = []
-    tissue_bas_row2 = []
 
     for t in tissues:
-        curSet = tissueMap[tissueMap == t].index
-
-        tTrain, tTest = train_test_split(
-            curSet, test_size=0.2, random_state=123)
+        _, tTrain, tTest = tissue_splits[t]
 
         clf_source = RandomForestClassifier(random_state=123)
         clf_source.fit(sourceEmbDF.loc[tTrain], tcgaTypes[tTrain])
-        tissue_bas_source.append(float(balanced_accuracy_score(
-            tcgaTypes[tTest], clf_source.predict(sourceEmbDF.loc[tTest]))))
-        pred_df.loc[curSet, "Source"] = clf_source.predict(sourceEmbDF.loc[curSet])
+        source_test_preds = clf_source.predict(sourceEmbDF.loc[tTest])
+        tissue_bas_source.append(float(balanced_accuracy_score(tcgaTypes[tTest], source_test_preds)))
+        pred_df.loc[tTest, "Source"] = source_test_preds
 
         clf = RandomForestClassifier(random_state=123)
         clf.fit(targetDF.loc[tTrain], tcgaTypes[tTrain])
         tissue_bas_benchmark.append(float(balanced_accuracy_score(
             tcgaTypes[tTest], clf.predict(targetDF.loc[tTest]))))
-        pred_df.loc[curSet, "Decoded"] = clf.predict(xTestTransform.loc[curSet])
+        pred_df.loc[tTest, "Decoded"] = clf.predict(xTestTransform.loc[tTest])
 
         clfrna = RandomForestClassifier(random_state=123)
         clfrna.fit(rna_embedded.loc[tTrain], tcgaTypes[tTrain])
         tissue_bas_emb.append(float(balanced_accuracy_score(
             tcgaTypes[tTest], clfrna.predict(rna_embedded.loc[tTest]))))
-        pred_df.loc[curSet, "Embedded"] = clfrna.predict(xTestRNA.loc[curSet])
-
-        tissue_bas_row2.append(float(balanced_accuracy_score(
-            tcgaTypes[curSet], pred_df.loc[curSet, "Embedded"]))) #?
+        pred_df.loc[tTest, "Embedded"] = clfrna.predict(xTestRNA.loc[tTest])
 
     benchmark_ba_source = float(np.mean(tissue_bas_source))
     benchmark_ba = float(np.mean(tissue_bas_benchmark))
     benchmark_ba_emb = float(np.mean(tissue_bas_emb))
-    row2_ba = float(np.mean(tissue_bas_row2))
 
     stats: dict[str, object] = {
         "benchmark_ba_source": benchmark_ba_source,
         "benchmark_ba": benchmark_ba,
-        "benchmark_ba_emb": benchmark_ba_emb,
-        "row2_ba": row2_ba}
+        "benchmark_ba_emb": benchmark_ba_emb}
 
     embeddings = {
         "sourceRotated": xTestRNA,
@@ -152,6 +152,7 @@ def generate_predictions(direction,
 
 def __main__():
     args = get_args()
+    os.makedirs(os.path.dirname(args.outfile), exist_ok=True)
     device = get_device()
     dtype = torch.float32
 

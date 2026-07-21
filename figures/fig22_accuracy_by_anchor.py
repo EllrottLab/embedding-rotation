@@ -15,10 +15,13 @@ from common import outfile_save
 def get_args():
     parser = argparse.ArgumentParser(description="Add later")
     parser.add_argument("-j", "--jsonpath", type=str, default="../results/gene_split/tcga_genesplit_alignment_learning_curve.json", help="Path to the json files output from genesplit_alignment_learning_curve.py (Ex: ../results/tcga_genesplit_alignment_learning_curve.json).")
-    parser.add_argument("-o", "--outfile", type=str, default="../figures/fig22_accuracy_by_anchor.svg", help="Path to save the figure or None to skip.(Ex: ../figures/fig22_accuracy_by_anchor.svg).")
+    parser.add_argument("-o", "--outfile", type=str, default=None, help="Path to save the figure or None to skip. Default: '../figures/fig22_accuracy_by_anchor.svg', or './fig31.svg' with --grid.")
     parser.add_argument("-d", "--dim", type=int, default=None, help="Latent dimension to focus plot on (default: None, no highlight).")
-    parser.add_argument("-y", "--ylim", nargs=2, type=float, default=[0.375, 0.75], help="Y-axis limits as two floats, low high (Default: 0.375 0.75).")
+    parser.add_argument("-y", "--ylim", nargs=2, type=float, default=None, help="Y-axis limits as two floats, low high. Default: 0.375 0.75, or 0.4 0.84 with --grid.")
     parser.add_argument("--savestats", action="store_true", help="Save the stats output from prepare_data (default: No Save).")
+    parser.add_argument("--grid", action="store_true", help="Produce the Figure 3.1 2x2 grid (TCGA<->METABRIC x All/BRCA) instead of the single-panel Figure 2.2 plot.")
+    parser.add_argument("-r", "--resultsdir", type=str, default="../results/cross_cohort", help="(--grid) Directory containing <tcga>meta,meta>tcga>_alignment_learning_curve[_brca].json from metabric_alignment_learning_curve.py (default: ../results/cross_cohort).")
+    parser.add_argument("--dims", nargs=4, type=int, default=[1024, 1024, 768, 128], help="(--grid) Per-panel highlight dims, in order: tcga-meta, tcga-meta-brca, meta-tcga, meta-tcga-brca (default: 1024 1024 768 128).")
     return parser.parse_args()
 
 def load_learning_curve(jsonpath: str):
@@ -150,9 +153,35 @@ def create_figure_grid(panels, row_labels, col_labels, ylim: list = [0.375, 0.75
 
 def main():
     args = get_args()
-    dim_mean_anchor, ovr_mean_anchor, benchmark_ba = prepare_data_22(jsonpath=args.jsonpath, savestats=args.savestats)
-    df = dim_mean_anchor
-    create_figure(df, outfile=args.outfile, benchmark_ba=benchmark_ba, dim=args.dim, ylim=args.ylim)
+    if args.grid:
+        # get_rootname() strips at "_alignment_learning_curve", so the plain and _brca
+        # variants of the same direction share a rootname; pass explicit statpaths so
+        # --savestats doesn't have the brca run silently overwrite the non-brca one.
+        tcga_meta, _, tcga_meta_ba = prepare_data_22(jsonpath=f"{args.resultsdir}/tcga>meta_alignment_learning_curve.json", savestats=args.savestats, statpath="../benchmarking_stats/tcga>meta_accuracy_by_anchor.tsv")
+        tcga_meta_brca, _, tcga_meta_brca_ba = prepare_data_22(jsonpath=f"{args.resultsdir}/tcga>meta_alignment_learning_curve_brca.json", savestats=args.savestats, statpath="../benchmarking_stats/tcga>meta_brca_accuracy_by_anchor.tsv")
+        meta_tcga, _, meta_tcga_ba = prepare_data_22(jsonpath=f"{args.resultsdir}/meta>tcga_alignment_learning_curve.json", savestats=args.savestats, statpath="../benchmarking_stats/meta>tcga_accuracy_by_anchor.tsv")
+        meta_tcga_brca, _, meta_tcga_brca_ba = prepare_data_22(jsonpath=f"{args.resultsdir}/meta>tcga_alignment_learning_curve_brca.json", savestats=args.savestats, statpath="../benchmarking_stats/meta>tcga_brca_accuracy_by_anchor.tsv")
+
+        dim_a, dim_a_brca, dim_b, dim_b_brca = args.dims
+        panels = [
+            [{'df': tcga_meta, 'benchmark_ba': tcga_meta_ba, 'dim': dim_a}, {'df': tcga_meta_brca, 'benchmark_ba': tcga_meta_brca_ba, 'dim': dim_a_brca}],
+            [{'df': meta_tcga, 'benchmark_ba': meta_tcga_ba, 'dim': dim_b}, {'df': meta_tcga_brca, 'benchmark_ba': meta_tcga_brca_ba, 'dim': dim_b_brca}],
+        ]
+        create_figure_grid(
+            panels=panels,
+            row_labels=['TCGA to METABRIC', 'METABRIC to TCGA'],
+            col_labels=['All Cancer Types', 'BRCA Subset'],
+            ylim=args.ylim if args.ylim is not None else [0.4, 0.84],
+            outfile=args.outfile if args.outfile is not None else "./fig31.svg")
+    else:
+        dim_mean_anchor, ovr_mean_anchor, benchmark_ba = prepare_data_22(jsonpath=args.jsonpath, savestats=args.savestats)
+        df = dim_mean_anchor
+        create_figure(
+            df,
+            outfile=args.outfile if args.outfile is not None else "../figures/fig22_accuracy_by_anchor.svg",
+            benchmark_ba=benchmark_ba,
+            dim=args.dim,
+            ylim=args.ylim if args.ylim is not None else [0.375, 0.75])
 
 if __name__ == "__main__":
     main()
