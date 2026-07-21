@@ -16,7 +16,7 @@ def get_args():
     parser = argparse.ArgumentParser(description="Add later")
     parser.add_argument("-j", "--jsonpath", type=str, default="../results/gene_split/tcga_genesplit_alignment_learning_curve.json", help="Path to the json files output from genesplit_alignment_learning_curve.py (Ex: ../results/tcga_genesplit_alignment_learning_curve.json).")
     parser.add_argument("-o", "--outfile", type=str, default=None, help="Path to save the figure or None to skip. Default: '../figures/fig22_accuracy_by_anchor.svg', or './fig31.svg' with --grid.")
-    parser.add_argument("-d", "--dim", type=int, default=512, help="Latent dimension to focus plot on (default: 512).")
+    parser.add_argument("-d", "--dim", type=int, default=None, help="Latent dimension to focus plot on (default: None, no highlight).")
     parser.add_argument("-y", "--ylim", nargs=2, type=float, default=None, help="Y-axis limits as two floats, low high. Default: 0.375 0.75, or 0.4 0.84 with --grid.")
     parser.add_argument("--savestats", action="store_true", help="Save the stats output from prepare_data (default: No Save).")
     parser.add_argument("--grid", action="store_true", help="Produce the Figure 3.1 2x2 grid (TCGA<->METABRIC x All/BRCA) instead of the single-panel Figure 2.2 plot.")
@@ -42,7 +42,7 @@ def load_learning_curve(jsonpath: str):
 def get_rootname(jsonpath: str) -> str:
     return os.path.basename(jsonpath).split("_alignment_learning_curve")[0]
 
-def prepare_data_22(jsonpath: str = "../results/tcga_genesplit_alignment_learning_curve.json", savestats: bool = False, statpath = None):
+def prepare_data_22(jsonpath: str = "../results/gene_split/tcga_genesplit_alignment_learning_curve.json", savestats: bool = False, statpath = None):
     '''Prepares data for Figure 2.2 and 3.1 by creating a df containing the mean BA for each dim by number of anchors and a df containing the overall mean BA by number of anchors.'''
     acc_by_anchor, benchmark_ba = load_learning_curve(jsonpath)
 
@@ -141,10 +141,10 @@ def create_figure_grid(panels, row_labels, col_labels, ylim: list = [0.375, 0.75
         fig.text(row_label_x, (pos.y0 + pos.y1) / 2, row_label, size=14, ha='center', va='center', rotation=90)
 
     grid_ycenter = (topleft_pos.y1 + botleft_pos.y0) / 2
-    fig.text(0.015, grid_ycenter, "Subtype Recognition (Mean BA)", size=14, ha='center', va='center', rotation=90)
+    fig.text(0.015, grid_ycenter, "Subtype Recognition (Mean BA)", size=14, ha='center', va='center', rotation=90,  fontweight='bold')
 
     grid_xcenter = (botleft_pos.x0 + botright_pos.x1) / 2
-    fig.text(grid_xcenter, 0.09, "Anchors", size=14, ha='center', va='center')
+    fig.text(grid_xcenter, 0.09, "Anchors", size=14, ha='center', va='center',  fontweight='bold')
 
     handles = build_legend(dim_colors)
     fig.legend(handles=handles, title='Latent Dim', loc='lower center', bbox_to_anchor=(0.5, 0.02), ncol=len(handles))

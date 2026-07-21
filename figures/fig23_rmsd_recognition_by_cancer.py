@@ -20,7 +20,7 @@ import urllib.request
 def get_args():
     parser = argparse.ArgumentParser(description="Add Later")
     parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512, 768, 1024, 1280).")
-    parser.add_argument("-r", "--resultsdir", type=str, default="../results", help="Directory containing json and tsv result files (Ex: ../results).")
+    parser.add_argument("-r", "--resultsdir", type=str, default="../results/gene_split/", help="Directory containing json and tsv result files (Ex: ../results).")
     parser.add_argument("-o", "--outfile", type=str, default="../figures/fig23_rmsd_recognition_by_cancer.svg", help="Path to save the figure (default: None -> No Save).")
     parser.add_argument("-m", "--metric", type=str, default="f1", help="Metric to evaluate for recognition (Currently: f1, recall).")
     parser.add_argument("-s", "--s4path", type=str, default="../data/S4.csv", help="Path to Table S4 CSV (Ex: ../data/S4.csv).")
@@ -87,7 +87,7 @@ def get_cancer_datatypes(s4path: str = "../data/S4.csv"):
 
 def prepare_data_23(
         dims:list = [1024],
-        resultsdir:str = "../results",
+        resultsdir:str = "../results/gene_split",
         jsonbase:str = "tcga_genesplit",
         tsvbase:str = "tcga_genesplit_rmsd",
         metric:str = "f1",

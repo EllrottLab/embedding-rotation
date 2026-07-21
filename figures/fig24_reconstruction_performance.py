@@ -12,7 +12,7 @@ from common import outfile_save
 def get_args():
     parser = argparse.ArgumentParser(description="Add Later")
     parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280],help="Latent dimensions to evaluate.")
-    parser.add_argument("-t", "--tsvpath", type=str, default="../results/tcga_genesplit_gene_reconstruction.{d}.tsv",help="Reconstruction tsv path (use {d} for dim).")
+    parser.add_argument("-t", "--tsvpath", type=str, default="../results/gene_split/tcga_genesplit_gene_reconstruction.{d}.tsv",help="Reconstruction tsv path (use {d} for dim).")
     parser.add_argument("-o", "--outfile", type=str, default="../figures/fig24_reconstruction_performance.svg", help="Path to save the figure.")
     return parser.parse_args()
 
@@ -48,11 +48,7 @@ def create_figure_24(
         outfile = None, #"../figures/fig24_reconstruction_performance.svg",
         color: str = "#aaaaaa"):
     
-    '''
-    Creates a sortd bar chart of per-gene reconstruction difference as described in README.md 2.4.
-        - result: DataFrame from prepare_data_24
-        - outfile: Path to save figure (default: None -> No Save)
-    '''
+    '''Creates a sortd bar chart of per-gene reconstruction difference as described in README.md 2.4.'''
 
     sorted_df = result.sort_values("delta")
     x = np.arange(len(sorted_df))

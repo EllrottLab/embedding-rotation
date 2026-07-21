@@ -26,7 +26,7 @@ def get_args():
     parser.add_argument("-m", "--models_dir", type=str, default="../models/genesplit", help="Path to models/data directory")
     parser.add_argument("-s", "--seeds", nargs="+", type=int, default=[42, 123, 456, 789, 101112], help="Seeds to evaluate (Ex: 123 456).")
     parser.add_argument("-a", "--anchors", type=int, default=400, help="Number of anchors to use for Procrustes alignment (default: 400).")
-    parser.add_argument("-o", "--output_dir", type=str, default="../results/genesplit", help="Directory to save results (default: ../results).")
+    parser.add_argument("-o", "--output_dir", type=str, default="../results/gene_split", help="Directory to save results (default: ../results).")
     return parser.parse_args()
 
 def scalar_k(X, Y, R):
