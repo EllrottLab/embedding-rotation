@@ -23,7 +23,7 @@ def get_args():
     parser.add_argument("-m", "--models_dir", type=str, default="../models", help="Path to models/data directory")
     parser.add_argument("-t", "--transformation", type=str, default="tcga>meta", help="Cross cohort transformation (tcga>meta, meta>tcga, or both)")
     parser.add_argument("-rp", "--repeats", type=int, default=10, help="Number of repeats (anchor sampling).")
-    parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 5)) + list(range(100, 950, 50))), help="List of anchor counts to evaluate (Ex: 10, 15, 20, ..., 100, 150, ..., 1000).")
+    parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 10)) + list(range(100, 1001, 100))), help="List of anchor counts to evaluate, log-scaled (Ex: 10, 20, ..., 100, 200, ..., 1000).")
     parser.add_argument("-sr", "--save_rotation", type=bool, default=False, help="Whether to save the computed rotation matrices in the output JSON (Consumes Memory - Not Reccomended).")
     parser.add_argument("-se", "--seed", type=int, default=42, help="Random seed for reproducibility of anchor sampling.")
     parser.add_argument("-o", "--outfile", type=str, default="../results/cross_cohort/transformation_alignment_learning_curve.json", help="Path to JSON file to write output to with 'transformation' to be replaced with transformation direction.")
@@ -95,13 +95,18 @@ def run_anchor_experiment(direction,
             sourceSamples = mbSamples
 
         rows = []
-        with torch.no_grad(): # Need to polish names, this works but is misleading...
+        with torch.no_grad(): # Need to polish names
             fromTensor = dataframe_tensor(sourceDF, device=device, dtype=dtype)
             toTensor = dataframe_tensor(targetDF, device=device, dtype=dtype)
             fromEncoded = tensor_dataframe(sourceModel.encoder(fromTensor)[2], index=sourceDF.index)
             toEncoded = tensor_dataframe(targetModel.encoder(toTensor)[2], index=targetDF.index)
 
-        for count in tqdm(args.experiment_range):
+        anchor_range = [c for c in args.experiment_range if c <= len(sourceAlign)]
+        skipped_range = [c for c in args.experiment_range if c > len(sourceAlign)]
+        if skipped_range:
+            print(f"Skipping anchor counts exceeding the available alignment pool ({len(sourceAlign)} pairs): {skipped_range}")
+
+        for count in tqdm(anchor_range):
             for repeat_idx in range(args.repeats):
                 c = np.random.choice(len(sourceAlign), count, replace=False)
                 R, k = procrustes_scale(fromEncoded.loc[sourceAlign[c]], toEncoded.loc[targetAlign[c]])
@@ -125,6 +130,23 @@ def run_anchor_experiment(direction,
                         "rotation": R.tolist() if args.save_rotation else None})
 
                 del fromRotateTensor, transform
+
+        print(f"Running All-Points Ceiling for {direction}...")
+        R, k = procrustes_scale(fromEncoded.loc[sourceAlign], toEncoded.loc[targetAlign])
+        fromRotateTensor = dataframe_tensor(
+            (fromEncoded.dot(R)) * k, device=device, dtype=dtype)
+        transform = tensor_dataframe(
+            targetModel.decoder(fromRotateTensor), index=sourceDF.index, columns=targetDF.columns)
+
+        rows.append({
+            "dim": dim,
+            "num_anchors": "all",
+            "repeat": None,
+            "fold": None,
+            "ba": None,
+            "rmsd": float(common.rmsd(transform.loc[sourceAlign].values, targetDF.loc[targetAlign].values)),
+            "rotation": R.tolist() if args.save_rotation else None})
+        del fromRotateTensor, transform
 
         print(f"Completed Dimension {dim} Saving Results...")
         results[str(dim)] = {"no-seed": rows}

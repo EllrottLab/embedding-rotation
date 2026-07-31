@@ -7,12 +7,12 @@ import matplotlib.pyplot as plt
 import os
 import sys
 sys.path.append(os.path.abspath(".."))
-from common import outfile_save
+from common import outfile_save, get_plot_options, set_ylabel_margin
 
 def get_args():
     parser = argparse.ArgumentParser(description="Add Later")
     parser.add_argument("-r", "--resultsdir", default = "../results/cross_modality/", help = "Path for results directory (Default: '../results/cross_modality/').")
-    parser.add_argument("-o", "--outfile", default="./fig42_ffnn_comparison.svg", help="Output path for figure (None -> No Save).")
+    parser.add_argument("-o", "--outfile", default="./svgs/fig42_ffnn_comparison.svg", help="Output path for figure (None -> No Save).")
     parser.add_argument("--savestats", action="store_true", help="Save the comparison stats as TSV (flag).")
     return parser.parse_args()
 
@@ -39,8 +39,13 @@ def create_figure_42(resultsdir, outfile, savestats=False):
         resultsdir = "../results/cross_modality/"
 
     color_rot = "#1f77b4"
-    color_nn  = "#ff7f0e"
+    color_nn  = "#f669b3"
     color_bm  = "#000000"
+
+    FS_LABEL  = plt.rcParams["axes.labelsize"]
+    FS_TITLE  = plt.rcParams["axes.titlesize"]
+    FS_TICK   = plt.rcParams["xtick.labelsize"]
+    FS_LEGEND = plt.rcParams["legend.fontsize"]
 
     rppa_rot = pd.read_csv(f"{resultsdir}/stats.rppa_rot.tsv", sep="\t")
     rna_rot  = pd.read_csv(f"{resultsdir}/stats.rna_rot.tsv", sep="\t")
@@ -101,24 +106,30 @@ def create_figure_42(resultsdir, outfile, savestats=False):
     pad = (ymax - ymin) * 0.05
     ylims = (ymin - pad, ymax + pad)
 
-    fig, (ax_rppa, ax_rna) = plt.subplots(1, 2, figsize=(9.75, 4.5), sharey=True, gridspec_kw={"wspace": 0})
+    opts = get_plot_options()
+    MARGIN = opts["ylabel_margin"] + 0.1  # cross-modality figures sit 0.1in farther out than the shared baseline
+    FIG_WIDTH = MARGIN + opts["fullwidth"]  # matches fig23/fig41's own canvas width
+    PANEL_W = opts["fullwidth"] / 2  # total 2-panel plot-box is fullwidth; each panel is half of that
+    PLOT_H = 2.0  # fullwidth height, rounded up to the nearest quarter inch
+
+    fig, (ax_rppa, ax_rna) = plt.subplots(1, 2, figsize=(FIG_WIDTH, 4.5), sharey=True, gridspec_kw={"wspace": 0})
 
     for ax, rot_mean, rot_se, nn_mean, nn_se, bm_max, title in [
-        (ax_rppa, rppa_rot_mean, rppa_rot_se, rppa_nn_mean, rppa_nn_se, rppa_bm_max, "RNA → RPPA"),
-        (ax_rna,  rna_rot_mean,  rna_rot_se,  rna_nn_mean,  rna_nn_se,  rna_bm_max,  "RPPA → RNA")]:
+        (ax_rppa, rppa_rot_mean, rppa_rot_se, rppa_nn_mean, rppa_nn_se, rppa_bm_max, "RNA to RPPA"),
+        (ax_rna,  rna_rot_mean,  rna_rot_se,  rna_nn_mean,  rna_nn_se,  rna_bm_max,  "RPPA to RNA")]:
         rot_max = rot_mean.max()
-        ax.plot(anchors, rot_mean.loc[anchors], color=color_rot, linewidth=1.5, zorder=5, label=f"Rotation ({rot_max:.3f})")
+        ax.plot(anchors, rot_mean.loc[anchors], color=color_rot, linewidth=1.5, zorder=5, label=f"Rotation")
         ax.fill_between(anchors, (rot_mean - rot_se).loc[anchors], (rot_mean + rot_se).loc[anchors], color=color_rot, alpha=0.2, edgecolor="none", zorder=3)
 
         if nn_by_anchors:
             nn_max = nn_mean.max()
-            ax.plot(anchors, nn_mean.loc[anchors], color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN ({nn_max:.3f})")
+            ax.plot(anchors, nn_mean.loc[anchors], color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN")
             ax.fill_between(anchors, (nn_mean - nn_se).loc[anchors], (nn_mean + nn_se).loc[anchors], color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
         else:
-            ax.axhline(y=nn_mean, color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN ({nn_mean:.3f})")
+            ax.axhline(y=nn_mean, color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN")
             ax.axhspan(nn_mean - nn_se, nn_mean + nn_se, color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
 
-        ax.axhline(y=bm_max, color=color_bm, linewidth=1.5, zorder=4, linestyle="--", label=f"Max Achieved BA ({bm_max:.3f})")
+        ax.axhline(y=bm_max, color=color_bm, linewidth=1.5, zorder=4, linestyle="--", label=f"Ceiling BA")
 
         nn_y = nn_mean.loc[anchors].values if nn_by_anchors else np.full(len(anchors), nn_mean)
         crossing = find_intersection(anchors, rot_mean.loc[anchors].values, nn_y)
@@ -126,21 +137,35 @@ def create_figure_42(resultsdir, outfile, savestats=False):
             x_cross, y_cross = crossing
             ax.scatter([x_cross], [y_cross], color="black", s=25, zorder=6, edgecolor="white", linewidth=0.8)
             ax.annotate(f"n={x_cross:.0f}", xy=(x_cross, y_cross), xytext=(8, -12),
-                        textcoords="offset points", ha="left", va="top", fontsize=9, zorder=6)
+                        textcoords="offset points", ha="left", va="top", fontsize=FS_TICK, zorder=6)
 
         ax.set_ylim(ylims)
-        ax.set_xlabel("Anchors or Training Set Size", fontsize=14)
+        ax.set_xlabel("Anchors or Training Set Size", fontsize=FS_LABEL)
         if ax is ax_rppa:
-            ax.set_ylabel("Subtype Recognition (Mean BA)", fontsize=14)
+            ax.set_ylabel("Subtype Recognition (Mean BA)", fontsize=FS_LABEL)
         else:
             ax.tick_params(labelleft=False, left=False)
             ax.spines["left"].set_visible(False)
-        ax.set_title(title, fontsize=14)
-        ax.tick_params(axis="both", labelsize=12)
+        ax.set_title(title, fontsize=FS_TITLE)
+        ax.tick_params(axis="both", labelsize=FS_TICK)
         ax.grid(axis="y", color="lightgrey", alpha=0.5)
-        ax.legend(fontsize=10, loc="upper center", bbox_to_anchor=(0.5, -0.25), ncol=1, frameon=False)
+        ax.legend(fontsize=FS_LEGEND, loc="upper center", bbox_to_anchor=(0.5, -0.625), ncol=1, frameon=False)
 
     fig.tight_layout()
+    fig_w, fig_h = fig.get_size_inches()
+    pos = ax_rppa.get_position()
+    top_margin_in = (1 - pos.y1) * fig_h
+    bottom_margin_in = pos.y0 * fig_h
+    new_fig_h = top_margin_in + PLOT_H + bottom_margin_in
+
+    left = MARGIN / fig_w
+    right = left + opts["fullwidth"] / fig_w
+    top = 1 - top_margin_in / new_fig_h
+    bottom = bottom_margin_in / new_fig_h
+
+    fig.set_size_inches(fig_w, new_fig_h)
+    fig.subplots_adjust(left=left, right=right, top=top, bottom=bottom, wspace=0)
+    set_ylabel_margin(ax_rppa, PANEL_W, side="left")
 
     outfile_save(fig, outfile)
 

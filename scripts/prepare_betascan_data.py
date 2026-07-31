@@ -1,4 +1,5 @@
 #!/usr/bin/env python
+
 import json
 import pandas as pd
 import numpy as np
@@ -9,7 +10,6 @@ import common
 import torch
 import argparse
 from pathlib import Path
-
 from embkit import dataframe_tensor, get_device
 from embkit import factory
 from embkit.align import procrustes_scale
@@ -34,7 +34,7 @@ def get_args():
 def main():
     args = get_args()
     dim = args.dim
-    os.makedirs(BASEDIR / args.output_dir, exist_ok=True) # Make sure a results exists
+    os.makedirs(BASEDIR / args.output_dir, exist_ok=True)
     tcgaTypes = common.load_tcga_types() # Load Once
 
     mapping = {}
@@ -66,9 +66,8 @@ def main():
         tcgaTypes = tcgaTypes[isect]
         tissueMap = tcgaTypes.map(lambda x:x.split("_")[0])
         tissues = tissueMap.unique()
-        full_pool = df1.index  # aligned with df1Embedded/df2Embedded row order
+        full_pool = df1.index 
 
-        # Split each tissue into train/test up front, so anchors can be drawn from each fold's training samples.
         n_splits = 5 # KICH 5 Sample
         folds_by_tissue = {}
         train_pool_by_fold = [pd.Index([]) for _ in range(n_splits)]
@@ -108,13 +107,10 @@ def main():
                 with torch.no_grad():
                     df1_rotated_decoded_frames.append(pd.DataFrame(model2.decoder(rotated).cpu().numpy(), index=df1.index, columns=df2.columns))
 
-            # Held-out RMSD inputs: no sample's RMSD is ever computed from a rotation that used it as an anchor.
             df1EmbeddedRotatedDF_heldout = pd.concat(
-                [df1_rotated_frames[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]
-            ).loc[df1.index]
+                [df1_rotated_frames[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]).loc[df1.index]
             df1EmbeddedRotatedDecoded_heldout = pd.concat(
-                [df1_rotated_decoded_frames[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]
-            ).loc[df1.index]
+                [df1_rotated_decoded_frames[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]).loc[df1.index]
 
             with torch.no_grad():
                 df1EmbeddedDecoded = pd.DataFrame(model1.decoder(df1Embedded).cpu().numpy(), index=df1.index, columns=df1.columns)

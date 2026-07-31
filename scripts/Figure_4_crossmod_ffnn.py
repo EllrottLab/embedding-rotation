@@ -25,7 +25,7 @@ def get_args():
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
     parser.add_argument("-s", "--seeds", nargs="+", type=int, default=[42,123,456,789,101112], help="List of random seeds for reproducibility of anchor sampling and RF training.")  # Matches gene_split - we are splitting data on a single dataset
     parser.add_argument("-rp", "--repeats", type=int, default=10, help="Number of repeats (anchor sampling).")  # Matches repeats from cross-cohort and gene_split
-    parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 5)) + list(range(100, 950, 50)) + list(range(1000, 2001, 100)) + [3000, 4000]), help="List of anchor counts to evaluate (Ex: 10, 15, 20, ..., 100, 150, ..., 900, 1000, 1100, ..., 2000, 3000, 4000).")
+    parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 10)) + list(range(100, 1001, 100)) + list(range(2000, 4001, 1000))), help="List of anchor counts to evaluate, log-scaled (Ex: 10, 20, ..., 100, 200, ..., 1000, 2000, 3000, 4000).")
     parser.add_argument("-o", "--output_dir", type=str, default="../results/cross_modality/", help="Directory to save results (default: ../results).")
     return parser.parse_args()
 
@@ -50,6 +50,7 @@ def main():
     dim = int(args.dim)
     models_dir = args.models_dir
 
+    print("Loading Data and Computing Alignment...")
     rna_df_norm = common.load_tcga_rna()
     rppa_df_norm = common.load_tcga_rppa()
 
@@ -69,6 +70,7 @@ def main():
         Layer(rna_df_norm.shape[1]) # RNA Feature Count
     ])
 
+    print(f"Loading Models for {dim} Latent Dims...")
     rna_model = factory.load(f"{models_dir}/tcga.rna_tumor.{dim}.model", device=device, dtype=dtype)
     rna_model.to(device)
     rna_model.eval()
@@ -80,6 +82,23 @@ def main():
         rna_embedded = rna_model.encode(rna_df_tensor)
         rppa_embedded = rppa_model.encode(rppa_df_tensor)
 
+    print("Computing All-Points Ceiling (every sample as anchor)...")
+    rna_rppa_R_all, rna_rppa_k_all = procrustes_scale(rna_embedded.cpu().numpy(), rppa_embedded.cpu().numpy())
+    rppa_rna_R_all, rppa_rna_k_all = procrustes_scale(rppa_embedded.cpu().numpy(), rna_embedded.cpu().numpy())
+    rna_rppa_rot_all = torch.matmul(rna_embedded, torch.tensor(rna_rppa_R_all, dtype=dtype).to(device)) * torch.tensor(rna_rppa_k_all, dtype=dtype).to(device)
+    rppa_rna_rot_all = torch.matmul(rppa_embedded, torch.tensor(rppa_rna_R_all, dtype=dtype).to(device)) * torch.tensor(rppa_rna_k_all, dtype=dtype).to(device)
+
+    with torch.no_grad():
+        rppa_rot_all_out = pd.DataFrame(rppa_model.decoder(rna_rppa_rot_all).cpu().numpy(), index=sample_isect, columns=rppa_df_norm.columns)
+        rna_rot_all_out = pd.DataFrame(rna_model.decoder(rppa_rna_rot_all).cpu().numpy(), index=sample_isect, columns=rna_df_norm.columns)
+
+    all_points_rmsd = pd.DataFrame({
+        "direction": ["rna>rppa", "rppa>rna"],
+        "rmsd": [
+            common.rmsd(rppa_df_norm.loc[sample_isect].values, rppa_rot_all_out.values),
+            common.rmsd(rna_df_norm.loc[sample_isect].values, rna_rot_all_out.values)]})
+    all_points_rmsd.to_csv(f"{outdir}stats.all_points_rmsd.tsv", sep="\t", index=False)
+
     rppa_rot_m = {}
     rna_rot_m = {}
     rppa_nn_m = {}
@@ -89,16 +108,19 @@ def main():
     tcga_types = common.load_tcga_types()
     cancers = tcga_types.map(lambda x:x.split("_")[0]).unique()
 
-    for rand_seed in args.seeds:
+    for snum, rand_seed in enumerate(args.seeds):
+        print(f"Running Experiment for Seed {rand_seed} ({snum+1}/{len(args.seeds)})")
         np.random.seed(rand_seed)
         torch.manual_seed(rand_seed)
         torch.cuda.manual_seed_all(rand_seed)
 
         rppa_cls = {}
         rna_cls = {}
-        test_indices = {} # For Baseline Performance, and holdout
-        train_indices = {} # For anchor sampling pool per fold
+        test_indices = {}
+        train_indices = {}
+        print("Training Classifiers per tissue with 10-fold cross-validation...")
         for c in cancers:
+            print(f"\tTraining classifiers for tissue: {c}")
             c_samples = sample_isect.intersection( tcga_types.index[ tcga_types.str.startswith(c) ] )
 
             rppa_cls_folds, rna_cls_folds, test_idx_folds, train_idx_folds = [], [], [], []
@@ -128,6 +150,7 @@ def main():
                 pool = pool.union(train_indices[c][fold_idx])
             train_pool_by_fold.append(pool)
 
+        print("Running Anchor Experiment...")
         for anchors in args.experiment_range:
             for repeat_idx in range(args.repeats): # Repeats, matching cross-cohort and gene_split
                 for fold_idx in range(10):
@@ -180,6 +203,7 @@ def main():
                         rna_nn_tt["correlation"] = rna_nn_cor
                         rna_nn_m[c, anchors, repeat_idx, fold_idx, rand_seed] = rna_nn_tt
 
+    print("Completed All Seeds. Saving Results...")
     rppa_rot_mdf = pd.DataFrame(rppa_rot_m).T
     rppa_rot_mdf.index = rppa_rot_mdf.index.set_names(["cancer", "anchors", "repeat", "fold", "seed"])
     rppa_rot_mdf = rppa_rot_mdf.sort_values("f1")

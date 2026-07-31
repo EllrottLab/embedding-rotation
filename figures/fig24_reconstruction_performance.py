@@ -10,18 +10,17 @@ sys.path.append(os.path.abspath(".."))
 from common import outfile_save
 
 def get_args():
-    parser = argparse.ArgumentParser(description="Add Later")
+    parser = argparse.ArgumentParser(description="Prepares a DataFrame of per-gene mean reconstruction and difference from mean (Across all dims).")
     parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280],help="Latent dimensions to evaluate.")
-    parser.add_argument("-t", "--tsvpath", type=str, default="../results/gene_split/tcga_genesplit_gene_reconstruction.{d}.tsv",help="Reconstruction tsv path (use {d} for dim).")
-    parser.add_argument("-o", "--outfile", type=str, default="../figures/fig24_reconstruction_performance.svg", help="Path to save the figure.")
+    parser.add_argument("-t", "--tsvpath", type=str, default="../results/gene_split/tcga_genesplit_gene_reconstruction.{d}.tsv", help="Reconstruction tsv path (use {d} for dim, default: ../results/gene_split/tcga_genesplit_gene_reconstruction.{d}.tsv).")
     return parser.parse_args()
 
 
 def prepare_data_24(dims: list = [64, 128, 256, 512, 768, 1024, 1280], 
                     tsvpath: str = "../results/tcga_genesplit_gene_reconstruction.{d}.tsv",
-                    savestats: bool = False):
+                    savestats: bool = True):
     
-    '''Prepares data for Figure 2.4. Returns a DataFrame of per-gene mean reconstruction and difference (Across all dims).'''
+    '''Prepares a DataFrame of per-gene mean reconstruction and difference (Across all dims).'''
     all_dims = []
     for dim in dims:
         path = tsvpath.format(d=dim)
@@ -43,39 +42,9 @@ def prepare_data_24(dims: list = [64, 128, 256, 512, 768, 1024, 1280],
 
     return result
 
-def create_figure_24(
-        result: pd.DataFrame,
-        outfile = None, #"../figures/fig24_reconstruction_performance.svg",
-        color: str = "#aaaaaa"):
-    
-    '''Creates a sortd bar chart of per-gene reconstruction difference as described in README.md 2.4.'''
-
-    sorted_df = result.sort_values("delta")
-    x = np.arange(len(sorted_df))
-
-    fig, ax = plt.subplots(figsize=(12, 3.5))
-
-    ax.bar(x, sorted_df["delta"], color=color, width=1.0, linewidth=0)
-    ax.axhline(y=0, color="black", linestyle="--", linewidth=0.8, alpha=0.7, label= "Mean Normalized Reconstruction Error")
-
-    ax.set_axisbelow(True)
-    ax.grid(color="lightgrey", axis="y")
-
-    ymin, ymax = ax.get_ylim()
-    ax.set_ylim(np.floor(ymin / 0.05) * 0.05, np.ceil(ymax / 0.05) * 0.05)
-    ax.set_ylabel("Relative Reconstruction Error", size=14)
-    ax.tick_params(axis='y', labelsize=12)
-    ax.set_xticks([])
-    plt.tight_layout()
-
-    outfile_save(fig, outfile)
-
-    return fig
-
 def main():
     args = get_args()
     result = prepare_data_24(dims=args.dims, tsvpath=args.tsvpath)
-    create_figure_24(result, outfile=args.outfile)
 
 if __name__ == "__main__":
     main()

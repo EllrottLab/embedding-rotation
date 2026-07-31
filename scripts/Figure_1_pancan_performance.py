@@ -107,8 +107,7 @@ def main():
 
             pc_cols = [f"PC{i}" for i in range(df1Embedded.shape[1])]
 
-            # Per-fold df1 -> df2 rotation, anchors drawn only from that fold's training pool, so a
-            # sample's rotation never used it as an anchor when its BA/RMSD is later scored on it.
+            # Per-fold df1 -> df2 rotation, anchors drawn only from that fold's training pool, never anchor when BA/RMSD is scored.
             df1_rotated_decoded_frames = []
             df1_rotated_decoded_frames_scalar = []
             df1_rotated_frames = []
@@ -145,8 +144,8 @@ def main():
             common_kwargs = dict(tissues=tissues, tissueMap=tissueMap, tcgaTypes=tcgaTypes, folds_by_tissue=folds_by_tissue, rand_seed=rand_seed)
             transform_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2, transfer_frames=df1_rotated_decoded_frames, **common_kwargs)
             nodecode_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2Embedded, transfer_frames=df1_rotated_frames, **common_kwargs)
-            set1comp_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df1, transfer_frames=[df1EmbeddedDecoded] * n_splits, **common_kwargs) # Check df1 performance to later compare to df2, then see how df1 to df1EmbeddedDecoded compares to df1
-            set2comp_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2, transfer_frames=[df2EmbeddedDecoded] * n_splits, **common_kwargs) # As long as df1 and df2 performance is similar, Isolate rotation.
+            set1comp_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df1, transfer_frames=[df1EmbeddedDecoded] * n_splits, **common_kwargs)
+            set2comp_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2, transfer_frames=[df2EmbeddedDecoded] * n_splits, **common_kwargs)
             nodecode_scalar_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2Embedded, transfer_frames=df1_rotated_frames_scalar, **common_kwargs)
             transform_scalar_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2, transfer_frames=df1_rotated_decoded_frames_scalar, **common_kwargs)
             
@@ -159,7 +158,6 @@ def main():
             # emb: Embedded (Latent)       #
             # rot: Procrustes Rotatde      #
             # dec: Decoded (Reconstructed) #
-            # own: Own Decoder Used        #
             ################################
     
             rmsd_1raw_1embdec = [common.rmsd(df1.iloc[i].values, df1EmbeddedDecoded.iloc[i].values) for i in range(df1.shape[0])]
@@ -191,14 +189,14 @@ def main():
             rmsd_df_copy['sample'] = rmsd_df_copy.index
             all_rmsd_data.append(rmsd_df_copy)
 
-    final_rmsd_df = pd.concat(all_rmsd_data, ignore_index=True) # RMSD
+    final_rmsd_df = pd.concat(all_rmsd_data, ignore_index=True)
     final_rmsd_df = final_rmsd_df[['dim', 'seed', 'sample', 'rmsd_1raw_1embdec', 'rmsd_2raw_1embrotdec', 'rmsd_2emb_1embrot', 'rmsd_2embdec_1embrotdec', 'rmsd_2raw_2embdec', 'rmsd_2raw_1_embrotdec_scalar', 'rmsd_2emb_1embrot_scalar']]
     
     for dim in dims: # RMSD
         dim_data = final_rmsd_df[final_rmsd_df['dim'] == dim]
         dim_data.to_csv(BASEDIR / f"{args.output_dir}/tcga_genesplit_rmsd.{dim}.tsv", sep="\t", index=False) 
 
-        mean_diff = pd.DataFrame(dim_gene_recon_results[dim]).mean(axis=1) # Gene Reconstruction
+        mean_diff = pd.DataFrame(dim_gene_recon_results[dim]).mean(axis=1)
         gene_recon_df = pd.DataFrame(
             [mean_diff, mean_diff - mean_diff.mean()],
             index=["mean_diff", "delta"])

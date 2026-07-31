@@ -25,7 +25,7 @@ def get_args():
     parser.add_argument("-m", "--models_dir", type=str, default="../models/genesplit", help="Path to models/data directory")
     parser.add_argument("-se", "--seeds", nargs="+", type=int, default=[42, 123, 456, 789, 101112], help="Seeds to evaluate (Ex: 123 456).")
     parser.add_argument("-rp", "--repeats", type=int, default=10, help="Number of repeats (anchor sampling).")
-    parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 5)) + list(range(100, 950, 50))), help="List of anchor counts to evaluate (Ex: 10, 15, 20, ..., 100, 150, ..., 1000).")
+    parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 10)) + list(range(100, 1001, 100))), help="List of anchor counts to evaluate, log-scaled (Ex: 10, 20, ..., 100, 200, ..., 1000).")
     parser.add_argument("-sr", "--save_rotation", type=bool, default=False, help="Whether to save the computed rotation matrices in the output JSON (Consumes Memory - Not Reccomended).")
     parser.add_argument("-o", "--outfile", type=str, default="../results/gene_split/tcga_genesplit_alignment_learning_curve.json", help="Path to JSON file to write output to.")
     return parser.parse_args()
@@ -113,8 +113,24 @@ def run_anchor_experiment(model1,
 
                 del model1RotateTensor, model1ToDF2
 
-    return pd.DataFrame(rows)
+    print("Running All-Points Ceiling (every sample as anchor)...")
+    all_samples = df1.index
+    R, k = procrustes_scale(model1Encoded.loc[all_samples], model2Encoded.loc[all_samples])
+    model1RotateTensor = dataframe_tensor(((model1Encoded.dot(R)) * k), device=device, dtype=dtype)
+    model1ToDF2 = tensor_dataframe(model2.decoder(model1RotateTensor), index=df1.index, columns=df2.columns)
 
+    rows.append({
+        "dim": dim,
+        "seed": seed,
+        "tissue": None,
+        "num_anchors": "all",
+        "fold": None,
+        "ba": None,
+        "rmsd": float(common.rmsd(df2.loc[all_samples].values, model1ToDF2.loc[all_samples].values)),
+        "rotation": R.tolist() if save_rotation else None})
+    del model1RotateTensor, model1ToDF2
+
+    return pd.DataFrame(rows)
 
 def __main__():
     args = get_args()
@@ -148,7 +164,6 @@ def __main__():
         df2Samples = df2.loc[isect]
 
         print("Training Classifiers per tissue with 10-fold cross-validation...")
-
         clsDict = {}
         testIndicesDict = {}
         trainIndicesDict = {}

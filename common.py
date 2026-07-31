@@ -6,6 +6,7 @@ Helper functions that are used by multiple notebooks
 import os
 import pandas as pd
 import numpy as np
+import matplotlib.pyplot as plt
 from pathlib import Path
 
 from tqdm import tqdm
@@ -18,6 +19,18 @@ from sklearn.model_selection import StratifiedKFold
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import balanced_accuracy_score, f1_score, confusion_matrix
 import json 
+
+# Global font rule: Helvetica everywhere, falling back to the closest available match
+plt.rcParams["font.family"] = "sans-serif"
+plt.rcParams["font.sans-serif"] = ["Helvetica", "Arial", "Nimbus Sans", "Liberation Sans", "DejaVu Sans"]
+
+# Global font size / spacing standardization for all figures
+plt.rcParams["axes.labelsize"] = 10
+plt.rcParams["axes.titlesize"] = 10
+plt.rcParams["xtick.labelsize"] = 8
+plt.rcParams["ytick.labelsize"] = 8
+plt.rcParams["legend.fontsize"] = 8
+plt.rcParams["axes.labelpad"] = 8
 
 BASEDIR = os.path.dirname( __file__ ) + "/"
 
@@ -88,7 +101,31 @@ def load_tcga_brca_subtypes():
     tcgaBrca = tcgaTypes[ tcgaTypes.str.startswith("BRCA") ].index
     return tcgaTypes[tcgaBrca].map(lambda x: tcgaBrcaTypes[x])
 
-def get_datatype_colors():
+def get_brca_subtype_colors():
+    return {'LumA': '#5F8BFB', 'LumB': '#DC1274', 'Basal': '#E76617', 'Her2': '#F3A808'}
+
+def get_brca_subtype_order():
+    return ['LumA', 'LumB', 'Basal', 'Her2']
+
+def get_plot_options():
+    return {
+        "fullwidth": 6.0,
+        "halfwidth": 2.75,
+        "halfwidth_ext": 2.75,
+        "thirdwidth": 2.0,
+        "thirdwidth_gap": 1/3,
+        "ylabel_margin": 0.4}
+
+
+def set_ylabel_margin(ax, plot_width_in, margin_in=None, side="left"):
+    '''Pins ax's y-axis label at a fixed distance in inches from the axes edge, instead of matplotlib's default labelpad-based placement '''
+    if margin_in is None:
+        margin_in = get_plot_options()["ylabel_margin"]
+    frac = margin_in / plot_width_in
+    x = -frac if side == "left" else 1 + frac
+    ax.yaxis.set_label_coords(x, 0.5)
+
+def get_datatype_colors(): # Unused currently
     return {
         "iCluster":       "#4d4d4d",
         "Histology":      "#f669b3",
@@ -396,7 +433,7 @@ def rmsd(P, Q): #From notebooks/calc_rmsd.ipynb
     # Calculate the differences, Square the differences, calculate the mean of the squared differences across all elements, and take the square root of the mean
     return np.sqrt(np.mean((P - Q) ** 2))
 
-def outfile_save(fig, outfile, dpi = 300):
+def outfile_save(fig, outfile, dpi = 300, bbox_inches = "tight"):
     '''For all figures, creates dir if necessary, then saves to outfile.svg if passed.'''
     if outfile is not None:
         if not outfile.endswith(".svg"):
@@ -407,7 +444,31 @@ def outfile_save(fig, outfile, dpi = 300):
             os.makedirs(save_dir, exist_ok=True)
 
         if hasattr(fig, 'savefig'):
-            fig.savefig(outfile, dpi=dpi, bbox_inches="tight", format="svg")
+            fig.savefig(outfile, dpi=dpi, bbox_inches=bbox_inches, format="svg")
         else:
             fig.write_image(outfile, format="svg")
         print(f"Saved Figure as {outfile}")
+
+def pad_canvas_for_legend(fig, base_w, base_h, pad_in=0.05):
+    '''Grows a fixed-size (base_w x base_h inch) figure to fully contain any extended items (legend), while keeping every axes' absolute size and position unchanged.'''
+    fig.canvas.draw()
+    axes_positions = {ax: ax.get_position() for ax in fig.axes}
+
+    tight = fig.get_tightbbox(fig.canvas.get_renderer())
+    extra_left = max(0.0, -tight.x0) + pad_in
+    extra_right = max(0.0, tight.x1 - base_w) + pad_in
+    extra_bottom = max(0.0, -tight.y0) + pad_in
+    extra_top = max(0.0, tight.y1 - base_h) + pad_in
+
+    new_w = base_w + extra_left + extra_right
+    new_h = base_h + extra_bottom + extra_top
+    fig.set_size_inches(new_w, new_h)
+
+    for ax, pos in axes_positions.items():
+        left_in = extra_left + pos.x0 * base_w
+        bottom_in = extra_bottom + pos.y0 * base_h
+        width_in = pos.width * base_w
+        height_in = pos.height * base_h
+        ax.set_position([left_in / new_w, bottom_in / new_h, width_in / new_w, height_in / new_h])
+
+    return new_w, new_h
