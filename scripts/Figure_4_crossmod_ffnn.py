@@ -171,11 +171,13 @@ def main():
                         rppa_rot_tt = eval_transfer(rppa_cls[c][fold_idx], rppa_rot_out, tcga_types, test_idx)
                         rppa_rot_corr = rppa_rot_out.loc[test_idx].corrwith(rppa_df_norm.loc[test_idx], axis = 1).mean()
                         rppa_rot_tt["correlation"] = rppa_rot_corr
+                        rppa_rot_tt["rmsd"] = common.rmsd(rppa_df_norm.loc[test_idx].values, rppa_rot_out.loc[test_idx].values)
                         rppa_rot_m[c, anchors, repeat_idx, fold_idx, rand_seed] = rppa_rot_tt
 
                         rna_rot_tt = eval_transfer(rna_cls[c][fold_idx], rna_rot_out, tcga_types, test_idx)
                         rna_rot_corr = rna_rot_out.loc[test_idx].corrwith(rna_df_norm.loc[test_idx], axis = 1).mean()
                         rna_rot_tt["correlation"] = rna_rot_corr
+                        rna_rot_tt["rmsd"] = common.rmsd(rna_df_norm.loc[test_idx].values, rna_rot_out.loc[test_idx].values)
                         rna_rot_m[c, anchors, repeat_idx, fold_idx, rand_seed] = rna_rot_tt
 
                     # new ffnn w/ anchor (same anchor_samples as the rotation above)
@@ -196,11 +198,13 @@ def main():
                         rppa_nn_tt = eval_transfer(rppa_cls[c][fold_idx], rppa_pred, tcga_types, test_idx)
                         rppa_nn_cor = rppa_pred.loc[test_idx].corrwith(rppa_df_norm.loc[test_idx], axis=1).mean()
                         rppa_nn_tt["correlation"] = rppa_nn_cor
+                        rppa_nn_tt["rmsd"] = common.rmsd(rppa_df_norm.loc[test_idx].values, rppa_pred.loc[test_idx].values)
                         rppa_nn_m[c, anchors, repeat_idx, fold_idx, rand_seed] = rppa_nn_tt
 
                         rna_nn_tt = eval_transfer(rna_cls[c][fold_idx], rna_pred, tcga_types, test_idx)
                         rna_nn_cor = rna_pred.loc[test_idx].corrwith(rna_df_norm.loc[test_idx], axis=1).mean()
                         rna_nn_tt["correlation"] = rna_nn_cor
+                        rna_nn_tt["rmsd"] = common.rmsd(rna_df_norm.loc[test_idx].values, rna_pred.loc[test_idx].values)
                         rna_nn_m[c, anchors, repeat_idx, fold_idx, rand_seed] = rna_nn_tt
 
     print("Completed All Seeds. Saving Results...")

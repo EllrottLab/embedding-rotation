@@ -32,6 +32,10 @@ def main():
 
     meth_rppa_results = {dim: {} for dim in dims}
     rppa_meth_results = {dim: {} for dim in dims}
+    meth_rna_results = {dim: {} for dim in dims}
+    rna_meth_results = {dim: {} for dim in dims}
+    rppa_rna_results = {dim: {} for dim in dims}
+    rna_rppa_results = {dim: {} for dim in dims}
     meth_rppa_direct_results = {dim: {} for dim in dims}
     rppa_meth_direct_results = {dim: {} for dim in dims}
     rmsd_results = {dim: {} for dim in dims}
@@ -40,6 +44,7 @@ def main():
     rppa_meth_results_embedded = {dim: {} for dim in dims}
     meth_rppa_direct_results_embedded = {dim: {} for dim in dims}
     rppa_meth_direct_results_embedded = {dim: {} for dim in dims}
+
 
     BASEDIR = Path(__file__).parent
     os.makedirs(BASEDIR / args.output_dir, exist_ok=True)
@@ -175,6 +180,11 @@ def main():
             meth_rppa_results[dim][seed_name] = common.train_rfs_calc_ba(training_df=rppa, transfer_frames=meth_rppa_frames, **common_kwargs)
             rppa_meth_results[dim][seed_name] = common.train_rfs_calc_ba(training_df=meth, transfer_frames=rppa_meth_frames, **common_kwargs)
 
+            meth_rna_results[dim][seed_name] = common.train_rfs_calc_ba(training_df=rna, transfer_frames=meth_rna_frames, **common_kwargs)
+            rna_meth_results[dim][seed_name] = common.train_rfs_calc_ba(training_df=meth, transfer_frames=rna_meth_frames, **common_kwargs)
+            rppa_rna_results[dim][seed_name] = common.train_rfs_calc_ba(training_df=rna, transfer_frames=rppa_rna_frames, **common_kwargs)
+            rna_rppa_results[dim][seed_name] = common.train_rfs_calc_ba(training_df=rppa, transfer_frames=rna_rppa_frames, **common_kwargs)
+
             meth_rppa_direct_results_embedded[dim][seed_name] = common.train_rfs_calc_ba(training_df=rppa_embedded_df, transfer_frames=meth_rppa_direct_frames_embedded, **common_kwargs)
             rppa_meth_direct_results_embedded[dim][seed_name] = common.train_rfs_calc_ba(training_df=meth_embedded_df, transfer_frames=rppa_meth_direct_frames_embedded, **common_kwargs)
             meth_rppa_results_embedded[dim][seed_name] = common.train_rfs_calc_ba(training_df=rppa_embedded_df, transfer_frames=meth_rppa_frames_embedded, **common_kwargs)
@@ -231,6 +241,15 @@ def main():
             json.dump(meth_rppa_results[dim], handle)
         with open(BASEDIR / f"{args.output_dir}/rppa->meth.{dim}.json", "wt") as handle:
             json.dump(rppa_meth_results[dim], handle)
+        with open(BASEDIR / f"{args.output_dir}/meth->rna.{dim}.json", "wt") as handle:
+            json.dump(meth_rna_results[dim], handle)
+        with open(BASEDIR / f"{args.output_dir}/rna->meth.{dim}.json", "wt") as handle:
+            json.dump(rna_meth_results[dim], handle)
+        with open(BASEDIR / f"{args.output_dir}/rppa->rna.{dim}.json", "wt") as handle:
+            json.dump(rppa_rna_results[dim], handle)
+        with open(BASEDIR / f"{args.output_dir}/rna->rppa.{dim}.json", "wt") as handle:
+            json.dump(rna_rppa_results[dim], handle)
+
         with open(BASEDIR / f"{args.output_dir}/meth->rppa_direct.{dim}.json", "wt") as handle:
             json.dump(meth_rppa_direct_results[dim], handle)
         with open(BASEDIR / f"{args.output_dir}/rppa->meth_direct.{dim}.json", "wt") as handle:

@@ -10,6 +10,14 @@ var rna_base = [
     schedule: "350:0.0"
 ]
 
+var metabric_base = [
+    decode_layers: "2048,5120",
+    encode_layers: "5120,2048",
+    normalization: "minMax", // Already Log2
+    loss: "mse",
+    schedule: "350:0.0"
+]
+
 var rppa_base = [
     decode_layers: "512,512",
     encode_layers: "512,512",
@@ -30,8 +38,8 @@ workflow trainRNA {
     take: dims
 
     main:
-        grid = Channel.from(dims.collect { dim -> rna_base + [latent_dim: dim] })
-        tcga = grid.map { item ->
+        tcga_grid = Channel.from(dims.collect { dim -> rna_base + [latent_dim: dim] })
+        tcga = tcga_grid.map { item ->
             item + [
                 input_file: file("./data/tcga.tumor.hugo.tsv"),
                 name: "tcga.rna_tumor",
@@ -39,7 +47,8 @@ workflow trainRNA {
             ]
         }
 
-        metabric = grid.map { item ->
+        metabric_grid = Channel.from(dims.collect { dim -> metabric_base + [latent_dim: dim] })
+        metabric = metabric_grid.map { item ->
             item + [
                 input_file: file("./data/metabric.hugo.tsv"),
                 name: "metabric.rna_tumor",
