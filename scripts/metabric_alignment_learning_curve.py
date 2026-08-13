@@ -27,7 +27,7 @@ def get_args():
     parser.add_argument("-sr", "--save_rotation", type=bool, default=False, help="Whether to save the computed rotation matrices in the output JSON (Consumes Memory - Not Reccomended).")
     parser.add_argument("-se", "--seed", type=int, default=42, help="Random seed for reproducibility of anchor sampling.")
     parser.add_argument("-o", "--outfile", type=str, default="../results/cross_cohort/transformation_alignment_learning_curve.json", help="Path to JSON file to write output to with 'transformation' to be replaced with transformation direction.")
-    parser.add_argument("--brca", action="store_true", help="Use BRCA-only TCGA model (tcga.brca.rna_tumor) and BRCA-only normalization instead of pan-cancer.")
+    parser.add_argument("--pancancer", action="store_true", help="Use pan-cancer TCGA model (tcga.rna_tumor) instead of BRCA-only (tcga.brca.rna_tumor, default).")
     return parser.parse_args()
 
 def run_anchor_experiment(direction,
@@ -162,6 +162,8 @@ def run_anchor_experiment(direction,
         except Exception as e:
             print(f"Error writing output {outpath}: {e}")
 
+    common.calc_optimal_rmsd(data=doc)
+
 def __main__():
     args = get_args()
     os.makedirs(os.path.dirname(args.outfile), exist_ok=True)
@@ -176,12 +178,12 @@ def __main__():
 
     print("Loading Data and Computing Alignment...")
 
-    if args.brca:
-        tcga_model_prefix = "tcga.brca.rna_tumor"
-        tcgaDF = common.load_tcga_brca_rna()
-    else:
+    if args.pancancer:
         tcga_model_prefix = "tcga.rna_tumor"
         tcgaDF = common.load_tcga_rna()
+    else:
+        tcga_model_prefix = "tcga.brca.rna_tumor"
+        tcgaDF = common.load_tcga_brca_rna()
     mbDF = common.load_metabric_rna()
 
     alignTCGA, alignMB, _ = matrix_spearman_alignment_linear(tcgaDF, mbDF)

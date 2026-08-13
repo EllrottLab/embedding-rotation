@@ -1,0 +1,75 @@
+#!/usr/bin/env nextflow
+
+include { trainVAE } from "./wflib/process.nf"
+
+var rna_base = [
+    decode_layers: "2048,5120",
+    encode_layers: "5120,2048",
+    normalization: "expMinMax",
+    loss: "mse",
+    schedule: "350:0"
+]
+
+var rppa_base = [
+    decode_layers: "512,512",
+    encode_layers: "512,512",
+    normalization: "minMax",
+    loss: "mse",
+    schedule: "350:0"
+]
+
+var hm450_base = [
+    decode_layers: "2400",
+    encode_layers: "2400",
+    loss: "mse", // No Normalization
+    schedule: "350:0",
+    zero_mask: 0.05
+]
+
+workflow trainRNA {
+    take: dims
+
+    main:
+        grid = Channel.from(dims.collect { dim -> rna_base + [latent_dim: dim] })
+        tcga = grid.map { item ->
+            item + [
+                input_file: file("./data/tcga.tumor.hugo.tsv"),// Pan-Cancer (TCGA)
+                name: "tcga.rna_tumor",
+                sampling: false
+            ]
+        } | trainVAE
+}
+
+workflow trainRPPA {
+    take: dims
+
+    main:
+        Channel.from(dims.collect { dim -> rppa_base + [latent_dim: dim] })
+            .map { item ->
+                item + [
+                    input_file: file("./data/rppa.tsv"),
+                    name: "tcga.rppa_tumor",
+                    sampling: false
+                ]
+            } | trainVAE
+}
+
+workflow trainHM450 {
+    take: dims
+
+    main:
+        Channel.from(dims.collect { dim -> hm450_base + [latent_dim: dim] })
+            .map { item ->
+                item + [
+                    input_file: file("./data/tcga_HM450.hdf5"),
+                    group: "hm450",
+                    name: "tcga.hm450_tumor",
+                    sampling: false
+                ]
+            } | trainVAE
+}
+
+workflow {
+    def dims = [64, 128, 256, 512, 768, 1024, 1280]
+    trainRNA(dims)
+}

@@ -24,11 +24,11 @@ def get_args():
     parser.add_argument("-t", "--transformation", type=str, choices=["tcga>meta", "meta>tcga", "both"], default="meta>tcga", help="Cross cohort transformation (tcga>meta, meta>tcga, or both)")
     parser.add_argument("-o", "--outfile", type=str, default="../results/cross_cohort/transformation_cross_cohort_prediction.csv", help="Path to CSV file to write output to with 'transformation' to be replaced with transformation direction.")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
-    parser.add_argument("--brca", action="store_true", help="Use BRCA-only TCGA model (tcga.brca.rna_tumor) and BRCA-only normalization instead of pan-cancer.")
+    parser.add_argument("--pancancer", action="store_true", help="Use pan-cancer TCGA model (tcga.rna_tumor) instead of BRCA-only (tcga.brca.rna_tumor, default).")
     return parser.parse_args()
 
 
-def load_cohort_data(dim, models_dir, device=None, dtype=None, brca=False):
+def load_cohort_data(dim, models_dir, device=None, dtype=None, brca=True):
     """Load all direction-independent cohort data, models, and embeddings.
     Returns a dict containing encoded embeddings, subtypes, sample indices,
     alignment indices, and models for both TCGA and Metabric.
@@ -196,7 +196,7 @@ def main():
 
     transformation = args.transformation
 
-    data = load_cohort_data(dim=args.dim, models_dir=args.models_dir, device=device, dtype=dtype, brca=args.brca)
+    data = load_cohort_data(dim=args.dim, models_dir=args.models_dir, device=device, dtype=dtype, brca=not args.pancancer)
 
     results = []
     directions = ["tcga>meta", "meta>tcga"] if transformation == "both" else [transformation]

@@ -8,13 +8,10 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
-
 from tqdm import tqdm
-
 from embkit.preprocessing import ExpMinMaxScaler, MinMaxScaler
 from embkit.files import H5Reader
 from embkit.preprocessing import get_dataset_nonzero_mask
-
 from sklearn.model_selection import StratifiedKFold
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import balanced_accuracy_score, f1_score, confusion_matrix
@@ -433,6 +430,32 @@ def rmsd(P, Q): #From notebooks/calc_rmsd.ipynb
     # Calculate the differences, Square the differences, calculate the mean of the squared differences across all elements, and take the square root of the mean
     return np.sqrt(np.mean((P - Q) ** 2))
 
+def calc_optimal_rmsd(jsonpath: str = "../results/gene_split/tcga_genesplit_alignment_learning_curve.json", data: dict = None):
+    '''Reports the best-case (all-points-as-anchors) RMSD ceiling per dim from an alignment learning curve doc.
+        - jsonpath: path to a learning curve json (Ex: from genesplit_alignment_learning_curve.py or metabric_alignment_learning_curve.py). Ignored if data is passed.
+        - data: already-loaded learning curve doc (Ex: the in-memory doc right after writing it out), skips the file read.'''
+    if data is None:
+        with open(jsonpath) as jsonfile:
+            all_anchor_doc = json.load(jsonfile)
+    else:
+        all_anchor_doc = data
+
+    all_anchor_rows = [
+        {"dim": int(dim_str), "seed": seed_str, "rmsd": r["rmsd"]}
+        for dim_str, seed_dict in all_anchor_doc["data"].items()
+        for seed_str, records in seed_dict.items()
+        for r in records if r["num_anchors"] == "all"]
+
+    all_anchor_df = pd.DataFrame(all_anchor_rows)
+    per_dim_rmsd = all_anchor_df.groupby("dim")["rmsd"].agg(["mean", "std", "count"]).sort_index()
+
+    optimal_dim = per_dim_rmsd["mean"].idxmin()
+    optimal_rmsd = per_dim_rmsd.loc[optimal_dim, "mean"]
+    optimal_rmsd_std = per_dim_rmsd.loc[optimal_dim, "std"]
+    print(f"Given an alignment where all possible points have been mapped, an optimal RMSD is {optimal_rmsd:.4f} ± {optimal_rmsd_std:.4f} ({optimal_dim} dims).")
+
+    return per_dim_rmsd
+
 def outfile_save(fig, outfile, dpi = 300, bbox_inches = "tight"):
     '''For all figures, creates dir if necessary, then saves to outfile.svg if passed.'''
     if outfile is not None:
@@ -450,7 +473,7 @@ def outfile_save(fig, outfile, dpi = 300, bbox_inches = "tight"):
         print(f"Saved Figure as {outfile}")
 
 def pad_canvas_for_legend(fig, base_w, base_h, pad_in=0.05):
-    '''Grows a fixed-size (base_w x base_h inch) figure to fully contain any extended items (legend), while keeping every axes' absolute size and position unchanged.'''
+    '''Grows a fixed-size (base_w x base_h inch) figure to fully contain any extended items (legend), while keeping axes absolute size and position unchanged.'''
     fig.canvas.draw()
     axes_positions = {ax: ax.get_position() for ax in fig.axes}
 

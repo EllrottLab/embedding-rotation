@@ -252,6 +252,8 @@ def __main__():
     except Exception as e:
         print(f"Error writing final results to {outpath}: {e}")
 
+    common.calc_optimal_rmsd(data=doc)
+
 
 if __name__ == "__main__":
     __main__()

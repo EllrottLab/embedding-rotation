@@ -1,0 +1,196 @@
+#!/usr/bin/env python
+
+from sklearn.metrics import balanced_accuracy_score
+from sklearn.ensemble import RandomForestClassifier
+from embkit import dataframe_tensor, tensor_dataframe, get_device, factory
+from embkit.align import matrix_spearman_alignment_linear, procrustes_scale
+import sys
+import os
+sys.path.append(os.path.abspath(".."))
+import common
+import torch
+import pandas as pd
+import numpy as np
+import embkit.models.vae.vae
+import json
+import argparse
+
+
+def get_args():
+    parser = argparse.ArgumentParser(description="Compare Procrustes rotation vs. quantile (linear) rescale for TCGA<->META cross-cohort transformation.")
+    parser.add_argument("-td", "--tcga2meta_dim", type=int, default=512, help="Latent dimension of the tcga.brca.rna_tumor/metabric.rna_tumor models used for the tcga>meta direction.")
+    parser.add_argument("-md", "--meta2tcga_dim", type=int, default=512, help="Latent dimension of the metabric.rna_tumor/tcga.brca.rna_tumor models used for the meta>tcga direction.")
+    parser.add_argument("-a", "--anchors", type=int, default=400, help="Number of anchors per seed for Procrustes alignment.")
+    parser.add_argument("-se", "--seeds", nargs="+", type=int, default=list(range(20)), help="Seeds for anchor-subset draws (robustness check that anchor choice isn't driving the result).")
+    parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models directory")
+    parser.add_argument("-q", "--quantile_range", nargs=2, type=float, default=[0.10, 0.90], help="Lower and upper quantiles for quantile rescaling.")
+    parser.add_argument("-o", "--outfile", type=str, default="../results/cross_cohort/tcga_metabric_rotation_vs_linear_rmsd.json", help="Path to JSON file to write output to.")
+    return parser.parse_args()
+
+def quantileRescale(source, target, upper = 0.90, lower = 0.10):
+    '''Rescales source df to match the quantiles of the target df.''' # https://github.com/NCICCGPO/gdan-tmp-models/blob/main/tools/quantile_rescale.py
+    targetRange = target.quantile([lower, upper])
+    sourceRange = source.quantile([lower, upper])
+    scale = (sourceRange.loc[upper] - sourceRange.loc[lower]) / (targetRange.loc[upper] - targetRange.loc[lower])
+    shift = (sourceRange.loc[lower] / scale) - targetRange.loc[lower]
+    scaleDF = source / scale - shift
+    return scaleDF
+
+def run_direction(direction, tcgaDF, mbDF, tcgaSubtypes, mbSubtypes, tcgaSamples, mbSamples, alignTCGA, alignMB, keep, dim, anchors, seeds, models_dir, q_upper, q_lower, device, dtype):
+    print(f"Beginning comparison for {direction}...")
+    if direction == "tcga>meta":
+        sourceDF, targetDF = tcgaDF, mbDF
+        sourceAlign, targetAlign = alignTCGA, alignMB
+        sourceSubtypes, targetSubtypes = tcgaSubtypes, mbSubtypes
+        sourceSamples, targetSamples = tcgaSamples, mbSamples
+        source_prefix, target_prefix = "tcga.brca.rna_tumor", "metabric.rna_tumor"
+    else:
+        sourceDF, targetDF = mbDF, tcgaDF
+        sourceAlign, targetAlign = alignMB, alignTCGA
+        sourceSubtypes, targetSubtypes = mbSubtypes, tcgaSubtypes
+        sourceSamples, targetSamples = mbSamples, tcgaSamples
+        source_prefix, target_prefix = "metabric.rna_tumor", "tcga.brca.rna_tumor"
+
+    pool_size = len(sourceAlign)
+
+    print("Training target-cohort classifier for BA evaluation...")
+    clf = RandomForestClassifier(random_state=123)
+    clf.fit(targetDF[keep].loc[targetSamples], targetSubtypes[targetSamples])
+
+    print("Computing quantile rescale RMSD/BA...")
+    quantile_transformed = quantileRescale(sourceDF[keep], targetDF[keep], upper=q_upper, lower=q_lower)
+    targetPoolTrue = targetDF[keep].loc[targetAlign].values
+    quantile_rmsd = float(common.rmsd(quantile_transformed.loc[sourceAlign].values, targetPoolTrue))
+    quantile_ba = float(balanced_accuracy_score(sourceSubtypes[sourceSamples], clf.predict(quantile_transformed.loc[sourceSamples])))
+    print(f"\tQuantile RMSD: {quantile_rmsd:.4f}, Quantile BA: {quantile_ba:.4f}")
+
+    print("Loading models and encoding...")
+    sourceModel = factory.load(f"{models_dir}/{source_prefix}.{dim}.model", device=device, dtype=dtype).eval()
+    #sourceModel._sampling = False
+    sourceModel.eval()
+    targetModel = factory.load(f"{models_dir}/{target_prefix}.{dim}.model", device=device, dtype=dtype).eval()
+    #targetModel._sampling = False
+    targetModel.eval()
+
+    with torch.no_grad():
+        sourceTensor = dataframe_tensor(sourceDF, device=device, dtype=dtype)
+        targetTensor = dataframe_tensor(targetDF, device=device, dtype=dtype)
+        sourceEncoded = tensor_dataframe(sourceModel.encoder(sourceTensor)[2], index=sourceDF.index)
+        targetEncoded = tensor_dataframe(targetModel.encoder(targetTensor)[2], index=targetDF.index)
+
+    sourcePoolEncoded = sourceEncoded.loc[sourceAlign]
+    targetPoolEncoded = targetEncoded.loc[targetAlign]
+
+    def align_rmsd_ba(anchor_pos):
+        R, k = procrustes_scale(sourcePoolEncoded.iloc[anchor_pos], targetPoolEncoded.iloc[anchor_pos])
+
+        rotatedTensor = dataframe_tensor((sourceEncoded.dot(R)) * k, device=device, dtype=dtype)
+        with torch.no_grad():
+            decoded = tensor_dataframe(targetModel.decoder(rotatedTensor), index=sourceEncoded.index, columns=targetDF.columns)
+
+        rmsd = float(common.rmsd(decoded.loc[sourceAlign, keep].values, targetPoolTrue))
+        ba = float(balanced_accuracy_score(sourceSubtypes[sourceSamples], clf.predict(decoded.loc[sourceSamples, keep])))
+        return rmsd, ba
+
+    #print("Computing floor (all anchors) RMSD/BA...")
+    floor_rmsd, floor_ba = align_rmsd_ba(np.arange(pool_size))
+    print(f"\tFloor RMSD: {floor_rmsd:.4f}, Floor BA: {floor_ba:.4f}")
+
+    print(f"Computing rotation RMSD/BA across {len(seeds)} seeds (with {anchors} anchors)...")
+    rotation_rmsds = []
+    rotation_bas = []
+    for seed in seeds:
+        np.random.seed(seed)
+        anchor_pos = np.random.choice(pool_size, anchors, replace=False)
+        seed_rmsd, seed_ba = align_rmsd_ba(anchor_pos)
+        rotation_rmsds.append(seed_rmsd)
+        rotation_bas.append(seed_ba)
+        print(f"\tSeed {seed}: RMSD {seed_rmsd:.4f}, BA {seed_ba:.4f}")
+
+    del sourceModel, targetModel
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+    return {
+        "dim": dim,
+        "quantile_rmsd": quantile_rmsd,
+        "quantile_ba": quantile_ba,
+        "floor_rmsd": floor_rmsd,
+        "floor_ba": floor_ba,
+        "rotation_rmsd": rotation_rmsds,
+        "rotation_rmsd_mean": float(np.mean(rotation_rmsds)),
+        "rotation_rmsd_std": float(np.std(rotation_rmsds)),
+        "rotation_ba": rotation_bas,
+        "rotation_ba_mean": float(np.mean(rotation_bas)),
+        "rotation_ba_std": float(np.std(rotation_bas)),
+        "seeds": list(seeds),
+        "anchors": anchors,
+        "pool_size": pool_size}
+
+def __main__():
+    args = get_args()
+    device = get_device()
+    dtype = torch.float32
+    outpath = args.outfile
+    q_lower, q_upper = args.quantile_range
+    os.makedirs(os.path.dirname(outpath), exist_ok=True)
+    eps = 0 # Min quantile range required to keep a gene. Below this, quantileRescale's blows up (near-zero-IQR division).
+
+    print("Loading data...")
+    tcgaDF = common.load_tcga_brca_rna()
+    mbDF = common.load_metabric_rna()
+    tcgaSubtypes = common.load_tcga_brca_subtypes()
+    mbSubtypes = common.load_metabric_subtypes()
+    tcgaSamples = tcgaDF.index.intersection(tcgaSubtypes.index)
+    mbSamples = mbDF.index.intersection(mbSubtypes.index)
+    isect = tcgaDF.columns.intersection(mbDF.columns)
+
+    tcgaRange = tcgaDF[isect].quantile([q_lower, q_upper])
+    mbRange = mbDF[isect].quantile([q_lower, q_upper])
+    zero_iqr = ((tcgaRange.loc[q_upper] - tcgaRange.loc[q_lower]) <= eps) | ((mbRange.loc[q_upper] - mbRange.loc[q_lower]) <= eps)
+    keep = isect[~zero_iqr]
+    print(f"Intersection size: {len(isect)}. Dropping {int(zero_iqr.sum())} gene(s) with a [{q_lower:.0%}, {q_upper:.0%}] quantile range = {eps} in either cohort.") 
+
+    print("Computing spearman rank correlation for anchor pool...")
+    alignTCGA, alignMB, _ = matrix_spearman_alignment_linear(tcgaDF, mbDF)
+    alignTCGA = pd.Index(alignTCGA)
+    alignMB = pd.Index(alignMB)
+
+    direction_dims = {"tcga>meta": args.tcga2meta_dim, "meta>tcga": args.meta2tcga_dim}
+
+    results = {}
+    for direction in ["tcga>meta", "meta>tcga"]:
+        results[direction] = run_direction(
+            direction=direction,
+            tcgaDF=tcgaDF,
+            mbDF=mbDF,
+            tcgaSubtypes=tcgaSubtypes,
+            mbSubtypes=mbSubtypes,
+            tcgaSamples=tcgaSamples,
+            mbSamples=mbSamples,
+            alignTCGA=alignTCGA,
+            alignMB=alignMB,
+            keep=keep,
+            dim=direction_dims[direction],
+            anchors=args.anchors,
+            seeds=args.seeds,
+            models_dir=args.models_dir,
+            q_upper=q_upper,
+            q_lower=q_lower,
+            device=device,
+            dtype=dtype)
+
+        try:
+            doc = {
+                "description": "Rotation (Procrustes) vs. quantile rescale RMSD/BA comparison for TCGA<->METABRIC, on shared non-zero-variance genes.",
+                "source": "tcga_metabric_rotation_vs_linear",
+                "n_genes": len(keep),
+                "data": results}
+            with open(outpath, "w") as handle:
+                json.dump(doc, handle)
+            print(f"Saved results to {outpath}")
+        except Exception as e:
+            print(f"Error writing checkpoint {outpath}: {e}")
+
+if __name__ == "__main__":
+    __main__()

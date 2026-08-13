@@ -41,8 +41,8 @@ workflow trainRNA {
         tcga_grid = Channel.from(dims.collect { dim -> rna_base + [latent_dim: dim] })
         tcga = tcga_grid.map { item ->
             item + [
-                input_file: file("./data/tcga.tumor.hugo.tsv"),
-                name: "tcga.rna_tumor",
+                input_file: file("./data/tcga.tumor.hugo.brca.tsv"),// BRCA (TCGA) Only
+                name: "tcga.brca.rna_tumor",
                 sampling: false
             ]
         }
