@@ -122,6 +122,29 @@ def set_ylabel_margin(ax, plot_width_in, margin_in=None, side="left"):
     x = -frac if side == "left" else 1 + frac
     ax.yaxis.set_label_coords(x, 0.5)
 
+def get_label_colors(labels):
+    """
+    Builds a consistent categorical color map for an arbitrary set of labels
+    (e.g. TCGA tissue types), sorted for a stable assignment across plots.
+    """
+    import seaborn as sns
+    uniq = sorted(pd.unique(labels))
+    palette = sns.color_palette("husl", len(uniq))
+    return dict(zip(uniq, palette))
+
+def get_datatype_colors():
+    return {
+        "iCluster":       "#4d4d4d",
+        "Histology":      "#f669b3",
+        "COCA":           "#999999",
+        "Mutation":       "#42bffe",
+        "mRNA":           "#f8a501",
+        "Other":          "#e5e5e5",
+        "Copy number":    "#20688b",
+        "DNA Methylation":"#43cd80",
+        "microRNA":       "#f67f04",
+        "Multiple":       "#d63939"}  # https://www.sciencedirect.com/science/article/pii/S153561082400477X?via%3Dihub#fig4
+
 def load_tcga_rppa():
     rppa_df = pd.read_csv(BASEDIR + "data/rppa.tsv", sep="\t", index_col=0)
     rppa_df = rppa_df.rename(index=lambda x:x[:12])
