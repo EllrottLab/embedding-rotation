@@ -90,8 +90,8 @@ def generate_predictions(direction,
     np.random.seed(123)
     anchor_pool = isect.difference(held_out)
     anchor_samples = np.random.choice(anchor_pool, num_anchors, replace=False)
-    R_to_rna, k_to_rna = procrustes_scale(sourceEmbDF.loc[anchor_samples], rna_embedded.loc[anchor_samples])
-    R_from_rna, k_from_rna = procrustes_scale(rna_embedded.loc[anchor_samples], targetDF_emb.loc[anchor_samples])
+    R_to_rna, k_to_rna, _ = procrustes_scale(sourceEmbDF.loc[anchor_samples], rna_embedded.loc[anchor_samples])
+    R_from_rna, k_from_rna, _ = procrustes_scale(rna_embedded.loc[anchor_samples], targetDF_emb.loc[anchor_samples])
 
     with torch.no_grad():
         rna = (sourceEmbDF.dot(R_to_rna)) * k_to_rna  # Rotated into target latent space

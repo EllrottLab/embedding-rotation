@@ -6,6 +6,7 @@ import sys
 import pandas as pd
 import numpy as np
 from scipy import stats
+from statsmodels.stats.multitest import multipletests
 import matplotlib.patches as mpatches
 from matplotlib.lines import Line2D
 from matplotlib.colors import Normalize
@@ -67,7 +68,7 @@ def get_cancer_datatypes(s4path: str = "../data/S4.csv"): # This is unused now. 
     "LUSC":     "mRNA",
     "GEA":      "Multiple",
     "COADREAD": "Multiple"
-    }  # Manually pulled from -> https://www.sciencedirect.com/science/article/pii/S153561082400477X?via%3Dihub#fig4
+    }  # Manually pulled from -> https://www.sciencedirect.com/science/article/pii/S153561082400477X?via%3Dihub#fig4 # We should delete this later
     
     tcga = pd.DataFrame(load_tcga_types())["type"].values
     tcga = list(set([entry.split("_")[0] for entry in tcga]))
@@ -198,6 +199,10 @@ def test_23_global(stats_long: pd.DataFrame):
     results = {
         "rotation_vs_reconstruction": {"t": t_rot, "p": p_rot, "n": len(seed_overall)},
         "transform_vs_baseline": {"t": t_base, "p": p_base, "n": len(seed_overall)}}
+
+    _, p_corrected, _, _ = multipletests([v["p"] for v in results.values()], method="holm")
+    for k, p_adj in zip(results.keys(), p_corrected):
+        results[k]["p_holm"] = p_adj
 
     return seed_overall, results
 
@@ -348,7 +353,7 @@ def main():
     if args.savestats:
         seed_overall, results = test_23_global(stats_long)
         results_df = pd.DataFrame([
-            {"comparison": k, "t": v["t"], "p": v["p"], "n": v["n"]}
+            {"comparison": k, "t": v["t"], "p": v["p"], "p_holm": v["p_holm"], "n": v["n"]}
             for k, v in results.items()])
         results_df.to_csv("../benchmarking_stats/fig23_rmsd_recognition_by_cancer_global_test.tsv", sep="\t", index=False)
 

@@ -17,7 +17,7 @@ def get_args():
     parser.add_argument("-d", "--dim", type=int, default=512, help="Model size to load (default: 512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models directory.")
     parser.add_argument("-t", "--transformation", type=str, choices=["meth>rppa", "rppa>meth", "both"], default="both", help="Cross modality transformation direction (Default: both).")
-    parser.add_argument("-o", "--outfile", type = str, default="./fig43_sankey_{t}.svg", help="Output path for figure with {t} for transformation notation (None -> No Save).")
+    parser.add_argument("-o", "--outfile", type = str, default="./svgs/fig43_sankey_{t}.svg", help="Output path for figure with {t} for transformation notation (None -> No Save).")
     parser.add_argument("--savestats", action="store_true", help="Save the prediction stats as TSV (flag).")
     return parser.parse_args()
 

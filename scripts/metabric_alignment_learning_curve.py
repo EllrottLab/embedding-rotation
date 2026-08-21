@@ -109,7 +109,7 @@ def run_anchor_experiment(direction,
         for count in tqdm(anchor_range):
             for repeat_idx in range(args.repeats):
                 c = np.random.choice(len(sourceAlign), count, replace=False)
-                R, k = procrustes_scale(fromEncoded.loc[sourceAlign[c]], toEncoded.loc[targetAlign[c]])
+                R, k, _ = procrustes_scale(fromEncoded.loc[sourceAlign[c]], toEncoded.loc[targetAlign[c]])
 
                 fromRotateTensor = dataframe_tensor(
                     (fromEncoded.dot(R)) * k, device=device, dtype=dtype)
@@ -132,7 +132,7 @@ def run_anchor_experiment(direction,
                 del fromRotateTensor, transform
 
         print(f"Running All-Points Ceiling for {direction}...")
-        R, k = procrustes_scale(fromEncoded.loc[sourceAlign], toEncoded.loc[targetAlign])
+        R, k, _ = procrustes_scale(fromEncoded.loc[sourceAlign], toEncoded.loc[targetAlign])
         fromRotateTensor = dataframe_tensor(
             (fromEncoded.dot(R)) * k, device=device, dtype=dtype)
         transform = tensor_dataframe(

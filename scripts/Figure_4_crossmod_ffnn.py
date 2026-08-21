@@ -25,7 +25,7 @@ def get_args():
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
     parser.add_argument("-s", "--seeds", nargs="+", type=int, default=[42,123,456,789,101112], help="List of random seeds for reproducibility of anchor sampling and RF training.")  # Matches gene_split - we are splitting data on a single dataset
     parser.add_argument("-rp", "--repeats", type=int, default=10, help="Number of repeats (anchor sampling).")  # Matches repeats from cross-cohort and gene_split
-    parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 10)) + list(range(100, 1001, 100)) + list(range(2000, 4001, 1000))), help="List of anchor counts to evaluate, log-scaled (Ex: 10, 20, ..., 100, 200, ..., 1000, 2000, 3000, 4000).")
+    parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 10)) + list(range(100, 1001, 100)) + list(range(2000, 4001, 1000)) + [4903]), help="List of anchor counts to evaluate, log-scaled (Ex: 10, 20, ..., 100, 200, ..., 1000, 2000, 3000, 4000, 4903). 4903 is the full per-fold training pool size (80% split across 26 cancers) -- the max anchors/samples the 10-fold CV split can support.")
     parser.add_argument("-o", "--output_dir", type=str, default="../results/cross_modality/", help="Directory to save results (default: ../results).")
     return parser.parse_args()
 
@@ -106,8 +106,8 @@ def main():
     rppa_embedded_df = tensor_dataframe(rppa_embedded, index=sample_isect)
 
     print("Computing Ceiling (every sample as anchor)...")
-    rna_rppa_R_all, rna_rppa_k_all = procrustes_scale(rna_embedded.cpu().numpy(), rppa_embedded.cpu().numpy())
-    rppa_rna_R_all, rppa_rna_k_all = procrustes_scale(rppa_embedded.cpu().numpy(), rna_embedded.cpu().numpy())
+    rna_rppa_R_all, rna_rppa_k_all, _ = procrustes_scale(rna_embedded.cpu().numpy(), rppa_embedded.cpu().numpy())
+    rppa_rna_R_all, rppa_rna_k_all, _ = procrustes_scale(rppa_embedded.cpu().numpy(), rna_embedded.cpu().numpy())
     rna_rppa_rot_all = torch.matmul(rna_embedded, torch.tensor(rna_rppa_R_all, dtype=dtype).to(device)) * torch.tensor(rna_rppa_k_all, dtype=dtype).to(device)
     rppa_rna_rot_all = torch.matmul(rppa_embedded, torch.tensor(rppa_rna_R_all, dtype=dtype).to(device)) * torch.tensor(rppa_rna_k_all, dtype=dtype).to(device)
 
@@ -199,8 +199,8 @@ def main():
                     anchor_samples = np.random.choice(train_pool_by_fold[fold_idx], anchors, replace = False) # Save Anchors
                     alignSet = sample_isect.get_indexer(anchor_samples)
 
-                    rna_rppa_R, rna_rppa_k = procrustes_scale(rna_embedded[alignSet].cpu().numpy(), rppa_embedded[alignSet].cpu().numpy())
-                    rppa_rna_R, rppa_rna_k = procrustes_scale(rppa_embedded[alignSet].cpu().numpy(), rna_embedded[alignSet].cpu().numpy())
+                    rna_rppa_R, rna_rppa_k, _ = procrustes_scale(rna_embedded[alignSet].cpu().numpy(), rppa_embedded[alignSet].cpu().numpy())
+                    rppa_rna_R, rppa_rna_k, _ = procrustes_scale(rppa_embedded[alignSet].cpu().numpy(), rna_embedded[alignSet].cpu().numpy())
                     rna_rppa_rot = torch.matmul(rna_embedded, torch.tensor(rna_rppa_R, dtype = dtype).to(device)) * torch.tensor(rna_rppa_k, dtype = dtype).to(device) # Rot Work
                     rppa_rna_rot = torch.matmul(rppa_embedded, torch.tensor(rppa_rna_R, dtype = dtype).to(device)) * torch.tensor(rppa_rna_k, dtype = dtype).to(device)
 

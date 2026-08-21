@@ -15,27 +15,31 @@ from common import json_to_df, pad_canvas_for_legend, get_plot_options, set_ylab
 def get_args():
     parser = argparse.ArgumentParser(description="Takes output from prepare_betascan_data.py, formats data, and creates betascan performance plot.")
     parser.add_argument("-r", "--results-dir", type=str, default="../results/beta_scan", help="Directory containing betascan JSON and TSV files.")
-    parser.add_argument("-m", "--mu-path", type=str, default="../models/betascan/gene_split_42.set1.{beta}.{dim}.model.latent_mu.tsv", help="Path template for latent mu TSV files (default: ../models/betascan/gene_split_42.set1.{beta}.{dim}.model.latent_mu.tsv).")
+    parser.add_argument("-m", "--mu-path", type=str, default="../models/betascan/gene_split_{seed}.set1.{beta}.{dim}.model.latent_mu.tsv", help="Path template for latent mu TSV files (default: ../models/betascan/gene_split_{seed}.set1.{beta}.{dim}.model.latent_mu.tsv).")
     parser.add_argument("-o", "--outfile", type=str, default=None, help="Path to save the figure (default: ../figures/svgs/fig_betascan.svg).")
     return parser.parse_args()
 
 def calc_active_units(dim=512, # Potential feature added after og betascan, only reason outside of the main betascan_plot_prep() functiom/loop
     betas = ["0", "1e-6", "1e-5", "1e-4", "1e-3", "1e-2", "1e-1", "1"],
-    mu_path="../models/betascan/gene_split_42.set1.{beta}.{dim}.model.latent_mu.tsv",
+    seeds = ["42", "123", "456", "789", "101112"],
+    mu_path="../models/betascan/gene_split_{seed}.set1.{beta}.{dim}.model.latent_mu.tsv",
     var_thresh=1e-2):
-    '''Calculates the percentage of active units (variance of mu > var_thresh) for each beta.'''
+    '''Calculates the mean percentage of active units (variance of mu > var_thresh) for each beta, averaged across the genesplit seeds.
+    Set1 only: set2's encoder health is already tracked via the reconstruction RMSD panel (rmsd_2raw_2embdec), so this isolates set1 (VAE1) posterior collapse, which has no other proxy in the figure.'''
     records = []
     for beta in betas:
         if type(beta) is not str:
             raise ValueError("Due to Nextflow / Python Scientific Notation Discrepancy, beta values must be passed as strings. For example, use '1e-5' instead of 1e-5. (Nextflow: 1e-5, Python: 1e-05)")
 
-        mu_df = pd.read_csv(mu_path.format(dim=dim, beta=str(beta)), sep="\t", index_col=0)
-        n_active = (((mu_df.var(axis=0) > var_thresh).sum()) / dim)
-        records.append({"beta": beta, "units_active": n_active})
+        seed_fracs = []
+        for seed in seeds:
+            mu_df = pd.read_csv(mu_path.format(dim=dim, beta=str(beta), seed=seed), sep="\t", index_col=0)
+            seed_fracs.append(((mu_df.var(axis=0) > var_thresh).sum()) / dim)
+        records.append({"beta": beta, "units_active": np.mean(seed_fracs), "units_active_std": np.std(seed_fracs, ddof=1)})
 
     return pd.DataFrame(records, index=None).set_index("beta")
 
-def betascan_plot_prep(results_dir, mu_path = "../models/betascan/gene_split_42.set1.{beta}.{dim}.model.latent_mu.tsv"):
+def betascan_plot_prep(results_dir, mu_path = "../models/betascan/gene_split_{seed}.set1.{beta}.{dim}.model.latent_mu.tsv"):
     """ Prepares combined and means DataFrames keyed by beta string, sorted by float value for betascan performance plots."""
     json_files = glob.glob(os.path.join(results_dir, "betascan_nodecode.*.json"))
     betas = sorted([os.path.basename(f).removeprefix("betascan_nodecode.").removesuffix(".json") for f in json_files], key=float)
@@ -54,7 +58,8 @@ def betascan_plot_prep(results_dir, mu_path = "../models/betascan/gene_split_42.
     means = combined.groupby("beta")[["transfer_test_balanced", "test_balanced"]].mean()
     means = means.loc[betas]
 
-    active = calc_active_units(dim=512, betas=betas, mu_path=mu_path, var_thresh=1e-2) 
+    seeds = combined.index.unique().tolist()
+    active = calc_active_units(dim=512, betas=betas, seeds=seeds, mu_path=mu_path, var_thresh=1e-2)
     means = pd.merge(means, active, left_index=True, right_index=True)
     return combined, means
 
@@ -153,12 +158,14 @@ def plot_betascan(
     ax3.plot(x_pos, rmsd_means["rmsd_2raw_2embdec"], color="black", linewidth=1.5, marker="o", markersize=4, zorder=5, label="Mean RMSD (Reconstruction) ")
     ax3.scatter(x_pos, rmsd_means["rmsd_2raw_2embdec"], color="black", s=16, marker="o", zorder=5)
     ax3.errorbar(x_pos, rmsd_means["rmsd_2raw_2embdec"], yerr=rmsd_stds["rmsd_2raw_2embdec"], fmt="none", ecolor="black", elinewidth=1.5, capsize=3, zorder=5)
-    ax3.plot(x_pos, means.loc[betas, "units_active"], color=color_c, linewidth=1.5, marker="s", markersize=4, zorder=6, label="Proportion of Active Units", transform=trans_active)
+    ax3.plot(x_pos, means.loc[betas, "units_active"], color=color_c, linewidth=1.5, marker="s", markersize=4, zorder=6, label="Mean Active Units", transform=trans_active)
     ax3.scatter(x_pos, means.loc[betas, "units_active"], color=color_c, s=16, marker="s", zorder=6, transform=trans_active)
+    ax3.errorbar(x_pos, means.loc[betas, "units_active"], yerr=means.loc[betas, "units_active_std"],
+                 fmt="none", ecolor=color_c, elinewidth=1.5, capsize=3, transform=trans_active, zorder=6)
 
     ax3.set_ylabel("Reconstruction Error (RMSD)", size=plt.rcParams["xtick.labelsize"])
     ax3.set_ylim(*recon_ylim)
-    ax4.set_ylabel("Active Units", color=color_c, size=plt.rcParams["xtick.labelsize"])
+    ax4.set_ylabel("Proportion of Active Units", color=color_c, size=plt.rcParams["xtick.labelsize"])
     ax3.yaxis.set_major_formatter(FormatStrFormatter("%.2f"))
     ax4.yaxis.set_major_formatter(FormatStrFormatter("%.2f"))
     ax4.tick_params(axis="y", labelcolor=color_c)

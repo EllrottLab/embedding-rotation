@@ -23,7 +23,7 @@ process geneSplit {
 workflow {
     def seeds = [42, 123, 456, 789, 101112] + (1..20).toList()
     def dim = 512
-    def overlaps = [25, 50]
+    def overlaps = [10, 25, 50, 75, 90]
 
     Channel.from(seeds)
         .combine(Channel.from(overlaps))

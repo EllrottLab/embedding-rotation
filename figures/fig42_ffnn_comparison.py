@@ -34,10 +34,9 @@ def mean_se(seed_series, by=None):
     stats = grouped.agg(["mean", "std", "count"])
     return stats["mean"], stats["std"] / np.sqrt(stats["count"])
 
-def create_figure_42(resultsdir, outfile, savestats=False):
-    if resultsdir is None:
-        resultsdir = "../results/cross_modality/"
-
+def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, savestats=False, panel_height=2.0):
+    '''Builds the 2-panel (RNA->RPPA, RPPA->RNA) Projection-vs-FFNN comparison figure for one metric column.
+    panel_height: target height (inches) of each of the 2 panels.'''
     color_rot = "#1f77b4"
     color_nn  = "#f669b3"
     color_bm  = "#000000"
@@ -51,106 +50,149 @@ def create_figure_42(resultsdir, outfile, savestats=False):
     rna_rot  = pd.read_csv(f"{resultsdir}/stats.rna_rot.tsv", sep="\t")
     rppa_nn  = pd.read_csv(f"{resultsdir}/stats.rppa_nn.tsv", sep="\t")
     rna_nn   = pd.read_csv(f"{resultsdir}/stats.rna_nn.tsv", sep="\t")
-    rppa_bm  = pd.read_csv(f"{resultsdir}/stats.rppa_benchmark.tsv", sep="\t")
-    rna_bm   = pd.read_csv(f"{resultsdir}/stats.rna_benchmark.tsv", sep="\t")
 
-    nn_by_anchors = "anchors" in rppa_nn.columns # if anchors in columns, nn is per anchor count. 
+    rppa_rot_nd = pd.read_csv(f"{resultsdir}/stats.rppa_rot_embedded.tsv", sep="\t")
+    rna_rot_nd  = pd.read_csv(f"{resultsdir}/stats.rna_rot_embedded.tsv", sep="\t")
+    rppa_nn_nd  = pd.read_csv(f"{resultsdir}/stats.rppa_nn_embedded.tsv", sep="\t")
+    rna_nn_nd   = pd.read_csv(f"{resultsdir}/stats.rna_nn_embedded.tsv", sep="\t")
 
-    rppa_rot_seed = rppa_rot.groupby(["anchors", "seed"])["balanced_accuracy"].mean()
-    rna_rot_seed  = rna_rot.groupby(["anchors", "seed"])["balanced_accuracy"].mean()
+    nn_by_anchors = "anchors" in rppa_nn.columns # if anchors in columns, nn is per anchor count.
+
+    rppa_rot_seed = rppa_rot.groupby(["anchors", "seed"])[metric].mean()
+    rna_rot_seed  = rna_rot.groupby(["anchors", "seed"])[metric].mean()
     rppa_rot_mean, rppa_rot_se = mean_se(rppa_rot_seed, by="anchors")
     rna_rot_mean,  rna_rot_se  = mean_se(rna_rot_seed, by="anchors")
 
+    rppa_rot_nd_seed = rppa_rot_nd.groupby(["anchors", "seed"])[metric].mean()
+    rna_rot_nd_seed  = rna_rot_nd.groupby(["anchors", "seed"])[metric].mean()
+    rppa_rot_nd_mean, rppa_rot_nd_se = mean_se(rppa_rot_nd_seed, by="anchors")
+    rna_rot_nd_mean,  rna_rot_nd_se  = mean_se(rna_rot_nd_seed, by="anchors")
+
     if nn_by_anchors:
-        rppa_nn_seed = rppa_nn.groupby(["anchors", "seed"])["balanced_accuracy"].mean()
-        rna_nn_seed  = rna_nn.groupby(["anchors", "seed"])["balanced_accuracy"].mean()
+        rppa_nn_seed = rppa_nn.groupby(["anchors", "seed"])[metric].mean()
+        rna_nn_seed  = rna_nn.groupby(["anchors", "seed"])[metric].mean()
         rppa_nn_mean, rppa_nn_se = mean_se(rppa_nn_seed, by="anchors")
         rna_nn_mean,  rna_nn_se  = mean_se(rna_nn_seed, by="anchors")
+
+        rppa_nn_nd_seed = rppa_nn_nd.groupby(["anchors", "seed"])[metric].mean()
+        rna_nn_nd_seed  = rna_nn_nd.groupby(["anchors", "seed"])[metric].mean()
+        rppa_nn_nd_mean, rppa_nn_nd_se = mean_se(rppa_nn_nd_seed, by="anchors")
+        rna_nn_nd_mean,  rna_nn_nd_se  = mean_se(rna_nn_nd_seed, by="anchors")
     else:
-        rppa_nn_seed = rppa_nn.groupby("seed")["balanced_accuracy"].mean()
-        rna_nn_seed  = rna_nn.groupby("seed")["balanced_accuracy"].mean()
+        rppa_nn_seed = rppa_nn.groupby("seed")[metric].mean()
+        rna_nn_seed  = rna_nn.groupby("seed")[metric].mean()
         rppa_nn_mean, rppa_nn_se = mean_se(rppa_nn_seed)
         rna_nn_mean,  rna_nn_se  = mean_se(rna_nn_seed)
 
-    rppa_bm_max = rppa_bm.groupby("seed")["balanced_accuracy"].mean().max()
-    rna_bm_max  = rna_bm.groupby("seed")["balanced_accuracy"].mean().max()
+        rppa_nn_nd_seed = rppa_nn_nd.groupby("seed")[metric].mean()
+        rna_nn_nd_seed  = rna_nn_nd.groupby("seed")[metric].mean()
+        rppa_nn_nd_mean, rppa_nn_nd_se = mean_se(rppa_nn_nd_seed)
+        rna_nn_nd_mean,  rna_nn_nd_se  = mean_se(rna_nn_nd_seed)
 
-    rppa_rot_corr = rppa_rot["correlation"].mean()
-    rna_rot_corr  = rna_rot["correlation"].mean()
-    rppa_nn_corr  = rppa_nn["correlation"].mean()
-    rna_nn_corr   = rna_nn["correlation"].mean()
+    rppa_floor = rna_floor = None
+    if metric == "balanced_accuracy": # No equivalent RMSD benchmark, since it isn't pertinent to FFNN
+        rppa_bm  = pd.read_csv(f"{resultsdir}/stats.rppa_benchmark.tsv", sep="\t")
+        rna_bm   = pd.read_csv(f"{resultsdir}/stats.rna_benchmark.tsv", sep="\t")
+        rppa_floor = rppa_bm.groupby("seed")["balanced_accuracy"].mean().max()
+        rna_floor  = rna_bm.groupby("seed")["balanced_accuracy"].mean().max()
 
     anchors = sorted(rppa_rot_seed.index.get_level_values("anchors").unique())
 
     if savestats:
+        rppa_rot_corr_mean, rppa_rot_corr_se = mean_se(rppa_rot.groupby(["anchors", "seed"])["correlation"].mean(), by="anchors")
+        rna_rot_corr_mean,  rna_rot_corr_se  = mean_se(rna_rot.groupby(["anchors", "seed"])["correlation"].mean(), by="anchors")
+        if nn_by_anchors:
+            rppa_nn_corr_mean, rppa_nn_corr_se = mean_se(rppa_nn.groupby(["anchors", "seed"])["correlation"].mean(), by="anchors")
+            rna_nn_corr_mean,  rna_nn_corr_se  = mean_se(rna_nn.groupby(["anchors", "seed"])["correlation"].mean(), by="anchors")
+        else:
+            rppa_nn_corr_mean, rppa_nn_corr_se = mean_se(rppa_nn.groupby("seed")["correlation"].mean())
+            rna_nn_corr_mean,  rna_nn_corr_se  = mean_se(rna_nn.groupby("seed")["correlation"].mean())
+
         if not os.path.exists("../benchmarking_stats"):
             os.makedirs("../benchmarking_stats")
         rows = []
-        for direction, rot_m, nn_m, bm_max, rot_c, nn_c in [
-            ("rna_rppa", rppa_rot_mean, rppa_nn_mean, rppa_bm_max, rppa_rot_corr, rppa_nn_corr),
-            ("rppa_rna", rna_rot_mean, rna_nn_mean, rna_bm_max, rna_rot_corr, rna_nn_corr),
-        ]:
+        for direction, rot_m, rot_se, nn_m, nn_se, floor_val, rot_c, rot_c_se, nn_c, nn_c_se in [
+            ("rna_rppa", rppa_rot_mean, rppa_rot_se, rppa_nn_mean, rppa_nn_se, rppa_floor, rppa_rot_corr_mean, rppa_rot_corr_se, rppa_nn_corr_mean, rppa_nn_corr_se),
+            ("rppa_rna", rna_rot_mean, rna_rot_se, rna_nn_mean, rna_nn_se, rna_floor, rna_rot_corr_mean, rna_rot_corr_se, rna_nn_corr_mean, rna_nn_corr_se)]:
             for a in anchors:
-                rows.append({
+                row = {
                     "direction": direction, "anchors": a,
-                    "rotation_ba": rot_m[a],
-                    "ffnn_ba": nn_m[a] if nn_by_anchors else float(nn_m),
-                    "benchmark_ba": bm_max,
-                    "rotation_corr": rot_c, "ffnn_corr": nn_c,
-                })
-        pd.DataFrame(rows).to_csv("../benchmarking_stats/fig42_ffnn_comparison_stats.tsv", sep="\t", index=False)
+                    f"rotation_{metric}": rot_m[a], f"rotation_{metric}_se": rot_se[a],
+                    f"ffnn_{metric}": nn_m[a] if nn_by_anchors else float(nn_m),
+                    f"ffnn_{metric}_se": nn_se[a] if nn_by_anchors else float(nn_se),
+                    "rotation_corr": rot_c[a], "rotation_corr_se": rot_c_se[a],
+                    "ffnn_corr": nn_c[a] if nn_by_anchors else float(nn_c),
+                    "ffnn_corr_se": nn_c_se[a] if nn_by_anchors else float(nn_c_se)}
+                if floor_val is not None:
+                    row[f"floor_{metric}"] = floor_val
+                rows.append(row)
+        pd.DataFrame(rows).to_csv(f"../benchmarking_stats/fig42_ffnn_comparison_stats.{metric}.tsv", sep="\t", index=False)
 
-    all_vals = pd.concat([rppa_rot_seed, rna_rot_seed, rppa_nn_seed, rna_nn_seed])
-    ymin = all_vals.min()
-    ymax = max(all_vals.max(), rppa_bm_max, rna_bm_max)
+    all_vals = pd.concat([rppa_rot_seed, rna_rot_seed, rppa_nn_seed, rna_nn_seed,
+                           rppa_rot_nd_seed, rna_rot_nd_seed, rppa_nn_nd_seed, rna_nn_nd_seed])
+    #ymin = all_vals.min()
+    ymin = 0 # Set min to 0 for now
+    floor_vals = [v for v in (rppa_floor, rna_floor) if v is not None]
+    ymax = max([all_vals.max()] + floor_vals)
     pad = (ymax - ymin) * 0.05
     ylims = (ymin - pad, ymax + pad)
 
     opts = get_plot_options()
     MARGIN = opts["ylabel_margin"] + 0.1  # cross-modality figures sit 0.1in farther out than the shared baseline
-    FIG_WIDTH = MARGIN + opts["fullwidth"]  # matches fig23/fig41's own canvas width
-    PANEL_W = opts["fullwidth"] / 2  # total 2-panel plot-box is fullwidth; each panel is half of that
-    PLOT_H = 2.0  # fullwidth height, rounded up to the nearest quarter inch
+    PLOT_H = panel_height
+    PANEL_W = PLOT_H  # square panels
+    FIG_WIDTH = MARGIN + 2 * PANEL_W
 
     fig, (ax_rppa, ax_rna) = plt.subplots(1, 2, figsize=(FIG_WIDTH, 4.5), sharey=True, gridspec_kw={"wspace": 0})
 
-    for ax, rot_mean, rot_se, nn_mean, nn_se, bm_max, title in [
-        (ax_rppa, rppa_rot_mean, rppa_rot_se, rppa_nn_mean, rppa_nn_se, rppa_bm_max, "RNA to RPPA"),
-        (ax_rna,  rna_rot_mean,  rna_rot_se,  rna_nn_mean,  rna_nn_se,  rna_bm_max,  "RPPA to RNA")]:
-        rot_max = rot_mean.max()
-        ax.plot(anchors, rot_mean.loc[anchors], color=color_rot, linewidth=1.5, zorder=5, label=f"Rotation")
+    for ax, rot_mean, rot_se, nn_mean, nn_se, rot_nd_mean, rot_nd_se, nn_nd_mean, nn_nd_se, floor_val, title in [
+        (ax_rppa, rppa_rot_mean, rppa_rot_se, rppa_nn_mean, rppa_nn_se, rppa_rot_nd_mean, rppa_rot_nd_se, rppa_nn_nd_mean, rppa_nn_nd_se, rppa_floor, "RNA to RPPA"),
+        (ax_rna,  rna_rot_mean,  rna_rot_se,  rna_nn_mean,  rna_nn_se,  rna_rot_nd_mean,  rna_rot_nd_se,  rna_nn_nd_mean,  rna_nn_nd_se,  rna_floor,  "RPPA to RNA")]:
+        ax.plot(anchors, rot_mean.loc[anchors], color=color_rot, linewidth=1.5, zorder=5, label=f"Projection")
         ax.fill_between(anchors, (rot_mean - rot_se).loc[anchors], (rot_mean + rot_se).loc[anchors], color=color_rot, alpha=0.2, edgecolor="none", zorder=3)
 
         if nn_by_anchors:
-            nn_max = nn_mean.max()
             ax.plot(anchors, nn_mean.loc[anchors], color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN")
             ax.fill_between(anchors, (nn_mean - nn_se).loc[anchors], (nn_mean + nn_se).loc[anchors], color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
         else:
             ax.axhline(y=nn_mean, color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN")
             ax.axhspan(nn_mean - nn_se, nn_mean + nn_se, color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
 
-        ax.axhline(y=bm_max, color=color_bm, linewidth=1.5, zorder=4, linestyle="--", label=f"Ceiling BA")
+        ax.plot(anchors, rot_nd_mean.loc[anchors], color=color_rot, linewidth=1.5, linestyle=":", zorder=5, label="Projection (No Decode)")
+        ax.fill_between(anchors, (rot_nd_mean - rot_nd_se).loc[anchors], (rot_nd_mean + rot_nd_se).loc[anchors], color=color_rot, alpha=0.2, edgecolor="none", zorder=3)
 
-        nn_y = nn_mean.loc[anchors].values if nn_by_anchors else np.full(len(anchors), nn_mean)
-        crossing = find_intersection(anchors, rot_mean.loc[anchors].values, nn_y)
-        if crossing is not None:
-            x_cross, y_cross = crossing
-            ax.scatter([x_cross], [y_cross], color="black", s=25, zorder=6, edgecolor="white", linewidth=0.8)
-            ax.annotate(f"n={x_cross:.0f}", xy=(x_cross, y_cross), xytext=(8, -12),
-                        textcoords="offset points", ha="left", va="top", fontsize=FS_TICK, zorder=6)
+        if nn_by_anchors:
+            ax.plot(anchors, nn_nd_mean.loc[anchors], color=color_nn, linewidth=1.5, linestyle=":", zorder=5, label="FFNN (No Decode)")
+            ax.fill_between(anchors, (nn_nd_mean - nn_nd_se).loc[anchors], (nn_nd_mean + nn_nd_se).loc[anchors], color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
+        else:
+            ax.axhline(y=nn_nd_mean, color=color_nn, linewidth=1.5, linestyle=":", zorder=5, label="FFNN (No Decode)")
+            ax.axhspan(nn_nd_mean - nn_nd_se, nn_nd_mean + nn_nd_se, color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
+
+        if floor_val is not None:
+            ax.axhline(y=floor_val, color=color_bm, linewidth=1.5, zorder=4, linestyle="--", label="Ceiling BA")
+
+        if metric == "balanced_accuracy":
+            nn_y = nn_mean.loc[anchors].values if nn_by_anchors else np.full(len(anchors), nn_mean)
+            crossing = find_intersection(anchors, rot_mean.loc[anchors].values, nn_y)
+            if crossing is not None:
+                x_cross, y_cross = crossing
+                ax.scatter([x_cross], [y_cross], color="black", s=25, zorder=6, edgecolor="white", linewidth=0.8)
+                ax.annotate(f"n={x_cross:.0f}", xy=(x_cross, y_cross), xytext=(0, -12),
+                            textcoords="offset points", ha="center", va="top", fontsize=FS_TICK, zorder=6)
 
         ax.set_ylim(ylims)
-        ax.set_xlabel("Anchors or Training Set Size", fontsize=FS_LABEL)
         if ax is ax_rppa:
-            ax.set_ylabel("Subtype Recognition (Mean BA)", fontsize=FS_LABEL)
+            ax.set_ylabel(ylabel, fontsize=FS_LABEL)
         else:
             ax.tick_params(labelleft=False, left=False)
             ax.spines["left"].set_visible(False)
         ax.set_title(title, fontsize=FS_TITLE)
         ax.tick_params(axis="both", labelsize=FS_TICK)
+        ax.tick_params(axis="x", labelrotation=90)
         ax.grid(axis="y", color="lightgrey", alpha=0.5)
-        ax.legend(fontsize=FS_LEGEND, loc="upper center", bbox_to_anchor=(0.5, -0.625), ncol=1, frameon=False)
+        ax.legend(fontsize=FS_LEGEND, loc="upper center", bbox_to_anchor=(0.5, -0.35), ncol=1, frameon=False)
 
+    fig.supxlabel("Anchors or Training Set Size", fontsize=FS_LABEL)
     fig.tight_layout()
     fig_w, fig_h = fig.get_size_inches()
     pos = ax_rppa.get_position()
@@ -159,7 +201,7 @@ def create_figure_42(resultsdir, outfile, savestats=False):
     new_fig_h = top_margin_in + PLOT_H + bottom_margin_in
 
     left = MARGIN / fig_w
-    right = left + opts["fullwidth"] / fig_w
+    right = left + 2 * PANEL_W / fig_w
     top = 1 - top_margin_in / new_fig_h
     bottom = bottom_margin_in / new_fig_h
 
@@ -169,7 +211,21 @@ def create_figure_42(resultsdir, outfile, savestats=False):
 
     outfile_save(fig, outfile)
 
-    return fig 
+    return fig
+
+def create_figure_42(resultsdir, outfile, savestats=False, panel_height=2.0):
+    if resultsdir is None:
+        resultsdir = "../results/cross_modality/"
+
+    fig_ba = render_ffnn_comparison(resultsdir, "balanced_accuracy", "Subtype Recognition (Mean BA)", outfile, savestats, panel_height=panel_height)
+
+    rmsd_outfile = outfile
+    if outfile is not None:
+        base, ext = os.path.splitext(outfile)
+        rmsd_outfile = f"{base}_rmsd{ext}"
+    fig_rmsd = render_ffnn_comparison(resultsdir, "rmsd", "Transform Error (Mean RMSD)", rmsd_outfile, savestats, panel_height=panel_height)
+
+    return fig_ba, fig_rmsd
 
 def main():
     args = get_args()

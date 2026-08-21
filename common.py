@@ -377,6 +377,7 @@ def sample_train_transfer_common_pc(X, y, samples, folds, transfer_frames, seed)
 
     return scores
 
+# If rerunning, alter train_rfs_calc_ba common() to save classifier for compute
 def train_rfs_calc_ba(training_df, transfer_frames, tissues, tissueMap, tcgaTypes, folds_by_tissue, rand_seed):
     '''Trains RFs and calculates Balanced Accuracy for each tissue type.'''
     results = {}

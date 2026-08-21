@@ -82,7 +82,7 @@ def run_direction(direction, tcgaDF, mbDF, tcgaSubtypes, mbSubtypes, tcgaSamples
     targetPoolEncoded = targetEncoded.loc[targetAlign]
 
     def align_rmsd_ba(anchor_pos):
-        R, k = procrustes_scale(sourcePoolEncoded.iloc[anchor_pos], targetPoolEncoded.iloc[anchor_pos])
+        R, k, S = procrustes_scale(sourcePoolEncoded.iloc[anchor_pos], targetPoolEncoded.iloc[anchor_pos])
 
         rotatedTensor = dataframe_tensor((sourceEncoded.dot(R)) * k, device=device, dtype=dtype)
         with torch.no_grad():
@@ -134,7 +134,7 @@ def __main__():
     outpath = args.outfile
     q_lower, q_upper = args.quantile_range
     os.makedirs(os.path.dirname(outpath), exist_ok=True)
-    eps = 0 # Min quantile range required to keep a gene. Below this, quantileRescale's blows up (near-zero-IQR division).
+    eps = 0.001 # Min quantile range required to keep a gene. Below this, quantileRescale's blows up (near-zero-IQR division).
 
     print("Loading data...")
     tcgaDF = common.load_tcga_brca_rna()

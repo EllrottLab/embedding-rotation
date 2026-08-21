@@ -101,7 +101,7 @@ def main():
             for fold_i in range(n_splits):
                 anchor_samples = np.random.choice(train_pool_by_fold[fold_i], args.anchors, replace=False)
                 anchor_pos = full_pool.get_indexer(anchor_samples)
-                R_fold, k_fold = procrustes_scale(df1Embedded[anchor_pos].cpu().numpy(), df2Embedded[anchor_pos].cpu().numpy())
+                R_fold, k_fold, _ = procrustes_scale(df1Embedded[anchor_pos].cpu().numpy(), df2Embedded[anchor_pos].cpu().numpy())
                 rotated = torch.matmul(df1Embedded, torch.tensor(R_fold, dtype=dtype).to(device)) * torch.tensor(k_fold, dtype=dtype).to(device)
                 df1_rotated_frames.append(pd.DataFrame(rotated.cpu().numpy(), index=df1.index, columns=pc_cols))
                 with torch.no_grad():

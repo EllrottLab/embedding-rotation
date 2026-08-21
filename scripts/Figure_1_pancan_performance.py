@@ -117,7 +117,7 @@ def main():
                 anchor_samples = np.random.choice(train_pool_by_fold[fold_i], args.anchors, replace=False)
                 anchor_pos = full_pool.get_indexer(anchor_samples)
 
-                R_fold, k_fold = procrustes_scale(df1Embedded[anchor_pos].cpu().numpy(), df2Embedded[anchor_pos].cpu().numpy())
+                R_fold, k_fold, _ = procrustes_scale(df1Embedded[anchor_pos].cpu().numpy(), df2Embedded[anchor_pos].cpu().numpy())
                 k_fold_scalar = scalar_k(df1Embedded[anchor_pos].cpu().numpy(), df2Embedded[anchor_pos].cpu().numpy(), R_fold) # Calculate the scalar k
                 rotated = torch.matmul(df1Embedded, torch.tensor(R_fold, dtype=dtype).to(device)) * torch.tensor(k_fold, dtype=dtype).to(device)
                 rotated_scalar = torch.matmul(df1Embedded, torch.tensor(R_fold, dtype=dtype).to(device)) * torch.tensor(k_fold_scalar, dtype=dtype).to(device)
@@ -144,7 +144,7 @@ def main():
             common_kwargs = dict(tissues=tissues, tissueMap=tissueMap, tcgaTypes=tcgaTypes, folds_by_tissue=folds_by_tissue, rand_seed=rand_seed)
             transform_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2, transfer_frames=df1_rotated_decoded_frames, **common_kwargs)
             nodecode_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2Embedded, transfer_frames=df1_rotated_frames, **common_kwargs)
-            set1comp_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df1, transfer_frames=[df1EmbeddedDecoded] * n_splits, **common_kwargs)
+            set1comp_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df1, transfer_frames=[df1EmbeddedDecoded] * n_splits, **common_kwargs) # DROP, This was exploratory and is now unused
             set2comp_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2, transfer_frames=[df2EmbeddedDecoded] * n_splits, **common_kwargs)
             nodecode_scalar_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2Embedded, transfer_frames=df1_rotated_frames_scalar, **common_kwargs)
             transform_scalar_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2, transfer_frames=df1_rotated_decoded_frames_scalar, **common_kwargs)

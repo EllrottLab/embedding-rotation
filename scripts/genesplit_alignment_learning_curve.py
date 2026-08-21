@@ -72,7 +72,7 @@ def run_anchor_experiment(model1,
         for _ in range(repeats):
             for clfIdx in range(n_folds):
                 anchor_samples = np.random.choice(train_pool_by_fold[clfIdx], count, replace=False)
-                R, k = procrustes_scale(
+                R, k, _ = procrustes_scale(
                     model1Encoded.loc[anchor_samples],
                     model2Encoded.loc[anchor_samples])
 
@@ -115,7 +115,7 @@ def run_anchor_experiment(model1,
 
     print("Running All-Points Ceiling (every sample as anchor)...")
     all_samples = df1.index
-    R, k = procrustes_scale(model1Encoded.loc[all_samples], model2Encoded.loc[all_samples])
+    R, k, _ = procrustes_scale(model1Encoded.loc[all_samples], model2Encoded.loc[all_samples])
     model1RotateTensor = dataframe_tensor(((model1Encoded.dot(R)) * k), device=device, dtype=dtype)
     model1ToDF2 = tensor_dataframe(model2.decoder(model1RotateTensor), index=df1.index, columns=df2.columns)
 

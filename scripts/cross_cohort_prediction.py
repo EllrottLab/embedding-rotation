@@ -145,7 +145,7 @@ def generate_predictions(direction, data, num_anchors=400):
 
     np.random.seed(123)
     c = np.random.choice(len(sourceAlign), num_anchors, replace=False)
-    R, k = procrustes_scale(sourceEncoded.loc[sourceAlign[c]], targetEncoded.loc[targetAlign[c]])
+    R, k, _ = procrustes_scale(sourceEncoded.loc[sourceAlign[c]], targetEncoded.loc[targetAlign[c]])
 
     with torch.no_grad():
         sourceRotated = (sourceEncoded.dot(R)) * k

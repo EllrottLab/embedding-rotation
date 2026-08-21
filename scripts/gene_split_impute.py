@@ -19,7 +19,7 @@ def get_args():
     parser.add_argument("-d", "--dim", type=int, default=1024, help="Latent dimension of the trained models.")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/imputation", help="Path to models/split-data directory (output of build_impute_models.nf).")
     parser.add_argument("-se", "--seeds", nargs="+", type=int, default=[42, 123, 456, 789, 101112] + list(range(1, 21)), help="Seeds to evaluate.")
-    parser.add_argument("-ov", "--overlaps", nargs="+", type=int, default=[25, 50], help="Overlap percentages to evaluate.")
+    parser.add_argument("-ov", "--overlaps", nargs="+", type=int, default=[10, 25, 50, 75, 90], help="Overlap percentages to evaluate.")
     parser.add_argument("-a", "--anchors", type=int, default=400, help="Number of anchors per fold for Procrustes alignment (default: 400).")
     parser.add_argument("-o", "--outfile", type=str, default="../results/imputation/tcga_imputation_overlap_rmsd.json", help="Path to JSON file to write output to.")
     return parser.parse_args()
@@ -69,7 +69,7 @@ def run_imputation_test(models_dir, seed, overlap, dim, anchors, tcgaTypes, devi
         anchor_samples = np.random.choice(train_pool_by_fold[fold_i], anchors, replace=False)
         anchor_pos = full_pool.get_indexer(anchor_samples)
 
-        R, k = procrustes_scale(df1Embedded[anchor_pos].cpu().numpy(), df2Embedded[anchor_pos].cpu().numpy())
+        R, k, S = procrustes_scale(df1Embedded[anchor_pos].cpu().numpy(), df2Embedded[anchor_pos].cpu().numpy())
         rotated = torch.matmul(df1Embedded, torch.tensor(R, dtype=dtype).to(device)) * torch.tensor(k, dtype=dtype).to(device)
 
         with torch.no_grad():

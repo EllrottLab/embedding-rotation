@@ -19,13 +19,13 @@ FONT_FAMILY = f"{fm.FontProperties(fname=_resolved_font_path).get_name()}, sans-
 
 
 def get_args():
-    parser = argparse.ArgumentParser(description="Creates a Sankey of True BRCA subtype -> embedded prediction -> reconstructed prediction.")
+    parser = argparse.ArgumentParser(description="Creates a Sankey of embedded prediction -> reconstructed prediction -> True BRCA subtype.")
     parser.add_argument("-a", "--anchors", type=int, default = 400, help = "Number of anchors to use for rotation.")
     parser.add_argument("-d", "--dim", type=int, default=512, help="Model Size to Load (Default:512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
     parser.add_argument("-t", "--transformation", type=str, choices=["tcga>meta", "meta>tcga"], default="meta>tcga", help="Cross cohort transformation (tcga>meta or meta>tcga)")
     parser.add_argument("-o", "--outfile", default = "./svgs/fig33_transform_prediction_sankey.svg", help = "Outpath to save figure to (None -> No Save).")
-    parser.add_argument("--brca", action="store_true", help="Use BRCA-only TCGA model (tcga.brca.rna_tumor) and BRCA-only normalization instead of pan-cancer.")
+    parser.add_argument("--pancancer", action="store_true", help="Use pan-cancer TCGA model (tcga.rna_tumor) instead of BRCA-only (tcga.brca.rna_tumor, default).")
     parser.add_argument("--savestats", action="store_true", help="Save the prediction stats as TSV (flag).")
     return parser.parse_args()
 
@@ -33,8 +33,11 @@ def create_sankey(df, color_map, outfile=None, font_size=None, height=None, widt
                    label_order=None, node_alpha=0.5, stage_labels=None,
                    margin=None, pad=None, thickness=None):
     cols = df.columns.tolist()
-    if cols[0] != "True" or len(cols) < 3:
-        raise ValueError("To create Sankey, df must start with 'True' and have at least 3 columns.")
+    if "True" not in cols or len(cols) < 3:
+        raise ValueError("To create Sankey, df must contain a 'True' column and have at least 3 columns.")
+    true_idx = cols.index("True")
+    if true_idx not in (0, len(cols) - 1):
+        raise ValueError("'True' column must be first or last in df.")
 
     labels = label_order if label_order is not None else df["True"].unique().tolist()
     n = len(labels)
@@ -145,7 +148,17 @@ def create_sankey(df, color_map, outfile=None, font_size=None, height=None, widt
             annotations.append(dict(x=x_paper, y=y_paper, xref="paper", yref="paper", xanchor=xanchor,yanchor="middle", text=text, showarrow=False, xshift=xshift))
 
     for k in range(1, num_stages):
-        recall = recall_score(df["True"], df[stages[k]], labels=labels, average=None)
+        if true_idx == 0:
+            # True is the source stage: every link shows the arriving stage's recall vs True.
+            recall = recall_score(df["True"], df[stages[k]], labels=labels, average=None)
+        elif stages[k] == "True":
+            # Final link into the True stage: show the preceding stage's recall vs True.
+            recall = recall_score(df["True"], df[stages[k-1]], labels=labels, average=None)
+        else:
+            # Neither side of this link is True: show, per class, what fraction of the
+            # destination (right) node's population came from the matching source node,
+            # keeping the same right-node-as-denominator direction as the True-adjacent link.
+            recall = recall_score(df[stages[k]], df[stages[k-1]], labels=labels, average=None)
         x_mid = (k - 0.5) / (num_stages - 1)
         for i in range(n):
             src_idx, dst_idx = (k-1)*n + i, k*n + i
@@ -180,7 +193,8 @@ def create_figure_33(df, outfile=None, transformation: str = "meta>tcga"):
     canvas_height = SANKEY_CORE_PX + margin["t"] + margin["b"]
 
     source_cohort = "TCGA" if transformation == "tcga>meta" else "META"
-    stage_labels = [f"{source_cohort} (True)", "Aligned", "Full Transform"]
+    stage_labels = ["Aligned", "Full Transform", f"{source_cohort} (True)"]
+    df = df[["Embedded", "Decoded", "True"]]
 
     return create_sankey(df, color_map=color_map, outfile=outfile,
                           width=canvas_width, height=canvas_height,
@@ -189,7 +203,7 @@ def create_figure_33(df, outfile=None, transformation: str = "meta>tcga"):
 
 def main():
     args = get_args()
-    data = cross_cohort_prediction.load_cohort_data(dim=args.dim, models_dir=args.models_dir, brca=args.brca)
+    data = cross_cohort_prediction.load_cohort_data(dim=args.dim, models_dir=args.models_dir, brca=not args.pancancer)
     pred_df, _, _, _ = cross_cohort_prediction.generate_predictions(
         direction=args.transformation, data=data, num_anchors=args.anchors)
     create_figure_33(df=pred_df, outfile=args.outfile, transformation=args.transformation)
