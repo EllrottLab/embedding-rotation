@@ -14,6 +14,8 @@ import numpy as np
 import embkit.models.vae.vae
 import json
 import argparse
+from scipy import stats
+from statsmodels.stats.multitest import multipletests
 
 
 def get_args():
@@ -25,6 +27,7 @@ def get_args():
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models directory")
     parser.add_argument("-q", "--quantile_range", nargs=2, type=float, default=[0.10, 0.90], help="Lower and upper quantiles for quantile rescaling.")
     parser.add_argument("-o", "--outfile", type=str, default="../results/cross_cohort/tcga_metabric_rotation_vs_linear_rmsd.json", help="Path to JSON file to write output to.")
+    parser.add_argument("--savestats", action="store_true", help="Save the rotation-vs-quantile-rescale significance stats as TSV to ../results/reported_stats (flag).")
     return parser.parse_args()
 
 def quantileRescale(source, target, upper = 0.90, lower = 0.10):
@@ -106,6 +109,8 @@ def run_direction(direction, tcgaDF, mbDF, tcgaSubtypes, mbSubtypes, tcgaSamples
         rotation_rmsds.append(seed_rmsd)
         rotation_bas.append(seed_ba)
         print(f"\tSeed {seed}: RMSD {seed_rmsd:.4f}, BA {seed_ba:.4f}")
+    print(f"\tRotation (across {len(seeds)} seeds): RMSD = {np.mean(rotation_rmsds):.4f} ± {np.std(rotation_rmsds):.4f} (SD), "
+          f"BA = {np.mean(rotation_bas):.4f} ± {np.std(rotation_bas):.4f} (SD)")
 
     del sourceModel, targetModel
     if torch.cuda.is_available():
@@ -126,6 +131,41 @@ def run_direction(direction, tcgaDF, mbDF, tcgaSubtypes, mbSubtypes, tcgaSamples
         "seeds": list(seeds),
         "anchors": anchors,
         "pool_size": pool_size}
+
+def report_qr_stats(results, savestats=False):
+    '''Per-direction/metric comparison of rotation (across seeds) vs. quantile rescale (deterministic)'''
+    rows = []
+    for direction, d in results.items():
+        for metric in ["rmsd", "ba"]:
+            seed_vals = pd.Series(d[f"rotation_{metric}"])
+            quantile_val = d[f"quantile_{metric}"]
+            rotation_mean = seed_vals.mean()
+            t_stat, p_val = stats.ttest_1samp(seed_vals, quantile_val)
+            pct_increase = (quantile_val / rotation_mean - 1) * 100 if metric == "rmsd" else (rotation_mean / quantile_val - 1) * 100
+            rows.append({
+                "direction": direction, "metric": metric.upper(),
+                "rotation_mean": rotation_mean, "quantile": quantile_val,
+                "diff": rotation_mean - quantile_val, "pct_increase": pct_increase,
+                "t": t_stat, "p": p_val,
+                "cohen_d": (rotation_mean - quantile_val) / seed_vals.std(ddof=1),
+                "n_seeds": len(seed_vals)})
+
+    sig_df = pd.DataFrame(rows)
+    for metric in ["RMSD", "BA"]:
+        mask = sig_df["metric"] == metric
+        sig_df.loc[mask, "p_holm"] = multipletests(sig_df.loc[mask, "p"], method="holm")[1]
+
+    print("\n### TCGA <-> METABRIC: PROCRUSTES ROTATION VS. QUANTILE RESCALE ###")
+    for _, r in sig_df.iterrows():
+        print(f"{r['direction']} {r['metric']} (n={int(r['n_seeds'])} seeds):")
+        print(f"\tRotation mean: {r['rotation_mean']:.4f}, Quantile rescale: {r['quantile']:.4f}, Diff: {r['diff']:+.4f} ({r['pct_increase']:+.2f}%)")
+        print(f"\tOne-sample t-test (rotation seeds vs. quantile rescale): t={r['t']:.3f}, p={r['p']:.2e}, p_holm={r['p_holm']:.2e}, Cohen's d={r['cohen_d']:.2f}\n")
+
+    if savestats:
+        os.makedirs("../results/reported_stats", exist_ok=True)
+        sig_df.to_csv("../results/reported_stats/tcga_to_meta_linear_stats.tsv", sep="\t", index=False)
+
+    return sig_df
 
 def __main__():
     args = get_args()
@@ -149,7 +189,7 @@ def __main__():
     mbRange = mbDF[isect].quantile([q_lower, q_upper])
     zero_iqr = ((tcgaRange.loc[q_upper] - tcgaRange.loc[q_lower]) <= eps) | ((mbRange.loc[q_upper] - mbRange.loc[q_lower]) <= eps)
     keep = isect[~zero_iqr]
-    print(f"Intersection size: {len(isect)}. Dropping {int(zero_iqr.sum())} gene(s) with a [{q_lower:.0%}, {q_upper:.0%}] quantile range = {eps} in either cohort.") 
+    print(f"Intersection size: {len(isect)}. Dropping {int(zero_iqr.sum())} gene(s) with a [{q_lower:.0%}, {q_upper:.0%}] quantile range = {eps} in either cohort.")
 
     print("Computing spearman rank correlation for anchor pool...")
     alignTCGA, alignMB, _ = matrix_spearman_alignment_linear(tcgaDF, mbDF)
@@ -191,6 +231,8 @@ def __main__():
             print(f"Saved results to {outpath}")
         except Exception as e:
             print(f"Error writing checkpoint {outpath}: {e}")
+
+    report_qr_stats(results, savestats=args.savestats)
 
 if __name__ == "__main__":
     __main__()

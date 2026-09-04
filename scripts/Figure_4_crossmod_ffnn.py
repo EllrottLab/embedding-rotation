@@ -240,8 +240,13 @@ def main():
                     rna_anchor_tensor = dataframe_tensor(rna_df_norm.loc[anchor_samples], device="cpu") # (same anchor_samples as the rotation above)
                     rppa_anchor_tensor = dataframe_tensor(rppa_df_norm.loc[anchor_samples], device="cpu")
 
+                    # Local seed keyed on (anchors, repeat_idx, fold_idx)
+                    local_seed = rand_seed + anchors * 10_000 + repeat_idx * 100 + fold_idx * 10
+
+                    torch.manual_seed(local_seed)
                     rppa_nn = FFNN(rna_anchor_tensor.shape[1], rppa_anchor_tensor.shape[1], rppa_layers) # Feature Space FFNN (raw)
                     fit(rppa_nn, rna_anchor_tensor, rppa_anchor_tensor, epochs=100)
+                    torch.manual_seed(local_seed + 1)
                     rna_nn = FFNN(rppa_anchor_tensor.shape[1], rna_anchor_tensor.shape[1], rna_layers)
                     fit(rna_nn, rppa_anchor_tensor, rna_anchor_tensor, epochs=100)
 
@@ -252,8 +257,10 @@ def main():
                     rna_anchor_tensor_embedded = rna_embedded[alignSet].detach().cpu() # (same anchor_samples, mapped through the embeddings instead of raw features)
                     rppa_anchor_tensor_embedded = rppa_embedded[alignSet].detach().cpu()
 
+                    torch.manual_seed(local_seed + 2)
                     rppa_nn_embedded = FFNN(rna_anchor_tensor_embedded.shape[1], rppa_anchor_tensor_embedded.shape[1], embedded_layers) # Embedded FFNN
                     fit(rppa_nn_embedded, rna_anchor_tensor_embedded, rppa_anchor_tensor_embedded, epochs=100)
+                    torch.manual_seed(local_seed + 3)
                     rna_nn_embedded = FFNN(rppa_anchor_tensor_embedded.shape[1], rna_anchor_tensor_embedded.shape[1], embedded_layers)
                     fit(rna_nn_embedded, rppa_anchor_tensor_embedded, rna_anchor_tensor_embedded, epochs=100)
 

@@ -15,6 +15,7 @@ from embkit import factory
 import embkit.models.vae
 from embkit.align import procrustes_scale
 from sklearn.model_selection import StratifiedKFold
+from sklearn.decomposition import PCA
 
 def get_args():
     parser = argparse.ArgumentParser(description="")
@@ -40,6 +41,8 @@ def main():
     rppa_meth_direct_results = {dim: {} for dim in dims}
     rmsd_results = {dim: {} for dim in dims}
     rotation_results = {dim: {} for dim in dims}
+    singular_value_results = {dim: [] for dim in dims}
+    pca_variance_results = {dim: [] for dim in dims}
     meth_rppa_results_embedded = {dim: {} for dim in dims} # Embedded-space (no decode) counterparts
     rppa_meth_results_embedded = {dim: {} for dim in dims}
     meth_rppa_direct_results_embedded = {dim: {} for dim in dims}
@@ -79,6 +82,13 @@ def main():
 
         meth_embedded_df = tensor_dataframe(meth_embedded, index=meth.index) # Embedded-space classifier training targets
         rppa_embedded_df = tensor_dataframe(rppa_embedded, index=rppa.index)
+
+        for modality, emb in [("rna", rna_embedded), ("meth", meth_embedded), ("rppa", rppa_embedded)]: # Standard PCA per modality's own embedded space
+            pca = PCA().fit(emb.cpu().numpy())
+            pca_variance_results[dim].append(pd.DataFrame({
+                "dim": dim, "modality": modality,
+                "component": range(1, len(pca.explained_variance_ratio_) + 1),
+                "variance_ratio": pca.explained_variance_ratio_}))
 
         for rand_seed in args.seeds:
             np.random.seed(rand_seed)
@@ -133,12 +143,20 @@ def main():
                 anchor_samples = np.random.choice(train_pool_by_fold[fold_i], anchors, replace=False)
                 pos = full_pool.get_indexer(anchor_samples)
 
-                R_meth_rna_f, k_meth_rna_f, _ = procrustes_scale(meth_embedded[pos].cpu().numpy(), rna_embedded[pos].cpu().numpy())
-                R_rna_meth_f, k_rna_meth_f, _ = procrustes_scale(rna_embedded[pos].cpu().numpy(), meth_embedded[pos].cpu().numpy())
-                R_rppa_rna_f, k_rppa_rna_f, _ = procrustes_scale(rppa_embedded[pos].cpu().numpy(), rna_embedded[pos].cpu().numpy())
-                R_rna_rppa_f, k_rna_rppa_f, _ = procrustes_scale(rna_embedded[pos].cpu().numpy(), rppa_embedded[pos].cpu().numpy())
-                R_meth_rppa_direct_f, k_meth_rppa_direct_f, _ = procrustes_scale(meth_embedded[pos].cpu().numpy(), rppa_embedded[pos].cpu().numpy())
-                R_rppa_meth_direct_f, k_rppa_meth_direct_f, _ = procrustes_scale(rppa_embedded[pos].cpu().numpy(), meth_embedded[pos].cpu().numpy())
+                R_meth_rna_f, k_meth_rna_f, S_meth_rna_f = procrustes_scale(meth_embedded[pos].cpu().numpy(), rna_embedded[pos].cpu().numpy())
+                R_rna_meth_f, k_rna_meth_f, S_rna_meth_f = procrustes_scale(rna_embedded[pos].cpu().numpy(), meth_embedded[pos].cpu().numpy())
+                R_rppa_rna_f, k_rppa_rna_f, S_rppa_rna_f = procrustes_scale(rppa_embedded[pos].cpu().numpy(), rna_embedded[pos].cpu().numpy())
+                R_rna_rppa_f, k_rna_rppa_f, S_rna_rppa_f = procrustes_scale(rna_embedded[pos].cpu().numpy(), rppa_embedded[pos].cpu().numpy())
+                R_meth_rppa_direct_f, k_meth_rppa_direct_f, S_meth_rppa_direct_f = procrustes_scale(meth_embedded[pos].cpu().numpy(), rppa_embedded[pos].cpu().numpy())
+                R_rppa_meth_direct_f, k_rppa_meth_direct_f, S_rppa_meth_direct_f = procrustes_scale(rppa_embedded[pos].cpu().numpy(), meth_embedded[pos].cpu().numpy())
+
+                for pair, S in [
+                        ("meth_rna", S_meth_rna_f), ("rna_meth", S_rna_meth_f),
+                        ("rppa_rna", S_rppa_rna_f), ("rna_rppa", S_rna_rppa_f),
+                        ("meth_rppa_direct", S_meth_rppa_direct_f), ("rppa_meth_direct", S_rppa_meth_direct_f)]:
+                    singular_value_results[dim].append(pd.DataFrame({
+                        "dim": dim, "pair": pair, "seed": seed_name, "fold": fold_i,
+                        "component": range(1, len(S) + 1), "singular_value": S}))
 
                 meth_rna_rot_f = torch.matmul(meth_embedded, torch.tensor(R_meth_rna_f, dtype=dtype).to(device)) * torch.tensor(k_meth_rna_f, dtype=dtype).to(device)
                 rna_meth_rot_f = torch.matmul(rna_embedded, torch.tensor(R_rna_meth_f, dtype=dtype).to(device)) * torch.tensor(k_rna_meth_f, dtype=dtype).to(device)
@@ -269,6 +287,11 @@ def main():
             for name, arr in transforms.items():
                 flat[f"{seed_name}_{name}"] = arr
         np.savez(BASEDIR / f"{args.output_dir}/rotations.{dim}.npz", **flat) #npz save?
+
+        singular_values = pd.concat(singular_value_results[dim], ignore_index=True)
+        pca_variances = pd.concat(pca_variance_results[dim], ignore_index=True)
+        singular_values.to_csv(BASEDIR / f"{args.output_dir}/singular_values.{dim}.tsv", sep="\t", index=False)
+        pca_variances.to_csv(BASEDIR / f"{args.output_dir}/pca_variance.{dim}.tsv", sep="\t", index=False)
 
 if __name__ == "__main__":
      main()

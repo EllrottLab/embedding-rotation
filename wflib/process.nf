@@ -18,7 +18,8 @@ process trainVAE {
     def norm_arg = (params_map.normalization) ? "-n ${params_map.normalization}" : ""
     def zero_arg = (params_map.zero_mask) ? "--zero-mask ${params_map.zero_mask}" : ""
     def group_arg = (params_map.group) ? "-g ${params_map.group}" : ""
-    def sampling_arg = (params_map.sampling != false) ? "--sampling" : "--no-sampling" // Default to sampling. This should not be necessary, 
+    def seed_arg = (params_map.seed != null) ? "--seed ${params_map.seed}" : ""
+    def sampling_arg = (params_map.sampling != false) ? "--sampling" : "--no-sampling" // Default to sampling. This should not be necessary,
 
 
     """
@@ -33,6 +34,7 @@ process trainVAE {
         $sampling_arg \
         ${params_map.input_file} \
         $group_arg \
+        $seed_arg \
         --save-stats \
         -o ${params_map.name}.${params_map.latent_dim}.model
 

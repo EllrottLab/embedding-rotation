@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 
 import argparse
 import os
@@ -24,65 +24,8 @@ def get_args():
     parser.add_argument("-d", "--dim", nargs="+", type=int, default=1024, help="Latent dimension to evaluate, matching benchmarking_figures.ipynb's best_dim (Ex: 1024).")
     parser.add_argument("-r", "--resultsdir", type=str, default="../results/gene_split/", help="Directory containing json and tsv result files (Ex: ../results).")
     parser.add_argument("-o", "--outfile", type=str, default="../figures/svgs/fig23_rmsd_recognition_by_cancer.svg", help="Path to save the figure (default: None -> No Save).")
-    parser.add_argument("-s", "--s4path", type=str, default="../data/S4.csv", help="Path to Table S4 CSV (Ex: ../data/S4.csv).")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
     return parser.parse_args()
-
-def get_cancer_datatypes(s4path: str = "../data/S4.csv"): # This is unused now. Consider removing if never used within a figure. 
-    '''Returns a DataFrame joining Top Model Input Data Type and Original Data Type per TCGA cancer cohort from Classification of non-TCGA cancer samples to TCGA molecular subtypes using compact feature sets.'''
-    if not os.path.exists(s4path): # wget -O ../data/S4.xlsx https://ars.els-cdn.com/content/image/1-s2.0-S153561082400477X-mmc5.xlsx
-        print("S4 File not Found. Attempting download...")
-        xlsx_path = s4path.replace(".csv", ".xlsx")
-        urllib.request.urlretrieve(
-            "https://ars.els-cdn.com/content/image/1-s2.0-S153561082400477X-mmc5.xlsx",
-            xlsx_path)
-        pd.read_excel(xlsx_path, header=1).to_csv(s4path, index=False)
-        if not os.path.exists(s4path):
-            raise FileNotFoundError(f"Download Failed! {s4path} not found. \n\tTry downloading, then converting to csv manually: wget -O ../data/S4.xlsx https://ars.els-cdn.com/content/image/1-s2.0-S153561082400477X-mmc5.xlsx ")
-        print(f"Download Successful. Continuing... {s4path}")
-
-    original_diagnosis = {
-    "ESCC":     "iCluster",
-    "KIRCKICH": "Histology",
-    "UVM":      "COCA",
-    "PAAD":     "Other",
-    "TGCT":     "Histology",
-    "PRAD":     "Multiple",
-    "MESO":     "iCluster",
-    "CESC":     "iCluster",
-    "SKCM":     "Mutation",
-    "SARC":     "Histology",
-    "THYM":     "COCA",
-    "ACC":      "COCA",
-    "PCPG":     "mRNA",
-    "UCEC":     "Multiple",
-    "KIRP":     "COCA",
-    "LGGGBM":   "Multiple",
-    "BRCA":     "mRNA",
-    "OV":       "mRNA",
-    "LIHCCHOL": "Other",
-    "HNSC":     "Multiple",
-    "LUAD":     "mRNA",
-    "BLCA":     "mRNA",
-    "THCA":     "Mutation",
-    "LUSC":     "mRNA",
-    "GEA":      "Multiple",
-    "COADREAD": "Multiple"
-    }  # Manually pulled from -> https://www.sciencedirect.com/science/article/pii/S153561082400477X?via%3Dihub#fig4 # We should delete this later
-    
-    tcga = pd.DataFrame(load_tcga_types())["type"].values
-    tcga = list(set([entry.split("_")[0] for entry in tcga]))
-    S4 = pd.read_csv(s4path, header=1)
-    S4 = S4[S4["Cancer Cohort"].isin(tcga)][["Cancer Cohort", "Top Model Input Data Type"]]
-
-    original_df = (pd.DataFrame(original_diagnosis.items(), columns=["Cancer Cohort", "Original Data Type"]).set_index("Cancer Cohort"))
-    joined = S4.join(original_df, on="Cancer Cohort")
-
-    missing = joined[joined["Original Data Type"].isna()]["Cancer Cohort"].tolist()
-    if missing:
-        raise ValueError(f"Missing original_diagnosis entries for: {missing}... Download with $ wget -O ../data/S4.xlsx https://ars.els-cdn.com/content/image/1-s2.0-S153561082400477X-mmc5.xlsx and re-run.")
-
-    return joined
 
 def prepare_data_23(
         dim:int = 1024,
@@ -166,23 +109,20 @@ def prepare_data_23(
 
     rmsd_df = pd.concat(all_rmsd_dfs)
     rmsd_df.set_index("sample", inplace=True)
-
     tcga_types = load_tcga_types()
     pancan_samples = tcga_types.index.intersection(rmsd_df.index)
     rmsd_pancan = rmsd_df.loc[rmsd_df.index.isin(pancan_samples)]
     rmsd_pancan_with_tissue = rmsd_pancan.copy()
     rmsd_pancan_with_tissue["tissue"] = rmsd_pancan_with_tissue.index.map(tcga_types.map(lambda x: x.split("_")[0]))
-
     rmsd_pancan_with_tissue["seed"] = rmsd_pancan_with_tissue["seed"].astype(str).str.replace("gene_split_", "")
     rmsd_cols = [col for col in rmsd_pancan_with_tissue.columns if col.startswith('rmsd_')]
+
     if aggregate_seed:
         rmsd_pancan_with_tissue = rmsd_pancan_with_tissue.groupby(['tissue','seed','dim'])[rmsd_cols].agg(lambda x: np.sqrt((x.values ** 2).mean())).reset_index()
-
     if aggregate_seed:
         stats_long = latentstats_long.merge(rmsd_pancan_with_tissue, on=["seed", "dim", "tissue"], how="inner").sort_values([rmsd_sort_col], ascending=True).reset_index(drop=True)
     else:
         stats_long = pd.concat([latentstats_long, rmsd_pancan_with_tissue.reset_index(drop=True)], axis=0, ignore_index=True, sort=False)
-
     if savestats:
         if not os.path.exists("../benchmarking_stats"):
             os.makedirs("../benchmarking_stats")
@@ -190,19 +130,41 @@ def prepare_data_23(
 
     return stats_long
 
-def test_23_global(stats_long: pd.DataFrame):
+def test_23_global(stats_long: pd.DataFrame, savestats=False):
     '''Significance test per seed (not per tissue) as Procrustes rotation is computed once per (seed, fold). Tissue is not independent for rotation. df: stats_long from prepare_data_23'''
     seed_overall = stats_long.groupby("seed")[["delta_standard", "delta_set2comp"]].mean()
+    rot_diffs = seed_overall["delta_standard"] - seed_overall["delta_set2comp"]
     t_rot, p_rot = stats.ttest_rel(seed_overall["delta_standard"], seed_overall["delta_set2comp"])
     t_base, p_base = stats.ttest_1samp(seed_overall["delta_standard"], 0)
 
     results = {
-        "rotation_vs_reconstruction": {"t": t_rot, "p": p_rot, "n": len(seed_overall)},
-        "transform_vs_baseline": {"t": t_base, "p": p_base, "n": len(seed_overall)}}
+        "rotation_vs_reconstruction": {
+            "delta_standard_mean": seed_overall["delta_standard"].mean(), "delta_standard_se": seed_overall["delta_standard"].sem(),
+            "delta_set2comp_mean": seed_overall["delta_set2comp"].mean(), "delta_set2comp_se": seed_overall["delta_set2comp"].sem(),
+            "diff": rot_diffs.mean(), "t": t_rot, "p": p_rot,
+            "cohen_d": rot_diffs.mean() / rot_diffs.std(ddof=1), "n": len(seed_overall)},
+        "transform_vs_baseline": {
+            "delta_standard_mean": seed_overall["delta_standard"].mean(), "delta_standard_se": seed_overall["delta_standard"].sem(),
+            "diff": seed_overall["delta_standard"].mean(), "t": t_base, "p": p_base,
+            "cohen_d": seed_overall["delta_standard"].mean() / seed_overall["delta_standard"].std(ddof=1), "n": len(seed_overall)}}
 
     _, p_corrected, _, _ = multipletests([v["p"] for v in results.values()], method="holm")
     for k, p_adj in zip(results.keys(), p_corrected):
         results[k]["p_holm"] = p_adj
+
+    print("\n### GLOBAL SIGNIFICANCE: TRANSFORM ΔF1 VS RECONSTRUCTION AND VS ZERO ###")
+    print(f"(per-seed, n={len(seed_overall)} seeds)")
+    r = results["rotation_vs_reconstruction"]
+    print(f"\tFull transform ΔF1: {r['delta_standard_mean']:+.4f} ± {r['delta_standard_se']:.4f} (SE)")
+    print(f"\tReconstruction-only ΔF1: {r['delta_set2comp_mean']:+.4f} ± {r['delta_set2comp_se']:.4f} (SE)")
+    print(f"\tRotation vs. reconstruction (paired t-test): t={r['t']:.3f}, p={r['p']:.2e}, p_holm={r['p_holm']:.2e}, Cohen's d={r['cohen_d']:.2f}")
+    r = results["transform_vs_baseline"]
+    print(f"\tTransform vs. zero baseline (one-sample t-test): t={r['t']:.3f}, p={r['p']:.2e}, p_holm={r['p_holm']:.2e}, Cohen's d={r['cohen_d']:.2f}\n")
+
+    if savestats:
+        results_df = pd.DataFrame([{"comparison": k, **v} for k, v in results.items()])
+        os.makedirs("../results/reported_stats", exist_ok=True)
+        results_df.to_csv("../results/reported_stats/fig23_rmsd_recognition_by_cancer_global_test.tsv", sep="\t", index=False)
 
     return seed_overall, results
 
@@ -297,7 +259,6 @@ def create_figure_23(
         mean_f1 = tissue_f1.mean()
         cmap = colormaps["PuOr"]
         norm = Normalize(vmin=tissue_f1.min(), vmax=tissue_f1.max())
-
         for i, tissue in enumerate(tissues):
             ax3.add_patch(
                 mpatches.Rectangle((i - 0.5, 0), 1, 1,facecolor=cmap(norm(tissue_f1[tissue])), linewidth=0.5,edgecolor="lightgrey"))
@@ -314,7 +275,6 @@ def create_figure_23(
         ax2.spines["bottom"].set_visible(True)
         ax3.set_xticks(x)
         ax3.set_xticklabels(tissues, size=FS_TICK, rotation=90, ha="center")
-
         fig.legend(handles=series_handles, bbox_to_anchor=((lefts[0] + rights[0]) / 2, -0.25), loc="upper center",
                    ncol=5, frameon=True, edgecolor="black", facecolor="white")
 
@@ -340,7 +300,6 @@ def create_figure_23(
         cbar.ax.text(1, max_f1, f"{max_f1:.2f}", transform=offset_trans, va="center", ha="left", fontsize=FS_TICK)
         cbar.ax.text(1, min_f1, f"{min_f1:.2f}", transform=offset_trans, va="center", ha="left", fontsize=FS_TICK)
         cbar.ax.tick_params(labelsize=FS_TICK)
-
         outfile_save(fig, outfile)
 
     return fig
@@ -351,11 +310,7 @@ def main():
     create_figure_23(df = stats_long, outfile=args.outfile)
 
     if args.savestats:
-        seed_overall, results = test_23_global(stats_long)
-        results_df = pd.DataFrame([
-            {"comparison": k, "t": v["t"], "p": v["p"], "p_holm": v["p_holm"], "n": v["n"]}
-            for k, v in results.items()])
-        results_df.to_csv("../benchmarking_stats/fig23_rmsd_recognition_by_cancer_global_test.tsv", sep="\t", index=False)
+        test_23_global(stats_long, savestats=True)
 
 if __name__ == "__main__":
     main()

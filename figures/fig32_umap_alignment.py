@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 
 import numpy as np
 import sys
@@ -23,7 +23,7 @@ TITLE_GAP_IN = 0.35
 LEFT_MARGIN_IN = 0.56
 BOTTOM_MARGIN_IN = 0.4 
 TEXT_COLOR = "black"
-ZOOM_IN_FACTOR = 0.92  # shrinks the window ~8%
+ZOOM_IN_FACTOR = 0.92  # shrink ~8%
 LEGEND_PAD_IN = 0.05
 
 def get_args():
@@ -60,13 +60,12 @@ def umap_scatter(ax,
             handles.append(sc)
     ax.set_xlim(*xlim)
     ax.set_ylim(*ylim)
-    ax.set_aspect('equal', adjustable='box') # True UMAP geometry, not stretched to fill the panel
+    ax.set_aspect('equal', adjustable='box') # True UMAP geometry, not stretched
     ax.set_title(title, loc='left')
     if ba is not None:
         ax.text(0.98, 0.02, f"BA={ba:.3f}", transform=ax.transAxes,
                 fontsize=9, va="bottom", ha="right", color=TEXT_COLOR)
     #ax.grid(True, color="lightgray", linewidth=0.5, zorder=0)
-
     return handles
 
 def scatter_cohort(ax, coords, cohort_labels, title, overlay_order=('TCGA', 'METABRIC'), alpha=0.3, linewidths=0):
@@ -82,18 +81,15 @@ def scatter_cohort(ax, coords, cohort_labels, title, overlay_order=('TCGA', 'MET
     return handles
 
 def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, count=None, outfile="./svgs/fig32_umap_alignment.svg"):
-    """Creates a 3x2 UMAP figure for cross cohort transformations
-    """
-
-    data_mt    = cross_cohort_prediction.load_cohort_data(dim=dim_mt, models_dir=models_dir, brca=True)
-    data_tm    = cross_cohort_prediction.load_cohort_data(dim=dim_tm, models_dir=models_dir, brca=True)
+    """Creates a 3x2 UMAP figure for cross cohort transformations"""
+    data_mt = cross_cohort_prediction.load_cohort_data(dim=dim_mt, models_dir=models_dir, brca=True)
+    data_tm = cross_cohort_prediction.load_cohort_data(dim=dim_tm, models_dir=models_dir, brca=True)
     data_joint = cross_cohort_prediction.load_cohort_data(dim=dim_joint, models_dir=models_dir, brca=True)
-
-    mbSamples   = data_tm["mbSamples"]
+    mbSamples = data_tm["mbSamples"]
     tcgaSamples = data_mt["tcgaSamples"]
-    mbEncoded   = data_tm["mbEncoded"]
+    mbEncoded = data_tm["mbEncoded"]
     tcgaEncoded = data_mt["tcgaEncoded"]
-    mbSubtypes  = data_tm["mbSubtypes"]
+    mbSubtypes = data_tm["mbSubtypes"]
     tcgaSubtypes = data_mt["tcgaSubtypes"]
     alignMB = data_mt["alignMB"]
 
@@ -104,14 +100,10 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
     except (ValueError, TypeError):
         raise TypeError("Count (-c) must be an integer or None.")
 
-    pred_mt, target_mt, stats_mt, emb_mt = cross_cohort_prediction.generate_predictions(
-        "meta>tcga", data_mt, num_anchors=count)
-    pred_tm, target_tm, stats_tm, emb_tm = cross_cohort_prediction.generate_predictions(
-        "tcga>meta", data_tm, num_anchors=count)
-
-    # Joint row gets its own rotations
-    _, _, _, emb_mt_joint = cross_cohort_prediction.generate_predictions("meta>tcga", data_joint, num_anchors=count)
-    _, _, _, emb_tm_joint = cross_cohort_prediction.generate_predictions("tcga>meta", data_joint, num_anchors=count)
+    pred_mt, target_mt, stats_mt, emb_mt = cross_cohort_prediction.generate_predictions("meta_to_tcga", data_mt, num_anchors=count)
+    pred_tm, target_tm, stats_tm, emb_tm = cross_cohort_prediction.generate_predictions("tcga_to_meta", data_tm, num_anchors=count)
+    _, _, _, emb_mt_joint = cross_cohort_prediction.generate_predictions("meta_to_tcga", data_joint, num_anchors=count)
+    _, _, _, emb_tm_joint = cross_cohort_prediction.generate_predictions("tcga_to_meta", data_joint, num_anchors=count)
 
     mb_arr   = np.array(mbEncoded.loc[mbSamples])
     tcga_arr = np.array(tcgaEncoded.loc[tcgaSamples])
@@ -146,7 +138,6 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
     combined_raw = np.vstack([tcga_arr_joint, mb_arr_joint])
     scaler_joint = StandardScaler().fit(combined_raw)
     reducer_joint = umap.UMAP(random_state=123, n_jobs=1).fit(scaler_joint.transform(combined_raw))
-
     j_raw_coords = reducer_joint.transform(scaler_joint.transform(combined_raw))
     j_raw_labels = ['TCGA'] * len(tcga_arr_joint) + ['METABRIC'] * len(mb_arr_joint)
     j_mt_coords  = reducer_joint.transform(scaler_joint.transform(np.vstack([tcga_arr_joint, rot_meta_in_tcga])))
@@ -154,13 +145,13 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
     j_tm_coords  = reducer_joint.transform(scaler_joint.transform(np.vstack([rot_tcga_in_mb, mb_arr_joint])))
     j_tm_labels  = ['TCGA'] * len(rot_tcga_in_mb) + ['METABRIC'] * len(mb_arr_joint)
 
-    all_j = np.vstack([j_raw_coords, j_mt_coords, j_tm_coords]) # Joint
+    all_j = np.vstack([j_raw_coords, j_mt_coords, j_tm_coords])
     j_xlim = (all_j[:, 0].min() - 1, all_j[:, 0].max() + 1)
     j_ylim = (all_j[:, 1].min() - 1, all_j[:, 1].max() + 1)
 
     opts = get_plot_options()
     COL_GAP_IN = opts["thirdwidth_gap"]
-    side = opts["thirdwidth"]  # A/C/E panels are thirdwidth squares 
+    side = opts["thirdwidth"]
     half = side / 2
 
     j_x_span = j_xlim[1] - j_xlim[0]
@@ -225,16 +216,6 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
     x_span = j_xlim[1] - j_xlim[0]
     y_span = j_ylim[1] - j_ylim[0]
 
-    """ # Not currently annotating
-    ax_joint_raw.annotate(
-         "META", xy=mb_anchor, xytext=(mb_anchor[0] + 0.09 * x_span, mb_anchor[1] + 0.09 * y_span),
-         color=cohort_colors['METABRIC'], fontsize=7, fontweight="bold", ha="left", va="bottom",
-         arrowprops=dict(arrowstyle="-", color="black", lw=1.2), annotation_clip=False)
-    ax_joint_raw.annotate(
-         "TCGA", xy=tcga_anchor, xytext=(tcga_anchor[0] - 0.11 * x_span, tcga_anchor[1]),
-         color=cohort_colors['TCGA'], fontsize=7, fontweight="bold", ha="right", va="center",
-         arrowprops=dict(arrowstyle="-", color="black", lw=1.2), annotation_clip=False)"""
-
     ax_joint_mt.tick_params(labelleft=False, left=False)
 
     for ax in (ax_tcga_true, ax_tcga_rot, ax_mb_true, ax_mb_rot,ax_joint_raw, ax_joint_tm, ax_joint_mt):
@@ -265,7 +246,7 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
     box_x0, box_y0, _, box_h = ax_legend.get_position().bounds
     legend_width_in = legend_right_px / fig.dpi - box_x0 * fig_w + LEGEND_PAD_IN
     ax_legend.set_position([box_x0, box_y0, legend_width_in / fig_w, box_h])
-
+    
     outfile_save(fig, outfile)
     return fig
 

@@ -122,19 +122,6 @@ def set_ylabel_margin(ax, plot_width_in, margin_in=None, side="left"):
     x = -frac if side == "left" else 1 + frac
     ax.yaxis.set_label_coords(x, 0.5)
 
-def get_datatype_colors(): # Unused currently
-    return {
-        "iCluster":       "#4d4d4d",
-        "Histology":      "#f669b3",
-        "COCA":           "#999999",
-        "Mutation":       "#42bffe",
-        "mRNA":           "#f8a501",
-        "Other":          "#e5e5e5",
-        "Copy number":    "#20688b",
-        "DNA Methylation":"#43cd80",
-        "microRNA":       "#f67f04",
-        "Multiple":       "#d63939"}  # https://www.sciencedirect.com/science/article/pii/S153561082400477X?via%3Dihub#fig4
-
 def load_tcga_rppa():
     rppa_df = pd.read_csv(BASEDIR + "data/rppa.tsv", sep="\t", index_col=0)
     rppa_df = rppa_df.rename(index=lambda x:x[:12])
@@ -187,7 +174,7 @@ def sample_train(X, y, samples):
     for train, test in folds:
         mb_X = X.loc[samples[train]]
         mb_y = y[samples[train]]
-        cls = RandomForestClassifier()
+        cls = RandomForestClassifier() #unseeded
         cls.fit(mb_X, mb_y)
     
         preds = cls.predict( X.loc[samples[test]] )
@@ -208,7 +195,7 @@ def sample_train_transfer(X, y, samples, X_transfer, y_transfer, samples_transfe
     for fold_i, (train, test) in enumerate(tqdm(folds)):
         mb_X = X.loc[samples[train]]
         mb_y = y[samples[train]]
-        cls = RandomForestClassifier()
+        cls = RandomForestClassifier() #unseeded
         cls.fit( mb_X, mb_y )
     
         preds = cls.predict( X.loc[samples[test]] )

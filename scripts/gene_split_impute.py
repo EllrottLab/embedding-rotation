@@ -13,6 +13,8 @@ import numpy as np
 import pandas as pd
 import json
 import argparse
+from scipy import stats
+from statsmodels.stats.multitest import multipletests
 
 def get_args():
     parser = argparse.ArgumentParser(description="Compare imputation RMSD on overlapping (shared) genes vs imputed (unique) genes for the gene-split overlap experiment.")
@@ -22,6 +24,7 @@ def get_args():
     parser.add_argument("-ov", "--overlaps", nargs="+", type=int, default=[10, 25, 50, 75, 90], help="Overlap percentages to evaluate.")
     parser.add_argument("-a", "--anchors", type=int, default=400, help="Number of anchors per fold for Procrustes alignment (default: 400).")
     parser.add_argument("-o", "--outfile", type=str, default="../results/imputation/tcga_imputation_overlap_rmsd.json", help="Path to JSON file to write output to.")
+    parser.add_argument("--savestats", action="store_true", help="Save the per-overlap significance stats as TSV to ../results/reported_stats (flag).")
     return parser.parse_args()
 
 def run_imputation_test(models_dir, seed, overlap, dim, anchors, tcgaTypes, device, dtype):
@@ -92,6 +95,49 @@ def run_imputation_test(models_dir, seed, overlap, dim, anchors, tcgaTypes, devi
         "overlap_rmsd": float(common.rmsd(df2[shared_genes].values, model1ToDF2_heldout[shared_genes].values)),
         "imputed_rmsd": float(common.rmsd(df2[imputed_genes].values, model1ToDF2_heldout[imputed_genes].values))}
 
+def report_imp_stats(rows, savestats=False):
+    '''Per-overlap-level paired comparison of imputed (unique-gene) vs overlap (shared-gene)'''
+    df = pd.DataFrame(rows)
+    results = {}
+
+    for overlap, g in df.groupby("overlap"):
+        diffs = g["imputed_rmsd"].values - g["overlap_rmsd"].values
+        t_stat, p_val = stats.ttest_rel(g["imputed_rmsd"], g["overlap_rmsd"])
+        results[overlap] = {
+            "n_shared": g["n_shared"].iloc[0],
+            "n_imputed": g["n_imputed"].iloc[0],
+            "shared_rmsd_mean": g["overlap_rmsd"].mean(),
+            "shared_rmsd_se": g["overlap_rmsd"].sem(),
+            "imputed_rmsd_mean": g["imputed_rmsd"].mean(),
+            "imputed_rmsd_se": g["imputed_rmsd"].sem(),
+            "diff": diffs.mean(),
+            "t": t_stat,
+            "p": p_val,
+            "cohen_d": diffs.mean() / diffs.std(ddof=1),
+            "n": len(g)}
+
+    _,p_holm,_,_ = multipletests([v["p"] for v in results.values()], method="holm")
+    for overlap, p_adj in zip(results.keys(), p_holm): 
+        results[overlap]["p_holm"] = p_adj
+
+    print("\n### GENE SPLIT IMPUTATION: SHARED (OVERLAP) VS IMPUTED GENE RMSD ###")
+    for overlap, r in results.items():
+        pct_increase = (r["imputed_rmsd_mean"] / r["shared_rmsd_mean"] - 1) * 100
+        print(f"Overlap {overlap}% (n_shared={r['n_shared']}, n_imputed={r['n_imputed']}):")
+        print(f"\tOverlap (shared genes) RMSD: {r['shared_rmsd_mean']:.4f} ± {r['shared_rmsd_se']:.4f} (SE, {r['n']} seeds)")
+        print(f"\tImputed (unique genes) RMSD: {r['imputed_rmsd_mean']:.4f} ± {r['imputed_rmsd_se']:.4f} (SE, {r['n']} seeds)")
+        print(f"\tDifference (imputed - overlap): {r['diff']:+.4f} ({pct_increase:+.2f}%)")
+        print(f"\tPaired t-test (imputed vs. overlap): t={r['t']:.3f}, p={r['p']:.2e}, p_holm={r['p_holm']:.2e}, Cohen's d={r['cohen_d']:.2f}\n")
+
+    overlap_table = pd.DataFrame(results).T
+    overlap_table.index.name = "overlap"
+
+    if savestats:
+        os.makedirs("../results/reported_stats", exist_ok=True)
+        overlap_table.to_csv("../results/reported_stats/gene_split_impute_stats.tsv", sep="\t")
+
+    return overlap_table
+
 def __main__():
     args = get_args()
     device = get_device()
@@ -118,6 +164,8 @@ def __main__():
                     json.dump(doc, handle)
             except Exception as e:
                 print(f"Error writing checkpoint {outpath}: {e}")
+
+    report_imp_stats(rows, savestats=args.savestats)
 
 if __name__ == "__main__":
     __main__()

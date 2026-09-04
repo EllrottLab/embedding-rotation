@@ -18,7 +18,6 @@ import json
 import argparse
 import warnings
 
-
 def get_args():
     parser = argparse.ArgumentParser(description=" Anchor based alignment experiment for Base Genesplit. Iterates through dim, seed, anchors, classifiers, repeats. run_anchor_experiment -h for more details on the experiment function")
     parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512).")
@@ -110,6 +109,16 @@ def run_anchor_experiment(model1,
                         "fold": clfIdx,
                         "ba": ba,
                         "rotation": R.tolist() if save_rotation else None})
+
+                rows.append({
+                    "dim": dim,
+                    "seed": seed,
+                    "tissue": None,
+                    "num_anchors": count,
+                    "fold": clfIdx,
+                    "ba": None,
+                    "rmsd": float(common.rmsd(df2.loc[df1.index].values, model1ToDF2.values)),
+                    "rotation": R.tolist() if save_rotation else None})
 
                 del model1RotateTensor, model1ToDF2
 

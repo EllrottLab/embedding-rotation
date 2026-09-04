@@ -21,7 +21,7 @@ def get_args():
     parser = argparse.ArgumentParser(description="Anchor based alignment experiment for Metabric. Iterates through dim, anchors, classifiers, repeats. -h for help.")
     parser.add_argument("-d", "--dim", type=int, default=512, help="Model Size to Load (Default:512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
-    parser.add_argument("-t", "--transformation", type=str, choices=["tcga>meta", "meta>tcga", "both"], default="meta>tcga", help="Cross cohort transformation (tcga>meta, meta>tcga, or both)")
+    parser.add_argument("-t", "--transformation", type=str, choices=["tcga_to_meta", "meta_to_tcga", "both"], default="meta_to_tcga", help="Cross cohort transformation (tcga_to_meta, meta_to_tcga, or both)")
     parser.add_argument("-o", "--outfile", type=str, default="../results/cross_cohort/transformation_cross_cohort_prediction.csv", help="Path to CSV file to write output to with 'transformation' to be replaced with transformation direction.")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
     parser.add_argument("--pancancer", action="store_true", help="Use pan-cancer TCGA model (tcga.rna_tumor) instead of BRCA-only (tcga.brca.rna_tumor, default).")
@@ -99,7 +99,7 @@ def generate_predictions(direction, data, num_anchors=400):
     device = data["device"]
     dtype = data["dtype"]
 
-    if direction == "meta>tcga":
+    if direction == "meta_to_tcga":
         sourceDF = data["mbDF"]
         targetDF = data["tcgaDF"]
         sourceEncoded = data["mbEncoded"]
@@ -112,7 +112,7 @@ def generate_predictions(direction, data, num_anchors=400):
         sourceSamples = data["mbSamples"]
         targetSubtypes = data["tcgaSubtypes"]
         targetSamples = data["tcgaSamples"]
-    else:  # tcga>meta
+    else:  # tcga_to_meta
         sourceDF = data["tcgaDF"]
         targetDF = data["mbDF"]
         sourceEncoded = data["tcgaEncoded"]
@@ -193,13 +193,11 @@ def main():
     os.makedirs(os.path.dirname(args.outfile), exist_ok=True)
     device = get_device()
     dtype = torch.float32
-
     transformation = args.transformation
 
     data = load_cohort_data(dim=args.dim, models_dir=args.models_dir, device=device, dtype=dtype, brca=not args.pancancer)
-
     results = []
-    directions = ["tcga>meta", "meta>tcga"] if transformation == "both" else [transformation]
+    directions = ["tcga_to_meta", "meta_to_tcga"] if transformation == "both" else [transformation]
     for direction in directions:
         pred_df, target_pred_df, stats, embeddings = generate_predictions(direction, data)
         outpath = args.outfile.replace("transformation", direction)

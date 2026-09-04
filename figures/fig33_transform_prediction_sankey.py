@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 
 from sklearn.metrics import confusion_matrix, classification_report, balanced_accuracy_score, recall_score
 import plotly.graph_objects as go
@@ -13,17 +13,15 @@ from common import outfile_save, get_plot_options
 from fig32_umap_alignment import TITLE_GAP_IN, BOTTOM_MARGIN_IN, TEXT_COLOR
 import scripts.cross_cohort_prediction as cross_cohort_prediction
 
-# fontsttle fallback handling -> not nice to standardize between plotting 
-_resolved_font_path = fm.findfont(fm.FontProperties(family=plt.rcParams["font.sans-serif"]))
+_resolved_font_path = fm.findfont(fm.FontProperties(family=plt.rcParams["font.sans-serif"])) # Not stnd
 FONT_FAMILY = f"{fm.FontProperties(fname=_resolved_font_path).get_name()}, sans-serif"
-
 
 def get_args():
     parser = argparse.ArgumentParser(description="Creates a Sankey of embedded prediction -> reconstructed prediction -> True BRCA subtype.")
     parser.add_argument("-a", "--anchors", type=int, default = 400, help = "Number of anchors to use for rotation.")
     parser.add_argument("-d", "--dim", type=int, default=512, help="Model Size to Load (Default:512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
-    parser.add_argument("-t", "--transformation", type=str, choices=["tcga>meta", "meta>tcga"], default="meta>tcga", help="Cross cohort transformation (tcga>meta or meta>tcga)")
+    parser.add_argument("-t", "--transformation", type=str, choices=["tcga_to_meta", "meta_to_tcga"], default="meta_to_tcga", help="Cross cohort transformation (tcga_to_meta or meta_to_tcga)")
     parser.add_argument("-o", "--outfile", default = "./svgs/fig33_transform_prediction_sankey.svg", help = "Outpath to save figure to (None -> No Save).")
     parser.add_argument("--pancancer", action="store_true", help="Use pan-cancer TCGA model (tcga.rna_tumor) instead of BRCA-only (tcga.brca.rna_tumor, default).")
     parser.add_argument("--savestats", action="store_true", help="Save the prediction stats as TSV (flag).")
@@ -45,9 +43,9 @@ def create_sankey(df, color_map, outfile=None, font_size=None, height=None, widt
     num_stages = len(stages)
     flow_alpha = node_alpha
     bar_alpha = 1
-
     node_colors = []
     node_line_colors = []
+
     for l in labels:
         h = color_map[l]
         r, g, b = int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
@@ -62,7 +60,6 @@ def create_sankey(df, color_map, outfile=None, font_size=None, height=None, widt
         node_counts.extend([counts[l] for l in labels])
 
     display_labels = [""] * len(node_counts)
-
     cms = []
     for k in range(num_stages - 1):
         cms.append(confusion_matrix(df[stages[k]], df[stages[k+1]], labels=labels))
@@ -124,9 +121,15 @@ def create_sankey(df, color_map, outfile=None, font_size=None, height=None, widt
     for idx in range(len(node_y)):
         xc, yc = node_x[idx], 1 - node_y[idx]
         half_h_frac = (node_heights[idx]/2) / plot_h
-        fig.add_shape(type="rect", xref="paper", yref="paper",
-                      x0=xc-half_w_frac, x1=xc+half_w_frac, y0=yc-half_h_frac, y1=yc+half_h_frac,
-                      line=dict(color=node_line_colors[idx], width=0.5), fillcolor='rgba(0,0,0,0)')
+        fig.add_shape(type="rect", 
+                      xref="paper", 
+                      yref="paper",
+                      x0=xc-half_w_frac, 
+                      x1=xc+half_w_frac, 
+                      y0=yc-half_h_frac, 
+                      y1=yc+half_h_frac,
+                      line=dict(color=node_line_colors[idx], width=0.5), 
+                      fillcolor='rgba(0,0,0,0)')
 
     PT_TO_PX = 96 / 72
     count_fs = plt.rcParams["xtick.labelsize"] * PT_TO_PX
@@ -141,7 +144,7 @@ def create_sankey(df, color_map, outfile=None, font_size=None, height=None, widt
         for i in range(n):
             idx = k*n + i
             y_paper = 1 - node_y[idx]
-            if k == 0:
+            if k == true_idx:
                 text = f"<span style='font-size:{node_fs}px'>{labels[i]}</span><br><span style='font-size:{count_fs}px'>n={node_counts[idx]}</span>"
             else:
                 text = f"<span style='font-size:{node_fs}px'>{labels[i]}</span>"
@@ -155,33 +158,39 @@ def create_sankey(df, color_map, outfile=None, font_size=None, height=None, widt
             # Final link into the True stage: show the preceding stage's recall vs True.
             recall = recall_score(df["True"], df[stages[k-1]], labels=labels, average=None)
         else:
-            # Neither side of this link is True: show, per class, what fraction of the
-            # destination (right) node's population came from the matching source node,
-            # keeping the same right-node-as-denominator direction as the True-adjacent link.
             recall = recall_score(df[stages[k]], df[stages[k-1]], labels=labels, average=None)
         x_mid = (k - 0.5) / (num_stages - 1)
         for i in range(n):
             src_idx, dst_idx = (k-1)*n + i, k*n + i
             y_mid = 1 - (node_y[src_idx] + node_y[dst_idx]) / 2
             text = f"<span style='font-size:{count_fs}px'>{100*recall[i]:.0f}%</span>"
-            annotations.append(dict(x=x_mid, y=y_mid, xref="paper", yref="paper", xanchor="center",
-                                     yanchor="middle", text=text, showarrow=False))
+            annotations.append(dict(x=x_mid, 
+                                    y=y_mid, 
+                                    xref="paper", 
+                                    yref="paper", 
+                                    xanchor="center",
+                                    yanchor="middle", 
+                                    text=text, 
+                                    showarrow=False))
 
     if stage_labels is not None:
         for k, text in enumerate(stage_labels):
-            annotations.append(dict(x=k/(num_stages-1), y=1, xref="paper", yref="paper",
-                                     xanchor="center", yanchor="bottom",
+            annotations.append(dict(x=k/(num_stages-1), 
+                                    y=1, xref="paper", 
+                                    yref="paper",
+                                     xanchor="center", 
+                                     yanchor="bottom",
                                      text=f"<span style='font-size:{title_fs}px'>{text}</span>",
                                      showarrow=False, yshift=label_gap_px / 2))
             
     fig.update_layout(annotations=annotations)
-    outfile_save(fig, outfile)
 
+    outfile_save(fig, outfile)
     return fig
 
 SANKEY_CORE_PX = get_plot_options()["thirdwidth"] * 96
 
-def create_figure_33(df, outfile=None, transformation: str = "meta>tcga"): 
+def create_figure_33(df, outfile=None, transformation: str = "meta_to_tcga"):
     color_map = {'LumA': '#5F8BFB', 'LumB': '#DC1274', 'Basal': '#E76617', 'Her2': '#F3A808'}
     label_order = ['LumA', 'LumB', 'Her2', 'Basal']
 
@@ -191,15 +200,20 @@ def create_figure_33(df, outfile=None, transformation: str = "meta>tcga"):
 
     canvas_width = SANKEY_CORE_PX + margin["l"] + margin["r"]
     canvas_height = SANKEY_CORE_PX + margin["t"] + margin["b"]
-
-    source_cohort = "TCGA" if transformation == "tcga>meta" else "META"
+    source_cohort = "TCGA" if transformation == "tcga_to_meta" else "META"
     stage_labels = ["Aligned", "Full Transform", f"{source_cohort} (True)"]
     df = df[["Embedded", "Decoded", "True"]]
 
-    return create_sankey(df, color_map=color_map, outfile=outfile,
-                          width=canvas_width, height=canvas_height,
-                          margin=margin, pad=pad, thickness=thickness,
-                          label_order=label_order, stage_labels=stage_labels)
+    return create_sankey(df, 
+                        color_map=color_map, 
+                        outfile=outfile,
+                        width=canvas_width, 
+                        height=canvas_height,
+                        margin=margin, 
+                        pad=pad, 
+                        thickness=thickness,
+                        label_order=label_order, 
+                        stage_labels=stage_labels)
 
 def main():
     args = get_args()
@@ -211,4 +225,4 @@ def main():
     if args.savestats:
         if not os.path.exists("../benchmarking_stats"):
             os.makedirs("../benchmarking_stats")
-        pred_df.to_csv(f"../benchmarking_stats/fig33_{args.transformation.replace('>','_')}_predictions.tsv", sep="\t", index=True)
+        pred_df.to_csv(f"../benchmarking_stats/fig33_{args.transformation}_predictions.tsv", sep="\t", index=True)

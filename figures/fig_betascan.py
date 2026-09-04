@@ -17,6 +17,7 @@ def get_args():
     parser.add_argument("-r", "--results-dir", type=str, default="../results/beta_scan", help="Directory containing betascan JSON and TSV files.")
     parser.add_argument("-m", "--mu-path", type=str, default="../models/betascan/gene_split_{seed}.set1.{beta}.{dim}.model.latent_mu.tsv", help="Path template for latent mu TSV files (default: ../models/betascan/gene_split_{seed}.set1.{beta}.{dim}.model.latent_mu.tsv).")
     parser.add_argument("-o", "--outfile", type=str, default=None, help="Path to save the figure (default: ../figures/svgs/fig_betascan.svg).")
+    parser.add_argument("--savestats", action="store_true", help="Save the betascan summary table as TSV to ../results/reported_stats (flag).")
     return parser.parse_args()
 
 def calc_active_units(dim=512, # Potential feature added after og betascan, only reason outside of the main betascan_plot_prep() functiom/loop
@@ -69,7 +70,8 @@ def plot_betascan(
     outfile=None,
     color_a="#d62728",
     color_b="#1f77b4",
-    color_c="#FFB200"):
+    color_c="#FFB200",
+    savestats=False):
     '''Betascan performance plot. Note reconstruction error is kept in its own panel as it is measured in a different space (raw features) than the alignment error (latent embeddings) and isn't directly comparable.'''
 
     opts = get_plot_options()
@@ -85,6 +87,39 @@ def plot_betascan(
     rmsd_means = combined.groupby("beta")[["rmsd_2emb_1embrot", "rmsd_2raw_2embdec"]].mean().loc[betas]
     rmsd_stds = combined.groupby("beta")[["rmsd_2emb_1embrot", "rmsd_2raw_2embdec"]].std().loc[betas]  # Across the 5 genesplit seeds (independent VAE retrains)
     ba_stds = combined.groupby("beta")[["transfer_test_balanced", "test_balanced"]].std().loc[betas]
+
+    print("\n### BETASCAN SUMMARY ###")
+    print("(mean ± std across genesplit seeds)")
+    cols = [("β", 8), ("AlnErr", 18), ("RecErr", 18), ("Transfer BA", 18), ("Ceiling BA", 18), ("Active Units", 18)]
+    header = "".join(f"{name:<{width}}" for name, width in cols)
+    print(header)
+    print("-" * len(header))
+    for b in betas:
+        row = [
+            b,
+            f"{rmsd_means.loc[b, 'rmsd_2emb_1embrot']:.4f} ± {rmsd_stds.loc[b, 'rmsd_2emb_1embrot']:.4f}",
+            f"{rmsd_means.loc[b, 'rmsd_2raw_2embdec']:.4f} ± {rmsd_stds.loc[b, 'rmsd_2raw_2embdec']:.4f}",
+            f"{means.loc[b, 'transfer_test_balanced']:.4f} ± {ba_stds.loc[b, 'transfer_test_balanced']:.4f}",
+            f"{means.loc[b, 'test_balanced']:.4f} ± {ba_stds.loc[b, 'test_balanced']:.4f}",
+            f"{means.loc[b, 'units_active']:.4f} ± {means.loc[b, 'units_active_std']:.4f}"]
+        print("".join(f"{val:<{width}}" for val, (_, width) in zip(row, cols)))
+    print()
+
+    if savestats:
+        os.makedirs("../results/reported_stats", exist_ok=True)
+        table = pd.DataFrame({
+            "beta": betas,
+            "aln_err_mean": rmsd_means.loc[betas, "rmsd_2emb_1embrot"].values,
+            "aln_err_std": rmsd_stds.loc[betas, "rmsd_2emb_1embrot"].values,
+            "rec_err_mean": rmsd_means.loc[betas, "rmsd_2raw_2embdec"].values,
+            "rec_err_std": rmsd_stds.loc[betas, "rmsd_2raw_2embdec"].values,
+            "transfer_ba_mean": means.loc[betas, "transfer_test_balanced"].values,
+            "transfer_ba_std": ba_stds.loc[betas, "transfer_test_balanced"].values,
+            "ceiling_ba_mean": means.loc[betas, "test_balanced"].values,
+            "ceiling_ba_std": ba_stds.loc[betas, "test_balanced"].values,
+            "active_units_mean": means.loc[betas, "units_active"].values,
+            "active_units_std": means.loc[betas, "units_active_std"].values})
+        table.to_csv("../results/reported_stats/fig_betascan_summary.tsv", sep="\t", index=False)
 
     fig, (ax1, ax3) = plt.subplots(2, 1, figsize=(BASE_W, BASE_H), sharex=True, gridspec_kw={"hspace": 0})
     ax2 = ax1.twinx()
@@ -197,7 +232,7 @@ def main():
     args = get_args()
     combined, means = betascan_plot_prep(args.results_dir, args.mu_path)
     outfile = args.outfile or os.path.join("../figures/svgs", "fig_betascan.svg")
-    plot_betascan(combined, means, outfile=outfile)
+    plot_betascan(combined, means, outfile=outfile, savestats=args.savestats)
 
 if __name__ == "__main__":
     main()
