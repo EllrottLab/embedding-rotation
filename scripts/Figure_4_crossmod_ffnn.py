@@ -116,7 +116,7 @@ def main():
         rna_rot_all_out = pd.DataFrame(rna_model.decoder(rppa_rna_rot_all).cpu().numpy(), index=sample_isect, columns=rna_df_norm.columns)
 
     all_points_rmsd = pd.DataFrame({
-        "direction": ["rna>rppa", "rppa>rna", "rna>rppa_embedded", "rppa>rna_embedded"],
+        "direction": ["rna_to_rppa", "rppa_to_rna", "rna_to_rppa_embedded", "rppa_to_rna_embedded"],
         "rmsd": [
             common.rmsd(rppa_df_norm.loc[sample_isect].values, rppa_rot_all_out.values),
             common.rmsd(rna_df_norm.loc[sample_isect].values, rna_rot_all_out.values),

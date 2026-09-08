@@ -21,7 +21,7 @@ process geneSplit {
 
 workflow {
     def seeds = [42, 123, 456, 789, 101112]
-    def dims  = [512] //[64, 128, 256, 512, 768, 1024, 1280] # Choosing based on RMSD, BA
+    def dims  = [512] //[64, 128, 256, 512, 768, 1024, 1280]
     def betas = ["0", "1e-6", "1e-5", "1e-4", "1e-3", "1e-2", "1e-1", "1"]
 
     Channel.from(seeds)

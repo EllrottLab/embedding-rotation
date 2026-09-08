@@ -20,7 +20,7 @@ def get_args():
     parser = argparse.ArgumentParser(description="Anchor based alignment experiment for Metabric. Iterates through dim, anchors, classifiers, repeats. -h for help.")
     parser.add_argument("-d", "--dim", type=int, default=512, help="Model Size to Load (Default:512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
-    parser.add_argument("-t", "--transformation", type=str, default="meth>rppa", choices = ["meth>rppa", "rppa>meth", "both"] ,help="Cross cohort transformation (meth>rppa, rppa>meth, or both)") # These need cange ">" -> "_to_"
+    parser.add_argument("-t", "--transformation", type=str, default="meth_to_rppa", choices = ["meth_to_rppa", "rppa_to_meth", "both"] ,help="Cross cohort transformation (meth_to_rppa, rppa_to_meth, or both)")
     parser.add_argument("-o", "--outfile", type=str, default="../results/cross_modality/transformation_cross_modality_prediction.csv", help="Path to CSV file to write output to with 'transformation' to be replaced with transformation direction.")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
     return parser.parse_args()
@@ -43,7 +43,7 @@ def generate_predictions(direction,
         if len(d) == 0:
             raise ValueError(f"Loading Failed: {name} has no common entries with other datasets.") # Should be Shared, Sanity Check
     
-    target_model_name = "tcga.hm450_tumor" if direction == "rppa>meth" else "tcga.rppa_tumor"
+    target_model_name = "tcga.hm450_tumor" if direction == "rppa_to_meth" else "tcga.rppa_tumor"
     with torch.no_grad():
         rna_model = factory.load(f"{models_dir}/tcga.rna_tumor.{dim}.model", device=device, dtype=dtype)
         rna_model.eval()
@@ -65,7 +65,7 @@ def generate_predictions(direction,
             del rppa_model
             torch.cuda.empty_cache()
 
-    if direction == "rppa>meth":
+    if direction == "rppa_to_meth":
         targetModel = meth_model
         sourceDF = rppa
         sourceEmbDF = rppa_embedded
@@ -156,8 +156,8 @@ def __main__():
     dtype = torch.float32
 
     transformation = args.transformation
-    if transformation not in ["meth>rppa", "rppa>meth", "both"]:
-        raise ValueError(f"{transformation} is unknown. Please select meth>rppa, rppa>meth, or both.")
+    if transformation not in ["meth_to_rppa", "rppa_to_meth", "both"]:
+        raise ValueError(f"{transformation} is unknown. Please select meth_to_rppa, rppa_to_meth, or both.")
 
     kwargs = dict(
         dim=args.dim,
@@ -167,7 +167,7 @@ def __main__():
 
     results = []
     if transformation == "both":
-        for direction in ["meth>rppa", "rppa>meth"]:
+        for direction in ["meth_to_rppa", "rppa_to_meth"]:
             pred_df, _, stats, _ = generate_predictions(direction, **kwargs)
             outpath = args.outfile.replace("transformation", direction)
             pred_df.to_csv(outpath)

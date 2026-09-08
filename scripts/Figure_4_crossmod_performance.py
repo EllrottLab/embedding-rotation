@@ -255,31 +255,31 @@ def main():
         dim_rmsd_data.to_csv(BASEDIR / f"{args.output_dir}/tcga_genesplit_rmsd.{dim}.tsv", sep="\t", index=False)
 
         # Full Transforms
-        with open(BASEDIR / f"{args.output_dir}/meth->rppa.{dim}.json", "wt") as handle:
+        with open(BASEDIR / f"{args.output_dir}/meth_to_rppa.{dim}.json", "wt") as handle:
             json.dump(meth_rppa_results[dim], handle)
-        with open(BASEDIR / f"{args.output_dir}/rppa->meth.{dim}.json", "wt") as handle:
+        with open(BASEDIR / f"{args.output_dir}/rppa_to_meth.{dim}.json", "wt") as handle:
             json.dump(rppa_meth_results[dim], handle)
-        with open(BASEDIR / f"{args.output_dir}/meth->rna.{dim}.json", "wt") as handle:
+        with open(BASEDIR / f"{args.output_dir}/meth_to_rna.{dim}.json", "wt") as handle:
             json.dump(meth_rna_results[dim], handle)
-        with open(BASEDIR / f"{args.output_dir}/rna->meth.{dim}.json", "wt") as handle:
+        with open(BASEDIR / f"{args.output_dir}/rna_to_meth.{dim}.json", "wt") as handle:
             json.dump(rna_meth_results[dim], handle)
-        with open(BASEDIR / f"{args.output_dir}/rppa->rna.{dim}.json", "wt") as handle:
+        with open(BASEDIR / f"{args.output_dir}/rppa_to_rna.{dim}.json", "wt") as handle:
             json.dump(rppa_rna_results[dim], handle)
-        with open(BASEDIR / f"{args.output_dir}/rna->rppa.{dim}.json", "wt") as handle:
+        with open(BASEDIR / f"{args.output_dir}/rna_to_rppa.{dim}.json", "wt") as handle:
             json.dump(rna_rppa_results[dim], handle)
 
-        with open(BASEDIR / f"{args.output_dir}/meth->rppa_direct.{dim}.json", "wt") as handle:
+        with open(BASEDIR / f"{args.output_dir}/meth_to_rppa_direct.{dim}.json", "wt") as handle:
             json.dump(meth_rppa_direct_results[dim], handle)
-        with open(BASEDIR / f"{args.output_dir}/rppa->meth_direct.{dim}.json", "wt") as handle:
+        with open(BASEDIR / f"{args.output_dir}/rppa_to_meth_direct.{dim}.json", "wt") as handle:
             json.dump(rppa_meth_direct_results[dim], handle)
         # Embedded
-        with open(BASEDIR / f"{args.output_dir}/meth->rppa_embedded.{dim}.json", "wt") as handle:
+        with open(BASEDIR / f"{args.output_dir}/meth_to_rppa_embedded.{dim}.json", "wt") as handle:
             json.dump(meth_rppa_results_embedded[dim], handle)
-        with open(BASEDIR / f"{args.output_dir}/rppa->meth_embedded.{dim}.json", "wt") as handle:
+        with open(BASEDIR / f"{args.output_dir}/rppa_to_meth_embedded.{dim}.json", "wt") as handle:
             json.dump(rppa_meth_results_embedded[dim], handle)
-        with open(BASEDIR / f"{args.output_dir}/meth->rppa_direct_embedded.{dim}.json", "wt") as handle:
+        with open(BASEDIR / f"{args.output_dir}/meth_to_rppa_direct_embedded.{dim}.json", "wt") as handle:
             json.dump(meth_rppa_direct_results_embedded[dim], handle)
-        with open(BASEDIR / f"{args.output_dir}/rppa->meth_direct_embedded.{dim}.json", "wt") as handle:
+        with open(BASEDIR / f"{args.output_dir}/rppa_to_meth_direct_embedded.{dim}.json", "wt") as handle:
             json.dump(rppa_meth_direct_results_embedded[dim], handle)
 
         flat = {} # Rotations and scalings (per seed) for the 4 full transforms

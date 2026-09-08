@@ -167,7 +167,7 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
             "ffnn_anchors": ffnn_anchors, f"ffnn_{metric}": nn_at_ffnn_anchors, f"ffnn_{metric}_se": nn_se_at_ffnn_anchors,
             "ffnn_corr": nn_corr_at_ffnn_anchors, "ffnn_corr_se": nn_corr_se_at_ffnn_anchors})
 
-        ax.plot(anchors, rot_mean.loc[anchors], color=color_rot, linewidth=1.5, zorder=5, label=f"Projection")
+        ax.plot(anchors, rot_mean.loc[anchors], color=color_rot, linewidth=1.5, zorder=5, label=f"Rotation")
         ax.fill_between(anchors, (rot_mean - rot_se).loc[anchors], (rot_mean + rot_se).loc[anchors], color=color_rot, alpha=0.2, edgecolor="none", zorder=3)
 
         if nn_by_anchors:
@@ -177,7 +177,7 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
             ax.axhline(y=nn_mean, color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN")
             ax.axhspan(nn_mean - nn_se, nn_mean + nn_se, color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
 
-        ax.plot(anchors, rot_nd_mean.loc[anchors], color=color_rot, linewidth=1.5, linestyle=":", zorder=5, label="Projection (No Decode)")
+        ax.plot(anchors, rot_nd_mean.loc[anchors], color=color_rot, linewidth=1.5, linestyle=":", zorder=5, label="Rotation (No Decode)")
         ax.fill_between(anchors, (rot_nd_mean - rot_nd_se).loc[anchors], (rot_nd_mean + rot_nd_se).loc[anchors], color=color_rot, alpha=0.2, edgecolor="none", zorder=3)
 
         if nn_by_anchors:
@@ -188,7 +188,7 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
             ax.axhspan(nn_nd_mean - nn_nd_se, nn_nd_mean + nn_nd_se, color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
 
         if floor_val is not None:
-            ax.axhline(y=floor_val, color=color_bm, linewidth=1.5, zorder=4, linestyle="--", label="Ceiling BA")
+            ax.axhline(y=floor_val, color=color_bm, linewidth=1.5, linestyle="--", alpha=0.5, zorder=1, label="Ceiling BA")
 
         if metric == "balanced_accuracy":
             nn_y = nn_mean.loc[anchors].values if nn_by_anchors else np.full(len(anchors), nn_mean)
@@ -211,6 +211,7 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
         ax.set_title(title, fontsize=FS_TITLE)
         ax.tick_params(axis="both", labelsize=FS_TICK)
         ax.tick_params(axis="x", labelrotation=90)
+        ax.set_xticks(range(0, 5001, 1000))
         ax.grid(axis="y", color="lightgrey", alpha=0.5)
         ax.legend(fontsize=FS_LEGEND, loc="upper center", bbox_to_anchor=(0.5, -0.35), ncol=1, frameon=False)
 

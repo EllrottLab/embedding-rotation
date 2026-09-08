@@ -20,8 +20,8 @@ from statsmodels.stats.multitest import multipletests
 
 def get_args():
     parser = argparse.ArgumentParser(description="Compare Procrustes rotation vs. quantile (linear) rescale for TCGA<->META cross-cohort transformation.")
-    parser.add_argument("-td", "--tcga2meta_dim", type=int, default=512, help="Latent dimension of the tcga.brca.rna_tumor/metabric.rna_tumor models used for the tcga>meta direction.")
-    parser.add_argument("-md", "--meta2tcga_dim", type=int, default=512, help="Latent dimension of the metabric.rna_tumor/tcga.brca.rna_tumor models used for the meta>tcga direction.")
+    parser.add_argument("-td", "--tcga_to_meta_dim", type=int, default=512, help="Latent dimension of the tcga.brca.rna_tumor/metabric.rna_tumor models used for the tcga_to_meta direction.")
+    parser.add_argument("-md", "--meta_to_tcga_dim", type=int, default=512, help="Latent dimension of the metabric.rna_tumor/tcga.brca.rna_tumor models used for the meta_to_tcga direction.")
     parser.add_argument("-a", "--anchors", type=int, default=400, help="Number of anchors per seed for Procrustes alignment.")
     parser.add_argument("-se", "--seeds", nargs="+", type=int, default=list(range(20)), help="Seeds for anchor-subset draws (robustness check that anchor choice isn't driving the result).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models directory")
@@ -41,7 +41,7 @@ def quantileRescale(source, target, upper = 0.90, lower = 0.10):
 
 def run_direction(direction, tcgaDF, mbDF, tcgaSubtypes, mbSubtypes, tcgaSamples, mbSamples, alignTCGA, alignMB, keep, dim, anchors, seeds, models_dir, q_upper, q_lower, device, dtype):
     print(f"Beginning comparison for {direction}...")
-    if direction == "tcga>meta":
+    if direction == "tcga_to_meta":
         sourceDF, targetDF = tcgaDF, mbDF
         sourceAlign, targetAlign = alignTCGA, alignMB
         sourceSubtypes, targetSubtypes = tcgaSubtypes, mbSubtypes
@@ -196,10 +196,10 @@ def __main__():
     alignTCGA = pd.Index(alignTCGA)
     alignMB = pd.Index(alignMB)
 
-    direction_dims = {"tcga>meta": args.tcga2meta_dim, "meta>tcga": args.meta2tcga_dim}
+    direction_dims = {"tcga_to_meta": args.tcga_to_meta_dim, "meta_to_tcga": args.meta_to_tcga_dim}
 
     results = {}
-    for direction in ["tcga>meta", "meta>tcga"]:
+    for direction in ["tcga_to_meta", "meta_to_tcga"]:
         results[direction] = run_direction(
             direction=direction,
             tcgaDF=tcgaDF,

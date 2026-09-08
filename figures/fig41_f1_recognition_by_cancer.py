@@ -28,18 +28,18 @@ def get_args():
 def prepare_data_41(direction, resultsdir="../results/cross_modality/", proj_anchors=400, nn_anchors=4000, savestats=False):
     '''
     Prepares per-cancer Delta F1 (FFNN and Projection vs true-data baseline) for a single cross-modality direction.
-        - direction: "rna>rppa" or "rppa>rna"
+        - direction: "rna_to_rppa" or "rppa_to_rna"
         - proj_anchors / nn_anchors: single anchor count snapshot per method (Projection and FFNN are evaluated at different points, so each has ownanchor count.
     Returns (delta_df, baseline_f1, direction_label)
     '''
-    if direction == "rna>rppa":
+    if direction == "rna_to_rppa":
         proj_file, nn_file, bm_file = "rppa_rot", "rppa_nn", "rppa_benchmark"
         direction_label = "RNA to RPPA"
-    elif direction == "rppa>rna":
+    elif direction == "rppa_to_rna":
         proj_file, nn_file, bm_file = "rna_rot", "rna_nn", "rna_benchmark"
         direction_label = "RPPA to RNA"
     else:
-        raise ValueError(f"Invalid direction: {direction}. Expected 'rna>rppa' or 'rppa>rna'.")
+        raise ValueError(f"Invalid direction: {direction}. Expected 'rna_to_rppa' or 'rppa_to_rna'.")
 
     proj = pd.read_csv(f"{resultsdir}/stats.{proj_file}.tsv", sep="\t")
     nn = pd.read_csv(f"{resultsdir}/stats.{nn_file}.tsv", sep="\t")
@@ -215,7 +215,7 @@ def create_figure_41(
             axes_delta.append(ax_delta)
 
         series_handles = [
-            Line2D([0], [0], color=color_proj, marker="D", markersize=5, linewidth=1.5, label=f"Projection (n={proj_anchors})"),
+            Line2D([0], [0], color=color_proj, marker="D", markersize=5, linewidth=1.5, label=f"Rotation (n={proj_anchors})"),
             Line2D([0], [0], color=color_nn, marker="^", markersize=5, linewidth=1.5, label=f"FFNN (n={nn_anchors})"),
             Line2D([0], [0], color="black", linestyle="--", linewidth=1.5, label="Mean F1")]
 
@@ -235,7 +235,7 @@ def main():
             proj_anchors=args.proj_anchors,
             nn_anchors=args.nn_anchors,
             savestats=args.savestats)
-        for direction in ["rna>rppa", "rppa>rna"]]
+        for direction in ["rna_to_rppa", "rppa_to_rna"]]
 
     create_figure_41(
         direction_data,
