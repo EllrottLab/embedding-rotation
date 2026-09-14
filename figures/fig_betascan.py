@@ -17,7 +17,7 @@ def get_args():
     parser.add_argument("-r", "--results-dir", type=str, default="../results/beta_scan", help="Directory containing betascan JSON and TSV files.")
     parser.add_argument("-m", "--mu-path", type=str, default="../models/betascan/gene_split_{seed}.set1.{beta}.{dim}.model.latent_mu.tsv", help="Path template for latent mu TSV files (default: ../models/betascan/gene_split_{seed}.set1.{beta}.{dim}.model.latent_mu.tsv).")
     parser.add_argument("-o", "--outfile", type=str, default=None, help="Path to save the figure (default: ../figures/svgs/fig_betascan.svg).")
-    parser.add_argument("--savestats", action="store_true", help="Save the betascan summary table as TSV to ../results/reported_stats (flag).")
+    parser.add_argument("--savestats", action="store_true", help="Save the betascan summary table as TSV to ../benchmarking_stats (flag).")
     return parser.parse_args()
 
 def calc_active_units(dim=512, # Potential feature added after og betascan, only reason outside of the main betascan_plot_prep() functiom/loop
@@ -106,7 +106,7 @@ def plot_betascan(
     print()
 
     if savestats:
-        os.makedirs("../results/reported_stats", exist_ok=True)
+        os.makedirs("../benchmarking_stats", exist_ok=True)
         table = pd.DataFrame({
             "beta": betas,
             "aln_err_mean": rmsd_means.loc[betas, "rmsd_2emb_1embrot"].values,
@@ -119,7 +119,7 @@ def plot_betascan(
             "ceiling_ba_std": ba_stds.loc[betas, "test_balanced"].values,
             "active_units_mean": means.loc[betas, "units_active"].values,
             "active_units_std": means.loc[betas, "units_active_std"].values})
-        table.to_csv("../results/reported_stats/fig_betascan_summary.tsv", sep="\t", index=False)
+        table.to_csv("../benchmarking_stats/fig_betascan_summary.tsv", sep="\t", index=False)
 
     fig, (ax1, ax3) = plt.subplots(2, 1, figsize=(BASE_W, BASE_H), sharex=True, gridspec_kw={"hspace": 0})
     ax2 = ax1.twinx()

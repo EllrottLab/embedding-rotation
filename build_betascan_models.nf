@@ -5,7 +5,7 @@ splitScript = file("./prep/gene-split.py")
 include { trainVAE } from "./wflib/process.nf"
 
 process geneSplit {
-    storeDir "${params.genesplit_dir}"
+    storeDir "${params.outdir}"
 
     input:
     val param_map

@@ -57,17 +57,16 @@ def prepare_data_41(direction, resultsdir="../results/cross_modality/", proj_anc
     nn_seed = nn.groupby(["cancer", "seed"])["f1"].mean()
 
     proj_delta = proj_seed.sub(baseline_f1, level="cancer").rename("delta_f1").reset_index()
-    proj_delta["method"] = "Projection"
+    proj_delta["method"] = "projection"
     nn_delta = nn_seed.sub(baseline_f1, level="cancer").rename("delta_f1").reset_index()
-    nn_delta["method"] = "FFNN"
+    nn_delta["method"] = "ffnn"
     delta_df = pd.concat([proj_delta, nn_delta], ignore_index=True)
 
     if savestats:
         if not os.path.exists("../benchmarking_stats"):
             os.makedirs("../benchmarking_stats")
-        t = direction.replace(">", "_")
-        delta_df.to_csv(f"../benchmarking_stats/fig41_f1_recognition_by_cancer_{t}_stats.tsv", sep="\t", index=False)
-        baseline_f1.rename("baseline_f1").to_csv(f"../benchmarking_stats/fig41_f1_recognition_by_cancer_{t}_baseline.tsv", sep="\t")
+        delta_df.to_csv(f"../benchmarking_stats/fig41_f1_recognition_by_cancer_{direction}_stats.tsv", sep="\t", index=False)
+        baseline_f1.rename("baseline_f1").to_csv(f"../benchmarking_stats/fig41_f1_recognition_by_cancer_{direction}_baseline.tsv", sep="\t")
 
     return delta_df, baseline_f1, direction_label
 
@@ -96,11 +95,11 @@ def create_block(fig, delta_df, baseline_f1, direction_label, tissues, proj_anch
     ax_base = fig.add_axes([left, bottom_strip, width, height_strip], sharex=ax_delta)
 
     for i, tissue in enumerate(tissues):
-        y_proj = delta_df[(delta_df["cancer"] == tissue) & (delta_df["method"] == "Projection")]["delta_f1"]
+        y_proj = delta_df[(delta_df["cancer"] == tissue) & (delta_df["method"] == "projection")]["delta_f1"]
         if len(y_proj) > 0:
             ax_delta.errorbar(x[i] - dodge, y_proj.mean(), yerr=y_proj.std(), fmt="D", color=color_proj, markersize=3, capsize=2, linewidth=1.5, zorder=3)
 
-        y_nn = delta_df[(delta_df["cancer"] == tissue) & (delta_df["method"] == "FFNN")]["delta_f1"]
+        y_nn = delta_df[(delta_df["cancer"] == tissue) & (delta_df["method"] == "ffnn")]["delta_f1"]
         if len(y_nn) > 0:
             ax_delta.errorbar(x[i] + dodge, y_nn.mean(), yerr=y_nn.std(), fmt="^", color=color_nn, markersize=3, capsize=2, linewidth=1.5, zorder=3)
 

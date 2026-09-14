@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 
 import numpy as np
+import pandas as pd
 import sys
 import os
 np.random.seed(123)
@@ -34,6 +35,7 @@ def get_args():
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Directory where the built models live (default = ../models/allmodels)")
     parser.add_argument("-c", "--count", default=None, help="Number of Anchors to Use for Alignment (default = None -> All Genes).")
     parser.add_argument("-o", "--outfile", default="./svgs/fig32_umap_alignment.svg", help="Path to save the figure. (None -> No Save)")
+    parser.add_argument("--savestats", action="store_true", help="Save the per-sample UMAP coordinates/labels and annotated BA values as TSV to ../benchmarking_stats (flag).")
     return parser.parse_args()
 
 def umap_scatter(ax,
@@ -80,7 +82,7 @@ def scatter_cohort(ax, coords, cohort_labels, title, overlay_order=('TCGA', 'MET
     #ax.grid(True, color="lightgray", linewidth=0.5, zorder=0)
     return handles
 
-def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, count=None, outfile="./svgs/fig32_umap_alignment.svg"):
+def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, count=None, outfile="./svgs/fig32_umap_alignment.svg", savestats=False):
     """Creates a 3x2 UMAP figure for cross cohort transformations"""
     data_mt = cross_cohort_prediction.load_cohort_data(dim=dim_mt, models_dir=models_dir, brca=True)
     data_tm = cross_cohort_prediction.load_cohort_data(dim=dim_tm, models_dir=models_dir, brca=True)
@@ -148,6 +150,28 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
     all_j = np.vstack([j_raw_coords, j_mt_coords, j_tm_coords])
     j_xlim = (all_j[:, 0].min() - 1, all_j[:, 0].max() + 1)
     j_ylim = (all_j[:, 1].min() - 1, all_j[:, 1].max() + 1)
+
+    if savestats:
+        os.makedirs("../benchmarking_stats", exist_ok=True)
+        panels = [
+            ("tcga_true", r_tcga_true, tcgaSubtypes[tcgaSamples].values),
+            ("tcga_rot", r_tcga_rot, pred_mt["Embedded"].values),
+            ("mb_true", r_mb_true, mbSubtypes[mbSamples].values),
+            ("mb_rot", r_mb_rot, pred_tm["Embedded"].values),
+            ("joint_raw", j_raw_coords, j_raw_labels),
+            ("joint_tm", j_tm_coords, j_tm_labels),
+            ("joint_mt", j_mt_coords, j_mt_labels)]
+        coords_df = pd.concat([
+            pd.DataFrame({"panel": name, "x": coords[:, 0], "y": coords[:, 1], "label": np.array(labels)})
+            for name, coords, labels in panels], ignore_index=True)
+        coords_df.to_csv("../benchmarking_stats/fig32_umap_alignment_coords.tsv", sep="\t", index=False)
+
+        ba_df = pd.DataFrame([
+            {"panel": "mb_true", "ba": stats_tm["benchmark_ba_emb"]},
+            {"panel": "mb_rot", "ba": stats_tm["row2_ba"]},
+            {"panel": "tcga_true", "ba": stats_mt["benchmark_ba_emb"]},
+            {"panel": "tcga_rot", "ba": stats_mt["row2_ba"]}])
+        ba_df.to_csv("../benchmarking_stats/fig32_umap_alignment_ba.tsv", sep="\t", index=False)
 
     opts = get_plot_options()
     COL_GAP_IN = opts["thirdwidth_gap"]
@@ -228,7 +252,7 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
         spine.set_visible(True)
         spine.set_edgecolor("black")
 
-    mk = lambda c: Line2D([0], [0], marker="o", color="w", markerfacecolor=c, markersize=6)
+    mk = lambda c: Line2D([0], [0], marker="o", linestyle="None", markerfacecolor=c, markeredgewidth=0, markersize=4)
     leg_kwargs = dict(fontsize=8, frameon=False, borderaxespad=0, handletextpad=0.4, labelspacing=0.4)
     leg1 = ax_legend.legend([mk(color_map[s]) for s in subtypes_order], subtypes_order,title="BRCA Subtype", loc="upper left", bbox_to_anchor=(0.0, 1.0), ncol=2, columnspacing=0.5, **leg_kwargs)
     leg1.get_title().set_fontweight('normal')
@@ -253,7 +277,7 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
 def main():
     args = get_args()
     return create_figure32(dim_mt=args.dim_mt, dim_tm=args.dim_tm, dim_joint=args.dim_joint,
-                            count=args.count, models_dir=args.models_dir, outfile=args.outfile)
+                            count=args.count, models_dir=args.models_dir, outfile=args.outfile, savestats=args.savestats)
 
 if __name__ == "__main__":
     main()

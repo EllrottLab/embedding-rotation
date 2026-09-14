@@ -10,7 +10,7 @@ sys.path.append(os.path.abspath(".."))
 from common import outfile_save, get_plot_options, set_ylabel_margin
 
 def get_args():
-    parser = argparse.ArgumentParser(description="Add Later")
+    parser = argparse.ArgumentParser(description="Generates FFNN vs Rotation cross-modality comparison figure (curve). ")
     parser.add_argument("-r", "--resultsdir", default = "../results/cross_modality/", help = "Path for results directory (Default: '../results/cross_modality/').")
     parser.add_argument("-o", "--outfile", default="./svgs/fig42_ffnn_comparison.svg", help="Output path for figure (None -> No Save).")
     parser.add_argument("--savestats", action="store_true", help="Save the comparison stats as TSV (flag).")

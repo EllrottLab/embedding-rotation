@@ -95,12 +95,12 @@ def report_lcu_stats(
         if has_rmsd:
             ba_df = ba_df[ba_df["tissue"].notna()]
         ba_ovr = get_mean_se(ba_df, "ba")
-        dim_table = ba_ovr.rename(columns={"mean": "ba_mean", "std": "ba_std", "se": "ba_se"})
+        dim_table = ba_ovr.rename(columns={"mean": "ba_mean", "std": "ba_std", "count": "ba_count", "se": "ba_se"})
 
         if has_rmsd:
             rmsd_df = df[(df["num_anchors"] != "all") & df["tissue"].isna() & (df["dim"] == dim)]
             rmsd_ovr = get_mean_se(rmsd_df, "rmsd")
-            dim_table = dim_table.merge(rmsd_ovr.rename(columns={"mean": "rmsd_mean", "std": "rmsd_std", "se": "rmsd_se"}), on="num_anchors")
+            dim_table = dim_table.merge(rmsd_ovr.rename(columns={"mean": "rmsd_mean", "std": "rmsd_std", "count": "rmsd_count", "se": "rmsd_se"}), on="num_anchors")
 
             rmsd_ceiling = df[(df["num_anchors"] == "all") & (df["dim"] == dim)].dropna(subset=["rmsd"])
             rmsd_ceiling_by_seed = rmsd_ceiling.groupby("seed")["rmsd"].mean()
@@ -216,13 +216,12 @@ def prepare_data_22(
 
     dim_mean_anchor = acc_by_anchor.groupby(['dim','num_anchors'])['ba'].agg(['mean','std','count']).reset_index()
     dim_mean_anchor['se'] = dim_mean_anchor['std'] / np.sqrt(dim_mean_anchor['count'])
-    dim_mean_anchor.rename(columns={'dim':'Latent Dim'}, inplace=True)
     ovr_mean_anchor = acc_by_anchor.groupby(['num_anchors'])['ba'].agg(['mean','std','count']).reset_index()
 
     if savestats:
         if statpath is None:
             statpath = f"../benchmarking_stats/{os.path.basename(jsonpath).removesuffix('.json')}_accuracy_by_anchor.tsv"
-        ovr_mean_anchor.to_csv(statpath, sep="\t", index=False)
+        dim_mean_anchor.to_csv(statpath, sep="\t", index=False)
 
     report_lcu_stats(jsonpath, dims=report_dims, anchors=report_anchors, savestats=savestats, source_ceiling=source_ceiling, source_ceiling_embedded=source_ceiling_embedded)
 
@@ -231,7 +230,7 @@ def prepare_data_22(
 def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = None, anchors: int = None, ylim: list = [0.375, 0.75], title: str = None, ylabel_margin: float = None, plot_w: float = None, plot_h: float = None):
     '''Creates a subtype recognition by anchor count learning curve figure'''
 
-    if "Latent Dim" not in df.columns:
+    if "dim" not in df.columns:
         raise ValueError("Expects dim_mean_anchor, not ovr_mean_anchor.")
 
     opts = get_plot_options() # This plotting code is not very friendly...
@@ -242,13 +241,13 @@ def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = Non
     axes_box = (margin / base_w, 0.0, plot_w / base_w, 1.0)
 
     fig, ax = plt.subplots(figsize=(base_w, base_h))
-    dims_sorted = sorted(df['Latent Dim'].unique())
+    dims_sorted = sorted(df['dim'].unique())
 
     category10 = sns.color_palette("tab10", 10)
     del category10[7]  # drop grey
     dim_colors = dict(zip(dims_sorted, category10[:len(dims_sorted)]))
 
-    for dimi, g in df.groupby('Latent Dim'):
+    for dimi, g in df.groupby('dim'):
         alpha = 0.7 if dim is None else (1.0 if dimi == dim else 0.4) # If dim is provided, we adjust alpha to highlight chosen model
         line = ax.plot(g['num_anchors'], g['mean'], marker='o', markersize=4, linewidth=1, alpha=alpha, markeredgewidth=0, color=dim_colors[dimi], zorder=3)
         ax.fill_between(g['num_anchors'], g['mean'] - g['se'], g['mean'] + g['se'], color=line[0].get_color(), alpha=alpha / 3, edgecolor='none', zorder=3)

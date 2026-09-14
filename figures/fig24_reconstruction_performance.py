@@ -34,6 +34,7 @@ def prepare_data_24(dims: list = [64, 128, 256, 512, 768, 1024, 1280],
 
     mean_diff = pd.concat(all_dims, axis=1).mean(axis=1)
     result = pd.DataFrame({"mean_diff": mean_diff, "delta": mean_diff - mean_diff.mean()}).sort_values("mean_diff", ascending=True)
+    result.index.name = "gene"
 
     if savestats:
         if not os.path.exists("../benchmarking_stats"):

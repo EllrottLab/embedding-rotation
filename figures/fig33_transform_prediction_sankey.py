@@ -190,7 +190,7 @@ def create_sankey(df, color_map, outfile=None, font_size=None, height=None, widt
 
 SANKEY_CORE_PX = get_plot_options()["thirdwidth"] * 96
 
-def create_figure_33(df, outfile=None, transformation: str = "meta_to_tcga"):
+def create_figure_33(df, outfile=None, transformation: str = "meta_to_tcga", savestats: bool = False):
     color_map = {'LumA': '#5F8BFB', 'LumB': '#DC1274', 'Basal': '#E76617', 'Her2': '#F3A808'}
     label_order = ['LumA', 'LumB', 'Her2', 'Basal']
 
@@ -204,15 +204,20 @@ def create_figure_33(df, outfile=None, transformation: str = "meta_to_tcga"):
     stage_labels = ["Aligned", "Full Transform", f"{source_cohort} (True)"]
     df = df[["Embedded", "Decoded", "True"]]
 
-    return create_sankey(df, 
-                        color_map=color_map, 
+    if savestats:
+        if not os.path.exists("../benchmarking_stats"):
+            os.makedirs("../benchmarking_stats")
+        df.to_csv(f"../benchmarking_stats/fig33_{transformation}_predictions.tsv", sep="\t", index=True)
+
+    return create_sankey(df,
+                        color_map=color_map,
                         outfile=outfile,
-                        width=canvas_width, 
+                        width=canvas_width,
                         height=canvas_height,
-                        margin=margin, 
-                        pad=pad, 
+                        margin=margin,
+                        pad=pad,
                         thickness=thickness,
-                        label_order=label_order, 
+                        label_order=label_order,
                         stage_labels=stage_labels)
 
 def main():
@@ -220,9 +225,4 @@ def main():
     data = cross_cohort_prediction.load_cohort_data(dim=args.dim, models_dir=args.models_dir, brca=not args.pancancer)
     pred_df, _, _, _ = cross_cohort_prediction.generate_predictions(
         direction=args.transformation, data=data, num_anchors=args.anchors)
-    create_figure_33(df=pred_df, outfile=args.outfile, transformation=args.transformation)
-
-    if args.savestats:
-        if not os.path.exists("../benchmarking_stats"):
-            os.makedirs("../benchmarking_stats")
-        pred_df.to_csv(f"../benchmarking_stats/fig33_{args.transformation}_predictions.tsv", sep="\t", index=True)
+    create_figure_33(df=pred_df, outfile=args.outfile, transformation=args.transformation, savestats=args.savestats)
