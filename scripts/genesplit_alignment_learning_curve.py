@@ -244,6 +244,7 @@ def __main__():
                     "description": "Genesplit learning curves from increasing number of alignment points (per-tissue, 10-fold)",
                     "source": "genesplit_alignment_learning_curve",
                     "benchmark_ba": max(seed_benchmark_ba.values()),
+                    "seed_benchmark_ba": seed_benchmark_ba,
                     "data": anchorDFList}
                 with open(outpath, "w") as handle:
                     json.dump(docPartial, handle)
@@ -254,6 +255,7 @@ def __main__():
         "description": "Genesplit learning curves from increasing number of alignment points (per-tissue, 10-fold)",
         "source": "genesplit_alignment_learning_curve",
         "benchmark_ba": max(seed_benchmark_ba.values()),
+        "seed_benchmark_ba": seed_benchmark_ba,
         "data": anchorDFList}
     try:
         with open(outpath, "w") as handle:

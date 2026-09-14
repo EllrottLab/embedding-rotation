@@ -25,14 +25,14 @@ def get_args():
     return parser.parse_args()
 
 def load_learning_curve(jsonpath: str):
-    '''Load a learning curve JSON of shape {"benchmark_ba": float, "benchmark_ba_embedded": {dim: float} (optional),
-    "data": {dim: {seed or "no-seed": [records]}}} into a flat DataFrame with the benchmark_ba /
-    benchmark_ba_embedded reference values (None if absent, e.g. for JSONs with no no-decode metric).'''
+    '''Load a learning curve JSON into DataFrame with the benchmark_ba / benchmark_ba_embedded / seed_benchmark_ba reference values (None if absent).
+    JSON: {"benchmark_ba": float, "benchmark_ba_embedded": {dim: float} (optional), "seed_benchmark_ba": {seed: float} (optional), "data": {dim: {seed or "no-seed": [records]}}}'''
     with open(jsonpath) as f:
         doc = json.load(f)
     data = doc.get("data", doc)
     benchmark_ba = doc.get("benchmark_ba")
     benchmark_ba_embedded = doc.get("benchmark_ba_embedded")
+    seed_benchmark_ba = doc.get("seed_benchmark_ba")
     rows = []
     for dim_val in data.values():
         for records in dim_val.values():
@@ -40,7 +40,7 @@ def load_learning_curve(jsonpath: str):
     df = pd.DataFrame(rows)
     if "rotation" in df.columns:
         df = df.drop(columns=["rotation"])
-    return df, benchmark_ba, benchmark_ba_embedded
+    return df, benchmark_ba, benchmark_ba_embedded, seed_benchmark_ba
 
 def get_mean_se(df, value_col):
     if "seed" in df.columns:
@@ -64,7 +64,8 @@ def report_lcu_stats(
             source_ceiling_embedded: optional source cohort embedded ceiling, a dim-keyed dict (same shape
                 as benchmark_ba_embedded from the source direction's own JSON), to test No Decode BA@400 against.'''
 
-    df, benchmark_ba, benchmark_ba_embedded = load_learning_curve(jsonpath)
+    df, benchmark_ba, benchmark_ba_embedded, seed_benchmark_ba = load_learning_curve(jsonpath)
+    mean_ceiling = np.mean(list(seed_benchmark_ba.values())) if seed_benchmark_ba else None
     has_rmsd = "tissue" in df.columns and "rmsd" in df.columns
     has_embedded = "ba_embedded" in df.columns and df["ba_embedded"].notna().any()
     dims = [d for d in dims if d in df["dim"].unique()]
@@ -77,6 +78,8 @@ def report_lcu_stats(
 
     print("\n### ALIGNMENT LEARNING CURVE: RMSD/BA BY ANCHOR COUNT, PER LATENT DIM ###")
     print(f"{target_label} native ceiling (reference, not anchor-dependent): {benchmark_ba:.4f}")
+    if mean_ceiling is not None:
+        print(f"{target_label} native mean (across {len(seed_benchmark_ba)} seeds, reference, not anchor-dependent): {mean_ceiling:.4f}")
     print("(mean ± SE across seeds)")
     cols = [("Dim", 8)]
     for a in anchors:
@@ -133,13 +136,21 @@ def report_lcu_stats(
             top_ba = top_ba[top_ba["tissue"].notna()]
         top_vals = top_ba.groupby("seed")["ba"].mean() if "seed" in top_ba.columns else top_ba["ba"]
         diff_ba = top_vals.mean() - benchmark_ba
-        t_ceiling, p_ceiling = stats.ttest_1samp(top_vals, benchmark_ba) # One-sample t-test against the target's native ceiling
+        t_ceiling, p_ceiling = stats.ttest_1samp(top_vals, benchmark_ba) # One-sample t-test against the target's ceiling
         print(f"{source_label} Full Transform BA@400 ({best_dim} dim) vs {target_label} native ceiling ({benchmark_ba:.4f}): diff={diff_ba:+.4f}, t={t_ceiling:.3f}, p={p_ceiling:.3g} (n={len(top_vals)})")
         table.loc[table["dim"] == best_dim, "FullTransform@400_vs_TargetNative_diff"] = diff_ba
         table.loc[table["dim"] == best_dim, "FullTransform@400_vs_TargetNative_t"] = t_ceiling
         table.loc[table["dim"] == best_dim, "FullTransform@400_vs_TargetNative_p"] = p_ceiling
 
-        if source_ceiling is not None: # If we pass the source comp, run the same test against the source's own native ceiling
+        if mean_ceiling is not None: # Test against the mean (rather than max) across seeds
+            diff_ba_mean = top_vals.mean() - mean_ceiling
+            t_mean, p_mean = stats.ttest_1samp(top_vals, mean_ceiling)
+            print(f"{source_label} Full Transform BA@400 ({best_dim} dim) vs {target_label} native mean ({mean_ceiling:.4f}): diff={diff_ba_mean:+.4f}, t={t_mean:.3f}, p={p_mean:.3g} (n={len(top_vals)})")
+            table.loc[table["dim"] == best_dim, "FullTransform@400_vs_TargetNativeMean_diff"] = diff_ba_mean
+            table.loc[table["dim"] == best_dim, "FullTransform@400_vs_TargetNativeMean_t"] = t_mean
+            table.loc[table["dim"] == best_dim, "FullTransform@400_vs_TargetNativeMean_p"] = p_mean
+
+        if source_ceiling is not None: # Test against the source's own ceiling
             diff_ba_s = top_vals.mean() - source_ceiling
             t_ceiling_s, p_ceiling_s = stats.ttest_1samp(top_vals, source_ceiling)
             print(f"{source_label} Full Transform BA@400 ({best_dim} dim) vs {source_label} native ceiling ({source_ceiling:.4f}): diff={diff_ba_s:+.4f}, t={t_ceiling_s:.3f}, p={p_ceiling_s:.3g} (n={len(top_vals)})")
@@ -158,7 +169,7 @@ def report_lcu_stats(
             if target_emb_ceiling is not None:
                 table.loc[table["dim"] == best_dim, "TargetEmbeddedCeiling"] = target_emb_ceiling
 
-            # No Decode vs Full Transform: paired by (repeat, fold) row, since both share the same rotated embedding
+            # No Decode vs Full Transform: paired by (repeat, fold) row
             diff_nodecode = (emb_pair_df["ba_embedded"] - emb_pair_df["ba"]).mean()
             t_nodecode, p_nodecode = stats.ttest_rel(emb_pair_df["ba_embedded"], emb_pair_df["ba"])
             print(f"{source_label} No Decode vs {source_label} Full Transform BA@400 ({best_dim} dim): diff={diff_nodecode:+.4f}, t={t_nodecode:.3f}, p={p_nodecode:.3g} (n={len(emb_pair_df)}, paired)")
@@ -166,7 +177,7 @@ def report_lcu_stats(
             table.loc[table["dim"] == best_dim, "NoDecode@400_vs_FullTransform_t"] = t_nodecode
             table.loc[table["dim"] == best_dim, "NoDecode@400_vs_FullTransform_p"] = p_nodecode
 
-            # No Decode vs native ceilings, mirroring the Full Transform ceiling tests above
+            # No Decode vs native ceilings
             diff_emb_ceiling = top_emb_vals.mean() - benchmark_ba
             t_emb_ceiling, p_emb_ceiling = stats.ttest_1samp(top_emb_vals, benchmark_ba)
             print(f"{source_label} No Decode BA@400 ({best_dim} dim) vs {target_label} native ceiling ({benchmark_ba:.4f}): diff={diff_emb_ceiling:+.4f}, t={t_emb_ceiling:.3f}, p={p_emb_ceiling:.3g} (n={len(top_emb_vals)})")
@@ -182,7 +193,7 @@ def report_lcu_stats(
                 table.loc[table["dim"] == best_dim, "NoDecode@400_vs_SourceNative_t"] = t_emb_ceiling_s
                 table.loc[table["dim"] == best_dim, "NoDecode@400_vs_SourceNative_p"] = p_emb_ceiling_s
 
-            if source_ceiling_embedded is not None: # Apples-to-apples: does No Decode hold up against the source's own within-cohort embedded ceiling
+            if source_ceiling_embedded is not None: # No Decode against within-cohort embedded ceiling
                 source_emb_ceiling = source_ceiling_embedded.get(str(best_dim))
                 if source_emb_ceiling is not None:
                     diff_emb_ceiling_se = top_emb_vals.mean() - source_emb_ceiling
@@ -208,7 +219,7 @@ def prepare_data_22(
         source_ceiling: float = None,
         source_ceiling_embedded: dict = None):
     '''Prepares data for alignment learning curve plots by creating a df containing the mean BA for each dim by number of anchors and a df containing the overall mean BA by number of anchors. Reports BA (and RMSD, if this JSON's schema has it), see report_lcu_stats().'''
-    acc_by_anchor, benchmark_ba, _ = load_learning_curve(jsonpath)
+    acc_by_anchor, benchmark_ba, _, _ = load_learning_curve(jsonpath)
     acc_by_anchor = acc_by_anchor[acc_by_anchor['num_anchors'] != 'all']
 
     if 'seed' in acc_by_anchor.columns:
@@ -233,7 +244,7 @@ def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = Non
     if "dim" not in df.columns:
         raise ValueError("Expects dim_mean_anchor, not ovr_mean_anchor.")
 
-    opts = get_plot_options() # This plotting code is not very friendly...
+    opts = get_plot_options()
     plot_w = plot_w if plot_w is not None else 3.5
     plot_h = plot_h if plot_h is not None else 2.5
     margin = ylabel_margin if ylabel_margin is not None else opts["ylabel_margin"]
