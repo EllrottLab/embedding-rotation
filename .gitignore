@@ -13,3 +13,4 @@ results/
 .vscode/
 external/
 .DS_Store
+data/
