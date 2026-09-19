@@ -254,7 +254,7 @@ def create_figure_23(
             Line2D([0], [0], color=color_c, marker="^", markersize=5, linewidth=1.5, label="Reconstruction"),
             Line2D([0], [0], color=color_a, marker="o", markersize=5, linewidth=1.5, label="Mean RMSD"),
             Line2D([0], [0], color="black", linestyle="--", linewidth=1.5, label="Mean F1"),
-            Line2D([0], [0], color=color_a, linestyle="--", linewidth=1.5, label="Mean RMSD (Reconstruction)")]
+            Line2D([0], [0], color=color_a, linestyle="--", linewidth=1.5, label="Reconstruction Error (Overall Mean RMSD)")]
 
         mean_f1 = tissue_f1.mean()
         cmap = colormaps["PuOr"]

@@ -252,7 +252,7 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
         spine.set_visible(True)
         spine.set_edgecolor("black")
 
-    mk = lambda c: Line2D([0], [0], marker="o", linestyle="None", markerfacecolor=c, markeredgewidth=0, markersize=4)
+    mk = lambda c: Line2D([0], [0], marker="o", linestyle="None", markerfacecolor=c, markeredgewidth=0, markersize=5)
     leg_kwargs = dict(fontsize=8, frameon=False, borderaxespad=0, handletextpad=0.4, labelspacing=0.4)
     leg1 = ax_legend.legend([mk(color_map[s]) for s in subtypes_order], subtypes_order,title="BRCA Subtype", loc="upper left", bbox_to_anchor=(0.0, 1.0), ncol=2, columnspacing=0.5, **leg_kwargs)
     leg1.get_title().set_fontweight('normal')

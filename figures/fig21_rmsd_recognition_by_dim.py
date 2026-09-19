@@ -144,7 +144,7 @@ def create_figure_21(combined,
 
     if nodecode:
         ax1.set_ylabel("Alignment Error (RMSD)", color=color_a)
-        ax1.set_title(title if title is not None else "Embedded and Aligned")
+        ax1.set_title(title if title is not None else "No Decode Transform")
         if outfile is not None:
             if not outfile.endswith(".svg"):
                 outfile += ".svg"
@@ -153,7 +153,7 @@ def create_figure_21(combined,
     else:
         ax1.set_ylabel("Transform Error (RMSD)", color=color_a)
         ax1.set_title(title if title is not None else "Full Transform")
-        ax1.axhline(y=combined["rmsd_2raw_2embdec"].min(), color=color_a, linewidth=1.5, linestyle="--", label='Floor RMSD (Reconstruction)', zorder=2)
+        ax1.axhline(y=combined["rmsd_2raw_2embdec"].min(), color=color_a, linewidth=1.5, linestyle="--", label='Floor Reconstruction Error (Min RMSD)', zorder=2)
 
     ax2.set_ylabel("Subtype Recognition (Mean BA)", color=color_b)
     ax1.tick_params(axis="y", labelcolor=color_a)
