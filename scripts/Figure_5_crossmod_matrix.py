@@ -29,6 +29,7 @@ def get_args():
     parser.add_argument("--n-splits", type=int, default=3, help="Tissue-stratified fold count (default: 3, matches Fig4).")
     parser.add_argument("-o", "--output-dir", type=str, default="../results/crossmod_matrix", help="Directory for JSON + the shared results parquet.")
     parser.add_argument("--condition", type=str, default="procrustes_scale", help="Recorded in the output table. The _centered sibling script passes 'procrustes_centered'.")
+    parser.add_argument("--no-rotation", action="store_true", help="Baseline: score the unrotated (zero-padded) source directly, recorded as condition 'no_rotation'.")
     return parser.parse_args()
 
 
@@ -37,7 +38,7 @@ def rotate(source_vals, R, k):
 
 
 def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
-             tcgaTypes, tissueMap_all, master_cohort, master_folds, condition, output_dir):
+             tcgaTypes, tissueMap_all, master_cohort, master_folds, condition, output_dir, no_rotation=False):
     print(f"=== {source} (dim {source_dim}) -> {target} (dim {target_dim}), condition={condition} ===")
     source_table = cc.load_modality_table(source, dim=source_dim)
     target_table = cc.load_modality_table(target, dim=target_dim)
@@ -92,13 +93,16 @@ def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
 
         rotated_frames = []
         for fold_i in range(n_splits):
+            if no_rotation:
+                rotated_frames.append(source_table)
+                continue
             pool = train_pool_by_fold[fold_i]
             k_anchors = min(n_anchors, len(pool))
             if k_anchors < n_anchors:
                 print(f"    [warn] fold {fold_i}: only {k_anchors} train samples available (<{n_anchors} requested anchors)")
             anchor_ids = np.random.choice(pool, k_anchors, replace=False)
 
-            R, k = procrustes_scale(source_table.loc[anchor_ids].to_numpy(), target_table.loc[anchor_ids].to_numpy())
+            R, k, _ = procrustes_scale(source_table.loc[anchor_ids].to_numpy(), target_table.loc[anchor_ids].to_numpy())
             rotated = rotate(source_table.to_numpy(), R, k)
             rotated_frames.append(pd.DataFrame(rotated, index=source_table.index))
 
@@ -134,10 +138,11 @@ def main():
     master_cohort = cc.load_modality_table("rna", dim=64).index
     master_folds = cc.build_master_folds(tcgaTypes, tissueMap_all, master_cohort, args.seeds, n_splits=args.n_splits)
 
+    condition = "no_rotation" if args.no_rotation else args.condition
     for source_dim, target_dim in cc.resolve_dim_grid(args.source, args.target):
         run_pair(args.source, args.target, source_dim, target_dim, args.seeds,
                   args.anchors, args.n_splits, tcgaTypes, tissueMap_all,
-                  master_cohort, master_folds, args.condition, args.output_dir)
+                  master_cohort, master_folds, condition, args.output_dir, args.no_rotation)
 
 
 if __name__ == "__main__":

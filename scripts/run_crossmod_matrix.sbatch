@@ -4,12 +4,12 @@
 #SBATCH --cpus-per-task=1
 #SBATCH --mem=4G
 #SBATCH --time=00:30:00
-#SBATCH --array=0-71%10
+#SBATCH --array=0-89%10
 #SBATCH --output=logs/%x_%A_%a.log
 #SBATCH --mail-user=kolluri@ohsu.edu
 #SBATCH --mail-type=FAIL
 
-# One array task per source/target pair from list_crossmod_pairs.py.
+# One array task per source/target pair from list_crossmod_pairs.py. Array size must equal: python list_crossmod_pairs.py | wc -l
 set -euo pipefail
 
 ENV=/home/groups/cedar-digpath/Users/kolluri/miniconda3/envs/embedrotate
