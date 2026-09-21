@@ -418,10 +418,12 @@ def rmsd(P, Q): #From notebooks/calc_rmsd.ipynb
     # Calculate the differences, Square the differences, calculate the mean of the squared differences across all elements, and take the square root of the mean
     return np.sqrt(np.mean((P - Q) ** 2))
 
-def calc_optimal_rmsd(jsonpath: str = "../results/gene_split/tcga_genesplit_alignment_learning_curve.json", data: dict = None):
+def calc_optimal_rmsd(jsonpath: str = "../results/gene_split/tcga_genesplit_alignment_learning_curve.json", data: dict = None, target_dim: int = None):
     '''Reports the best-case (all-points-as-anchors) RMSD ceiling per dim from an alignment learning curve doc.
         - jsonpath: path to a learning curve json (Ex: from genesplit_alignment_learning_curve.py or metabric_alignment_learning_curve.py). Ignored if data is passed.
-        - data: already-loaded learning curve doc (Ex: the in-memory doc right after writing it out), skips the file read.'''
+        - data: already-loaded learning curve doc (Ex: the in-memory doc right after writing it out), skips the file read.
+        - target_dim: if given and different from the globally RMSD-optimal dim, also reports the all-points RMSD and
+            cross-fold Subtype Recognition at this specific dim (Ex: the dim used elsewhere in a figure/paragraph).'''
     if data is None:
         with open(jsonpath) as jsonfile:
             all_anchor_doc = json.load(jsonfile)
@@ -436,11 +438,29 @@ def calc_optimal_rmsd(jsonpath: str = "../results/gene_split/tcga_genesplit_alig
 
     all_anchor_df = pd.DataFrame(all_anchor_rows)
     per_dim_rmsd = all_anchor_df.groupby("dim")["rmsd"].agg(["mean", "std", "count"]).sort_index()
+    per_dim_rmsd["se"] = per_dim_rmsd["std"] / np.sqrt(per_dim_rmsd["count"])
+
+    # "all_holdout" (per-fold training pool as anchors, scored on that fold's held-out test set) is the
+    # classifier-scorable counterpart of "all" -- only present for gene-split docs, not metabric ones.
+    holdout_ba_rows = [
+        {"dim": int(dim_str), "seed": seed_str, "ba": r["ba"]}
+        for dim_str, seed_dict in all_anchor_doc["data"].items()
+        for seed_str, records in seed_dict.items()
+        for r in records if r["num_anchors"] == "all_holdout" and r["ba"] is not None]
+    holdout_ba_df = pd.DataFrame(holdout_ba_rows)
+
+    def report_dim(dim, rmsd_desc):
+        rmsd_mean, rmsd_se = per_dim_rmsd.loc[dim, "mean"], per_dim_rmsd.loc[dim, "se"]
+        print(f"Given an alignment where all possible points have been mapped, {rmsd_desc} RMSD is {rmsd_mean:.4f} ± {rmsd_se:.4f} (SE, {dim} dims).")
+        if not holdout_ba_df.empty and dim in holdout_ba_df["dim"].values:
+            seed_ba = holdout_ba_df[holdout_ba_df["dim"] == dim].groupby("seed")["ba"].mean()
+            ba_se = seed_ba.std() / np.sqrt(len(seed_ba))
+            print(f"Cross-fold Subtype Recognition at that same alignment is {seed_ba.mean():.4f} ± {ba_se:.4f} (SE, {dim} dims).")
 
     optimal_dim = per_dim_rmsd["mean"].idxmin()
-    optimal_rmsd = per_dim_rmsd.loc[optimal_dim, "mean"]
-    optimal_rmsd_std = per_dim_rmsd.loc[optimal_dim, "std"]
-    print(f"Given an alignment where all possible points have been mapped, an optimal RMSD is {optimal_rmsd:.4f} ± {optimal_rmsd_std:.4f} ({optimal_dim} dims).")
+    report_dim(optimal_dim, "an optimal")
+    if target_dim is not None and target_dim != optimal_dim:
+        report_dim(target_dim, "the")
 
     return per_dim_rmsd
 

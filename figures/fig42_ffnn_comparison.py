@@ -14,7 +14,7 @@ def get_args():
     parser.add_argument("-r", "--resultsdir", default = "../results/cross_modality/", help = "Path for results directory (Default: '../results/cross_modality/').")
     parser.add_argument("-o", "--outfile", default="./svgs/fig42_ffnn_comparison.svg", help="Output path for figure (None -> No Save).")
     parser.add_argument("--savestats", action="store_true", help="Save the comparison stats as TSV (flag).")
-    parser.add_argument("-a", "--rotanchors", type=int, default=400, help="Anchor count to report Projection stats at (Default: 400).")
+    parser.add_argument("-a", "--rotanchors", type=int, default=400, help="Anchor count to report Rotation stats at (Default: 400).")
     parser.add_argument("-f", "--ffnnanchors", type=int, default=4000, help="Anchor count to report FFNN stats at (Default: 4000).")  # Should probably be cut and set to max
     return parser.parse_args()
 
@@ -37,7 +37,7 @@ def mean_se(seed_series, by=None):
     return stats["mean"], stats["std"] / np.sqrt(stats["count"])
 
 def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffnn_anchors, savestats=False, panel_height=2.0):
-    '''Builds the 2-panel (RNA->RPPA, RPPA->RNA) Projection-vs-FFNN comparison figure for one metric column.
+    '''Builds the 2-panel (RNA->RPPA, RPPA->RNA) Rotation-vs-FFNN comparison figure for one metric column.
     panel_height: target height (inches) of each of the 2 panels.'''
     color_rot = "#1f77b4"
     color_nn  = "#f669b3"
@@ -88,11 +88,16 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
         rna_nn_nd_mean,  rna_nn_nd_se  = mean_se(rna_nn_nd_seed)
 
     rppa_floor = rna_floor = None
+    rppa_baseline = rna_baseline = rppa_baseline_se = rna_baseline_se = None
     if metric == "balanced_accuracy": # No equivalent RMSD benchmark, since it isn't pertinent to FFNN
         rppa_bm  = pd.read_csv(f"{resultsdir}/stats.rppa_benchmark.tsv", sep="\t")
         rna_bm   = pd.read_csv(f"{resultsdir}/stats.rna_benchmark.tsv", sep="\t")
-        rppa_floor = rppa_bm.groupby("seed")["balanced_accuracy"].mean().max()
-        rna_floor  = rna_bm.groupby("seed")["balanced_accuracy"].mean().max()
+        rppa_bm_seed = rppa_bm.groupby("seed")["balanced_accuracy"].mean()
+        rna_bm_seed  = rna_bm.groupby("seed")["balanced_accuracy"].mean()
+        rppa_floor = rppa_bm_seed.mean()
+        rna_floor  = rna_bm_seed.mean()
+        rppa_baseline, rppa_baseline_se = rppa_bm_seed.mean(), rppa_bm_seed.std(ddof=1) / np.sqrt(len(rppa_bm_seed))
+        rna_baseline,  rna_baseline_se  = rna_bm_seed.mean(),  rna_bm_seed.std(ddof=1) / np.sqrt(len(rna_bm_seed))
 
     anchors = sorted(rppa_rot_seed.index.get_level_values("anchors").unique())
     rppa_rot_corr_mean, rppa_rot_corr_se = mean_se(rppa_rot.groupby(["anchors", "seed"])["correlation"].mean(), by="anchors")
@@ -142,11 +147,11 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
     FIG_WIDTH = MARGIN + 2 * PANEL_W
     fig, (ax_rppa, ax_rna) = plt.subplots(1, 2, figsize=(FIG_WIDTH, 4.5), sharey=True, gridspec_kw={"wspace": 0})
 
-    print(f"\n### PROJECTION VS FFNN: {metric.upper()} AT FIXED ANCHOR / TRAINING-SET SIZE ###")
+    print(f"\n### ROTATION VS FFNN: {metric.upper()} AT FIXED ANCHOR / TRAINING-SET SIZE ###")
     reported_rows = []
-    for ax, rot_mean, rot_se, nn_mean, nn_se, rot_nd_mean, rot_nd_se, nn_nd_mean, nn_nd_se, floor_val, rot_c, rot_c_se, nn_c, nn_c_se, direction, title in [
-        (ax_rppa, rppa_rot_mean, rppa_rot_se, rppa_nn_mean, rppa_nn_se, rppa_rot_nd_mean, rppa_rot_nd_se, rppa_nn_nd_mean, rppa_nn_nd_se, rppa_floor, rppa_rot_corr_mean, rppa_rot_corr_se, rppa_nn_corr_mean, rppa_nn_corr_se, "rna_rppa", "RNA to RPPA"),
-        (ax_rna,  rna_rot_mean,  rna_rot_se,  rna_nn_mean,  rna_nn_se,  rna_rot_nd_mean,  rna_rot_nd_se,  rna_nn_nd_mean,  rna_nn_nd_se,  rna_floor,  rna_rot_corr_mean,  rna_rot_corr_se,  rna_nn_corr_mean,  rna_nn_corr_se,  "rppa_rna", "RPPA to RNA")]:
+    for ax, rot_mean, rot_se, nn_mean, nn_se, rot_nd_mean, rot_nd_se, nn_nd_mean, nn_nd_se, floor_val, baseline_val, baseline_se, rot_c, rot_c_se, nn_c, nn_c_se, direction, title in [
+        (ax_rppa, rppa_rot_mean, rppa_rot_se, rppa_nn_mean, rppa_nn_se, rppa_rot_nd_mean, rppa_rot_nd_se, rppa_nn_nd_mean, rppa_nn_nd_se, rppa_floor, rppa_baseline, rppa_baseline_se, rppa_rot_corr_mean, rppa_rot_corr_se, rppa_nn_corr_mean, rppa_nn_corr_se, "rna_rppa", "RNA to RPPA"),
+        (ax_rna,  rna_rot_mean,  rna_rot_se,  rna_nn_mean,  rna_nn_se,  rna_rot_nd_mean,  rna_rot_nd_se,  rna_nn_nd_mean,  rna_nn_nd_se,  rna_floor,  rna_baseline,  rna_baseline_se,  rna_rot_corr_mean,  rna_rot_corr_se,  rna_nn_corr_mean,  rna_nn_corr_se,  "rppa_rna", "RPPA to RNA")]:
 
         rot_at_rot_anchors = rot_mean[rot_anchors]
         rot_se_at_rot_anchors = rot_se[rot_anchors]
@@ -157,15 +162,20 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
         nn_corr_at_ffnn_anchors = nn_c[ffnn_anchors] if nn_by_anchors else float(nn_c)
         nn_corr_se_at_ffnn_anchors = nn_c_se[ffnn_anchors] if nn_by_anchors else float(nn_c_se)
 
+        baseline_str = f", baseline = {baseline_val:.4f} ± {baseline_se:.4f} (SE)" if baseline_val is not None else ""
         print(f"{title} ({metric}): rotation@{rot_anchors} anchors = {rot_at_rot_anchors:.4f} ± {rot_se_at_rot_anchors:.4f} (SE, corr={rot_corr_at_rot_anchors:.4f} ± {rot_corr_se_at_rot_anchors:.4f}), "
-              f"ffnn@{ffnn_anchors} anchors = {nn_at_ffnn_anchors:.4f} ± {nn_se_at_ffnn_anchors:.4f} (SE, corr={nn_corr_at_ffnn_anchors:.4f} ± {nn_corr_se_at_ffnn_anchors:.4f})")
+              f"ffnn@{ffnn_anchors} anchors = {nn_at_ffnn_anchors:.4f} ± {nn_se_at_ffnn_anchors:.4f} (SE, corr={nn_corr_at_ffnn_anchors:.4f} ± {nn_corr_se_at_ffnn_anchors:.4f}){baseline_str}")
 
-        reported_rows.append({
+        reported_row = {
             "direction": direction, "metric": metric,
             "rotation_anchors": rot_anchors, f"rotation_{metric}": rot_at_rot_anchors, f"rotation_{metric}_se": rot_se_at_rot_anchors,
             "rotation_corr": rot_corr_at_rot_anchors, "rotation_corr_se": rot_corr_se_at_rot_anchors,
             "ffnn_anchors": ffnn_anchors, f"ffnn_{metric}": nn_at_ffnn_anchors, f"ffnn_{metric}_se": nn_se_at_ffnn_anchors,
-            "ffnn_corr": nn_corr_at_ffnn_anchors, "ffnn_corr_se": nn_corr_se_at_ffnn_anchors})
+            "ffnn_corr": nn_corr_at_ffnn_anchors, "ffnn_corr_se": nn_corr_se_at_ffnn_anchors}
+        if baseline_val is not None:
+            reported_row[f"baseline_{metric}"] = baseline_val
+            reported_row[f"baseline_{metric}_se"] = baseline_se
+        reported_rows.append(reported_row)
 
         ax.plot(anchors, rot_mean.loc[anchors], color=color_rot, linewidth=1.5, zorder=5, label=f"Rotation")
         ax.fill_between(anchors, (rot_mean - rot_se).loc[anchors], (rot_mean + rot_se).loc[anchors], color=color_rot, alpha=0.2, edgecolor="none", zorder=3)

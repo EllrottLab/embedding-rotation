@@ -102,10 +102,21 @@ def prepare_data_23(
         ba_keys = ["tissue", "seed", "dim"] if aggregate_seed else ["tissue", "seed", "dim", "fold"]
         ba_summary = raw_concat.groupby(ba_keys)[ba_cols].mean().reset_index() if aggregate_seed else raw_concat[ba_keys + ba_cols]
         latentstats_long = latentstats_long.merge(ba_summary, on=ba_keys, how="left")
+        latentstats_long["delta_ba"] = latentstats_long["transfer_test_balanced"] - latentstats_long["test_balanced"]
 
     if load_set2comp:
         latentstats_set2comp = compute_delta(all_dfs_set2comp)[join_keys + ["delta"]].rename(columns={"delta": "delta_set2comp"})
         latentstats_long = latentstats_long.merge(latentstats_set2comp, on=join_keys, how="left")
+
+        raw_concat_s2c = pd.concat(all_dfs_set2comp)
+        raw_concat_s2c.rename(columns={"cancer": "tissue"}, inplace=True)
+        ba_cols_s2c = [c for c in ["test_balanced", "transfer_test_balanced"] if c in raw_concat_s2c.columns]
+        if ba_cols_s2c:
+            ba_keys_s2c = ["tissue", "seed", "dim"] if aggregate_seed else ["tissue", "seed", "dim", "fold"]
+            ba_summary_s2c = raw_concat_s2c.groupby(ba_keys_s2c)[ba_cols_s2c].mean().reset_index() if aggregate_seed else raw_concat_s2c[ba_keys_s2c + ba_cols_s2c]
+            ba_summary_s2c = ba_summary_s2c.rename(columns={c: f"{c}_set2comp" for c in ba_cols_s2c})
+            latentstats_long = latentstats_long.merge(ba_summary_s2c, on=ba_keys_s2c, how="left")
+            latentstats_long["delta_ba_set2comp"] = latentstats_long["transfer_test_balanced_set2comp"] - latentstats_long["test_balanced_set2comp"]
 
     rmsd_df = pd.concat(all_rmsd_dfs)
     rmsd_df.set_index("sample", inplace=True)
@@ -132,31 +143,38 @@ def prepare_data_23(
 
 def test_23_global(stats_long: pd.DataFrame, savestats=False):
     '''Significance test per seed (not per tissue) as Procrustes rotation is computed once per (seed, fold). Tissue is not independent for rotation. df: stats_long from prepare_data_23'''
-    seed_overall = stats_long.groupby("seed")[["delta_standard", "delta_set2comp"]].mean()
-    rot_diffs = seed_overall["delta_standard"] - seed_overall["delta_set2comp"]
-    t_rot, p_rot = stats.ttest_rel(seed_overall["delta_standard"], seed_overall["delta_set2comp"])
-    t_base, p_base = stats.ttest_1samp(seed_overall["delta_standard"], 0)
+    seed_overall = stats_long.groupby("seed")[["delta_ba", "delta_ba_set2comp", "test_balanced", "test_balanced_set2comp"]].mean()
+    rot_diffs = seed_overall["delta_ba"] - seed_overall["delta_ba_set2comp"]
+    t_rot, p_rot = stats.ttest_rel(seed_overall["delta_ba"], seed_overall["delta_ba_set2comp"])
+    t_base, p_base = stats.ttest_1samp(seed_overall["delta_ba"], 0)
 
     results = {
         "rotation_vs_reconstruction": {
-            "delta_standard_mean": seed_overall["delta_standard"].mean(), "delta_standard_se": seed_overall["delta_standard"].sem(),
-            "delta_set2comp_mean": seed_overall["delta_set2comp"].mean(), "delta_set2comp_se": seed_overall["delta_set2comp"].sem(),
+            "delta_ba_mean": seed_overall["delta_ba"].mean(), "delta_ba_se": seed_overall["delta_ba"].sem(),
+            "delta_ba_set2comp_mean": seed_overall["delta_ba_set2comp"].mean(), "delta_ba_set2comp_se": seed_overall["delta_ba_set2comp"].sem(),
             "diff": rot_diffs.mean(), "t": t_rot, "p": p_rot,
             "cohen_d": rot_diffs.mean() / rot_diffs.std(ddof=1), "n": len(seed_overall)},
         "transform_vs_baseline": {
-            "delta_standard_mean": seed_overall["delta_standard"].mean(), "delta_standard_se": seed_overall["delta_standard"].sem(),
-            "diff": seed_overall["delta_standard"].mean(), "t": t_base, "p": p_base,
-            "cohen_d": seed_overall["delta_standard"].mean() / seed_overall["delta_standard"].std(ddof=1), "n": len(seed_overall)}}
+            "delta_ba_mean": seed_overall["delta_ba"].mean(), "delta_ba_se": seed_overall["delta_ba"].sem(),
+            "diff": seed_overall["delta_ba"].mean(), "t": t_base, "p": p_base,
+            "cohen_d": seed_overall["delta_ba"].mean() / seed_overall["delta_ba"].std(ddof=1), "n": len(seed_overall)},
+        "ceiling": {
+            "test_balanced_mean": seed_overall["test_balanced"].mean(), "test_balanced_se": seed_overall["test_balanced"].sem(),
+            "test_balanced_set2comp_mean": seed_overall["test_balanced_set2comp"].mean(), "test_balanced_set2comp_se": seed_overall["test_balanced_set2comp"].sem()}}
 
-    _, p_corrected, _, _ = multipletests([v["p"] for v in results.values()], method="holm")
-    for k, p_adj in zip(results.keys(), p_corrected):
+    test_keys = ["rotation_vs_reconstruction", "transform_vs_baseline"]
+    _, p_corrected, _, _ = multipletests([results[k]["p"] for k in test_keys], method="holm")
+    for k, p_adj in zip(test_keys, p_corrected):
         results[k]["p_holm"] = p_adj
 
-    print("\n### GLOBAL SIGNIFICANCE: TRANSFORM ΔF1 VS RECONSTRUCTION AND VS ZERO ###")
+    print("\n### GLOBAL SIGNIFICANCE: TRANSFORM ΔBA VS RECONSTRUCTION AND VS ZERO ###")
     print(f"(per-seed, n={len(seed_overall)} seeds)")
+    c = results["ceiling"]
+    print(f"\tNative ceiling BA (full transform target): {c['test_balanced_mean']:.4f} ± {c['test_balanced_se']:.4f} (SE)")
+    print(f"\tNative ceiling BA (reconstruction target): {c['test_balanced_set2comp_mean']:.4f} ± {c['test_balanced_set2comp_se']:.4f} (SE)")
     r = results["rotation_vs_reconstruction"]
-    print(f"\tFull transform ΔF1: {r['delta_standard_mean']:+.4f} ± {r['delta_standard_se']:.4f} (SE)")
-    print(f"\tReconstruction-only ΔF1: {r['delta_set2comp_mean']:+.4f} ± {r['delta_set2comp_se']:.4f} (SE)")
+    print(f"\tFull transform ΔBA: {r['delta_ba_mean']:+.4f} ± {r['delta_ba_se']:.4f} (SE)")
+    print(f"\tReconstruction-only ΔBA: {r['delta_ba_set2comp_mean']:+.4f} ± {r['delta_ba_set2comp_se']:.4f} (SE)")
     print(f"\tRotation vs. reconstruction (paired t-test): t={r['t']:.3f}, p={r['p']:.2e}, p_holm={r['p_holm']:.2e}, Cohen's d={r['cohen_d']:.2f}")
     r = results["transform_vs_baseline"]
     print(f"\tTransform vs. zero baseline (one-sample t-test): t={r['t']:.3f}, p={r['p']:.2e}, p_holm={r['p_holm']:.2e}, Cohen's d={r['cohen_d']:.2f}\n")
@@ -187,8 +205,8 @@ def create_figure_23(
     FIG_WIDTH = MARGIN + PLOT_W
     FIG_HEIGHT = PLOT_H
 
-    tissue_f1 = df.groupby("tissue")["test_standard"].mean()
-    tissues = tissue_f1.sort_values(ascending=False).index
+    tissue_ba = df.groupby("tissue")["test_balanced"].mean()
+    tissues = tissue_ba.sort_values(ascending=False).index
 
     x = np.arange(len(tissues))
     xlim = (-0.5, len(tissues) - 0.5)
@@ -221,11 +239,11 @@ def create_figure_23(
         ax1.axhline(y=baseline_rmsd, color=color_a, linestyle="--", linewidth=1.5, alpha=0.8, zorder=1)
 
         for i, tissue in enumerate(tissues):
-            y = df[df["tissue"] == tissue]["delta_standard"]
+            y = df[df["tissue"] == tissue]["delta_ba"]
             ax2.errorbar(x[i] - dodge, y.mean(), yerr=y.std(), fmt="D", color=color_b, markersize=3, capsize=2, linewidth=1.5, zorder=3)
 
         for i, tissue in enumerate(tissues):
-            y = df[df["tissue"] == tissue]["delta_set2comp"]
+            y = df[df["tissue"] == tissue]["delta_ba_set2comp"]
             ax2.errorbar(x[i] + dodge, y.mean(), yerr=y.std(), fmt="^", color=color_c, markersize=3, capsize=2, linewidth=1.5, zorder=3)
 
         ax2.axhline(y=0, color="black", linestyle="--", linewidth=1.5, alpha=0.8, zorder=1)
@@ -243,7 +261,7 @@ def create_figure_23(
         ax1.set_ylabel("Transform Error (Mean RMSD)", color=color_a, size=FS_TICK)
         ax1.tick_params(axis="y", labelcolor=color_a)
         ax1.yaxis.set_major_locator(MaxNLocator(prune="lower"))
-        ax2.set_ylabel("Δ Subtype Recognition (Mean F1)", color="black", size=FS_TICK)
+        ax2.set_ylabel("Δ Subtype Recognition (Mean BA)", color="black", size=FS_TICK)
         ax2.tick_params(axis="y", labelcolor="black")
         set_ylabel_margin(ax1, PLOT_W, side="left")
         set_ylabel_margin(ax2, PLOT_W, side="left")
@@ -253,20 +271,20 @@ def create_figure_23(
             Line2D([0], [0], color=color_b, marker="D", markersize=5, linewidth=1.5, label="Transform"),
             Line2D([0], [0], color=color_c, marker="^", markersize=5, linewidth=1.5, label="Reconstruction"),
             Line2D([0], [0], color=color_a, marker="o", markersize=5, linewidth=1.5, label="Mean RMSD"),
-            Line2D([0], [0], color="black", linestyle="--", linewidth=1.5, label="Mean F1"),
-            Line2D([0], [0], color=color_a, linestyle="--", linewidth=1.5, label="Reconstruction Error (Overall Mean RMSD)")]
+            Line2D([0], [0], color="black", linestyle="--", linewidth=1.5, label="Mean BA"),
+            Line2D([0], [0], color=color_a, linestyle="--", linewidth=1.5, label="Reconstruction Error (Mean RMSD)")]
 
-        mean_f1 = tissue_f1.mean()
+        mean_ba = tissue_ba.mean()
         cmap = colormaps["PuOr"]
-        norm = Normalize(vmin=tissue_f1.min(), vmax=tissue_f1.max())
+        norm = Normalize(vmin=tissue_ba.min(), vmax=tissue_ba.max())
         for i, tissue in enumerate(tissues):
             ax3.add_patch(
-                mpatches.Rectangle((i - 0.5, 0), 1, 1,facecolor=cmap(norm(tissue_f1[tissue])), linewidth=0.5,edgecolor="lightgrey"))
-            
+                mpatches.Rectangle((i - 0.5, 0), 1, 1,facecolor=cmap(norm(tissue_ba[tissue])), linewidth=0.5,edgecolor="lightgrey"))
+
         ax3.set_xlim(xlim)
         ax3.set_ylim(0, 1)
         ax3.set_yticks([0.5])
-        ax3.set_yticklabels(["Mean F1"], size=FS_TICK)
+        ax3.set_yticklabels(["Mean BA"], size=FS_TICK)
         ax3.tick_params(axis="y", length=0)
         ax3.set_xticks(boundaries, minor=True)
         ax3.tick_params(axis="x", which="minor", length=0)
@@ -285,20 +303,20 @@ def create_figure_23(
         sm = ScalarMappable(cmap=cmap, norm=norm)
         sm.set_array([])
         cbar = fig.colorbar(sm, cax=cbar_ax)
-        max_f1 = tissue_f1.max()
-        min_f1 = tissue_f1.min()
-        cbar.ax.axhline(mean_f1, color="black", linewidth=2)
-        cbar.ax.axhline(max_f1, color="black", linewidth=2)
-        cbar.ax.axhline(min_f1, color="black", linewidth=2)
+        max_ba = tissue_ba.max()
+        min_ba = tissue_ba.min()
+        cbar.ax.axhline(mean_ba, color="black", linewidth=2)
+        cbar.ax.axhline(max_ba, color="black", linewidth=2)
+        cbar.ax.axhline(min_ba, color="black", linewidth=2)
         trans = blended_transform_factory(cbar.ax.transAxes, cbar.ax.transData)
-        for val in tissue_f1.values:
+        for val in tissue_ba.values:
             cbar.ax.plot([0, 0.2], [val, val], color="black", linewidth=1.0, alpha=0.6, transform=trans)
 
         pad_pts = plt.rcParams["ytick.major.pad"]
         offset_trans = offset_copy(trans, fig=fig, x=pad_pts, y=0, units="points")
-        cbar.ax.text(1, mean_f1, f"{mean_f1:.2f}", transform=offset_trans, va="center", ha="left", fontsize=FS_TICK)
-        cbar.ax.text(1, max_f1, f"{max_f1:.2f}", transform=offset_trans, va="center", ha="left", fontsize=FS_TICK)
-        cbar.ax.text(1, min_f1, f"{min_f1:.2f}", transform=offset_trans, va="center", ha="left", fontsize=FS_TICK)
+        cbar.ax.text(1, mean_ba, f"{mean_ba:.2f}", transform=offset_trans, va="center", ha="left", fontsize=FS_TICK)
+        cbar.ax.text(1, max_ba, f"{max_ba:.2f}", transform=offset_trans, va="center", ha="left", fontsize=FS_TICK)
+        cbar.ax.text(1, min_ba, f"{min_ba:.2f}", transform=offset_trans, va="center", ha="left", fontsize=FS_TICK)
         cbar.ax.tick_params(labelsize=FS_TICK)
         outfile_save(fig, outfile)
 

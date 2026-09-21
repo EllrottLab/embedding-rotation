@@ -66,6 +66,8 @@ def report_lcu_stats(
 
     df, benchmark_ba, benchmark_ba_embedded, seed_benchmark_ba = load_learning_curve(jsonpath)
     mean_ceiling = np.mean(list(seed_benchmark_ba.values())) if seed_benchmark_ba else None
+    if mean_ceiling is not None: # Ceiling is reported as the mean across seeds, not the max (avoids overstating the native benchmark off a lucky seed)
+        benchmark_ba = mean_ceiling
     has_rmsd = "tissue" in df.columns and "rmsd" in df.columns
     has_embedded = "ba_embedded" in df.columns and df["ba_embedded"].notna().any()
     dims = [d for d in dims if d in df["dim"].unique()]
@@ -94,14 +96,14 @@ def report_lcu_stats(
 
     dim_tables = []
     for dim in dims:
-        ba_df = df[(df["num_anchors"] != "all") & (df["dim"] == dim)]
+        ba_df = df[pd.to_numeric(df["num_anchors"], errors="coerce").notna() & (df["dim"] == dim)]
         if has_rmsd:
             ba_df = ba_df[ba_df["tissue"].notna()]
         ba_ovr = get_mean_se(ba_df, "ba")
         dim_table = ba_ovr.rename(columns={"mean": "ba_mean", "std": "ba_std", "count": "ba_count", "se": "ba_se"})
 
         if has_rmsd:
-            rmsd_df = df[(df["num_anchors"] != "all") & df["tissue"].isna() & (df["dim"] == dim)]
+            rmsd_df = df[pd.to_numeric(df["num_anchors"], errors="coerce").notna() & df["tissue"].isna() & (df["dim"] == dim)]
             rmsd_ovr = get_mean_se(rmsd_df, "rmsd")
             dim_table = dim_table.merge(rmsd_ovr.rename(columns={"mean": "rmsd_mean", "std": "rmsd_std", "count": "rmsd_count", "se": "rmsd_se"}), on="num_anchors")
 
@@ -219,8 +221,10 @@ def prepare_data_22(
         source_ceiling: float = None,
         source_ceiling_embedded: dict = None):
     '''Prepares data for alignment learning curve plots by creating a df containing the mean BA for each dim by number of anchors and a df containing the overall mean BA by number of anchors. Reports BA (and RMSD, if this JSON's schema has it), see report_lcu_stats().'''
-    acc_by_anchor, benchmark_ba, _, _ = load_learning_curve(jsonpath)
-    acc_by_anchor = acc_by_anchor[acc_by_anchor['num_anchors'] != 'all']
+    acc_by_anchor, benchmark_ba, _, seed_benchmark_ba = load_learning_curve(jsonpath)
+    if seed_benchmark_ba: # Ceiling is reported as the mean across seeds, not the max (avoids overstating the native benchmark off a lucky seed)
+        benchmark_ba = np.mean(list(seed_benchmark_ba.values()))
+    acc_by_anchor = acc_by_anchor[pd.to_numeric(acc_by_anchor['num_anchors'], errors="coerce").notna()]
 
     if 'seed' in acc_by_anchor.columns:
         acc_by_anchor = acc_by_anchor.groupby(['dim','num_anchors','seed'])['ba'].mean().reset_index()

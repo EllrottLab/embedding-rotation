@@ -3,6 +3,7 @@
 from tqdm import tqdm
 from sklearn.metrics import balanced_accuracy_score
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.dummy import DummyClassifier
 from sklearn.model_selection import train_test_split
 from embkit import dataframe_tensor, tensor_dataframe, get_device, factory
 from embkit.align import procrustes_scale
@@ -139,6 +140,47 @@ def run_anchor_experiment(model1,
         "rotation": R.tolist() if save_rotation else None})
     del model1RotateTensor, model1ToDF2
 
+    print("Running Holdout Ceiling (per-fold training pool as anchors, scored on that fold's own test set)...")
+    for clfIdx in range(n_folds):
+        anchor_samples = train_pool_by_fold[clfIdx]
+        R, k, _ = procrustes_scale(
+            model1Encoded.loc[anchor_samples],
+            model2Encoded.loc[anchor_samples])
+
+        model1RotateTensor = dataframe_tensor(((model1Encoded.dot(R)) * k), device=device, dtype=dtype)
+        model1ToDF2 = tensor_dataframe(model2.decoder(model1RotateTensor), index=df1.index, columns=df2.columns)
+
+        for tissue in tissues:
+            clf = clsDict[tissue][clfIdx]
+            testIndices = testIndicesDict[tissue][clfIdx]
+
+            xTest = model1ToDF2.loc[testIndices]
+            yTrue = tcgaSubtypes[testIndices]
+
+            with warnings.catch_warnings():
+                warnings.filterwarnings("ignore", message="y_pred contains classes not in y_true")
+                ba = float(balanced_accuracy_score(yTrue, clf.predict(xTest)))
+
+            rows.append({
+                "dim": dim,
+                "seed": seed,
+                "tissue": tissue,
+                "num_anchors": "all_holdout",
+                "fold": clfIdx,
+                "ba": ba,
+                "rotation": R.tolist() if save_rotation else None})
+
+        rows.append({
+            "dim": dim,
+            "seed": seed,
+            "tissue": None,
+            "num_anchors": "all_holdout",
+            "fold": clfIdx,
+            "ba": None,
+            "rmsd": float(common.rmsd(df2.loc[all_samples].values, model1ToDF2.loc[all_samples].values)),
+            "rotation": R.tolist() if save_rotation else None})
+        del model1RotateTensor, model1ToDF2
+
     return pd.DataFrame(rows)
 
 def __main__():
@@ -153,6 +195,7 @@ def __main__():
     dims = args.dims
     tcgaTypes = common.load_tcga_types()
     seed_benchmark_ba = {}
+    seed_chance_ba = {}
 
     for snum, seed in enumerate(seeds):
         randSeed = int(seed)
@@ -177,6 +220,7 @@ def __main__():
         testIndicesDict = {}
         trainIndicesDict = {}
         holdout_ba = []
+        holdout_chance_ba = []
 
         for tissue in tissues:
             print(f"\tTraining classifiers for tissue: {tissue}")
@@ -204,11 +248,16 @@ def __main__():
                 trainIndicesList.append(xTrain.index)
                 holdout_ba.append(balanced_accuracy_score(yTest, clf.predict(xTest)))
 
+                chance_clf = DummyClassifier(strategy="uniform", random_state=int(randSeed + foldIdx))
+                chance_clf.fit(xTrain, yTrain)
+                holdout_chance_ba.append(balanced_accuracy_score(yTest, chance_clf.predict(xTest)))
+
             clsDict[tissue] = clsArrayTissue
             testIndicesDict[tissue] = testIndicesList
             trainIndicesDict[tissue] = trainIndicesList
 
         seed_benchmark_ba[seed] = float(np.mean(holdout_ba))
+        seed_chance_ba[seed] = float(np.mean(holdout_chance_ba))
 
         for dnum, dim in enumerate(dims):
             print(f"Loading Models for {dim} Latent Dims ({dnum+1}/{len(dims)})")
@@ -245,6 +294,8 @@ def __main__():
                     "source": "genesplit_alignment_learning_curve",
                     "benchmark_ba": max(seed_benchmark_ba.values()),
                     "seed_benchmark_ba": seed_benchmark_ba,
+                    "chance_ba": float(np.mean(list(seed_chance_ba.values()))),
+                    "seed_chance_ba": seed_chance_ba,
                     "data": anchorDFList}
                 with open(outpath, "w") as handle:
                     json.dump(docPartial, handle)
@@ -256,6 +307,8 @@ def __main__():
         "source": "genesplit_alignment_learning_curve",
         "benchmark_ba": max(seed_benchmark_ba.values()),
         "seed_benchmark_ba": seed_benchmark_ba,
+        "chance_ba": float(np.mean(list(seed_chance_ba.values()))),
+        "seed_chance_ba": seed_chance_ba,
         "data": anchorDFList}
     try:
         with open(outpath, "w") as handle:

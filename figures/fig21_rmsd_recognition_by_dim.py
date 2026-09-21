@@ -137,7 +137,14 @@ def create_figure_21(combined,
     ax1.scatter(dims, means.loc[dims, "transfer_test_balanced"], color=color_b, s=16, marker="D", transform=trans_ba, zorder=4, label="Mean BA")
     ax1.errorbar(dims, means.loc[dims, rmsd_option], yerr=stds.loc[dims, rmsd_option], fmt="none", ecolor=color_a, elinewidth=1.5, capsize=3, zorder=4)
     ax1.errorbar(dims, means.loc[dims, "transfer_test_balanced"], yerr=stds.loc[dims, "transfer_test_balanced"], fmt="none", ecolor=color_b, elinewidth=1.5, capsize=3, transform=trans_ba, zorder=4)
-    ax1.plot([0, 1], [combined["test_balanced"].max()] * 2, color=color_b, linewidth=1.5, linestyle="--", label='Ceiling BA', transform=trans_ba_line, zorder=2)
+    if nodecode: # Ceiling classifier is trained directly on that dim's embedding here, so it varies by dim -- plot it as a per-dim curve rather than a flat line
+        ceiling_by_dim = combined.groupby("dim")["test_balanced"].agg(["mean", "std"])
+        ax1.plot(dims, ceiling_by_dim.loc[dims, "mean"], color=color_b, linewidth=1.5, linestyle="--",
+                 marker="D", markersize=4, markerfacecolor="white", markeredgecolor=color_b, transform=trans_ba, zorder=2, label="Ceiling BA")
+        ax1.scatter(dims, ceiling_by_dim.loc[dims, "mean"], facecolors="white", edgecolors=color_b, s=16, marker="D", transform=trans_ba, zorder=2.5)
+        ax1.errorbar(dims, ceiling_by_dim.loc[dims, "mean"], yerr=ceiling_by_dim.loc[dims, "std"], fmt="none", ecolor=color_b, elinewidth=1.5, capsize=3, transform=trans_ba, zorder=2)
+    else: # Decode ceiling is a raw-expression classifier, independent of latent dim, so one pooled value across dims is valid
+        ax1.plot([0, 1], [combined["test_balanced"].mean()] * 2, color=color_b, linewidth=1.5, linestyle="--", label='Ceiling BA', transform=trans_ba_line, zorder=2)
     ax1.set_ylim(0.04, 0.2)
     ax2.set_ylim(0.4, 0.8)
     ax1.set_xlabel("Model Latent Dimensions")
@@ -153,7 +160,11 @@ def create_figure_21(combined,
     else:
         ax1.set_ylabel("Transform Error (RMSD)", color=color_a)
         ax1.set_title(title if title is not None else "Full Transform")
-        ax1.axhline(y=combined["rmsd_2raw_2embdec"].min(), color=color_a, linewidth=1.5, linestyle="--", label='Floor Reconstruction Error (Min RMSD)', zorder=2)
+        floor_by_dim = combined.groupby("dim")["rmsd_2raw_2embdec"].agg(["mean", "std"])
+        ax1.plot(dims, floor_by_dim.loc[dims, "mean"], color=color_a, linewidth=1.5, linestyle="--",
+                 marker="o", markersize=4, markerfacecolor="white", markeredgecolor=color_a, zorder=2, label="Reconstruction Error (Mean RMSD)")
+        ax1.scatter(dims, floor_by_dim.loc[dims, "mean"], facecolors="white", edgecolors=color_a, s=16, marker="o", zorder=2.5)
+        ax1.errorbar(dims, floor_by_dim.loc[dims, "mean"], yerr=floor_by_dim.loc[dims, "std"], fmt="none", ecolor=color_a, elinewidth=1.5, capsize=3, zorder=2)
 
     ax2.set_ylabel("Subtype Recognition (Mean BA)", color=color_b)
     ax1.tick_params(axis="y", labelcolor=color_a)
@@ -198,9 +209,17 @@ def report_fnd_stats(dims = [64, 128, 256, 512, 768, 1024, 1280],
     t_ratio, p_ratio = stats.ttest_rel(merged["ratio_nodecode"], merged["ratio_decode"])
     wins = int((merged["diff_ba"] > 0).sum())
 
+    # Decode ceiling is a raw-expression classifier independent of dim, so collapse to one value per seed first.
+    ceiling_decode_by_seed = merged.groupby("seed")["test_balanced_decode"].mean()
+    ceiling_decode_mean, ceiling_decode_std = ceiling_decode_by_seed.mean(), ceiling_decode_by_seed.std(ddof=1)
+    ceiling_nodecode_by_dim = merged.groupby("dim")["test_balanced_nodecode"].agg(["mean", "std"])
+
     print("\n### FULL TRANSFORM VS NO-DECODE TRANSFER BA (PAIRED BY DIM x SEED) ###")
     print(f"Paired by (dim, seed): {len(dims)} dims x {merged['seed'].nunique()} seeds = {n} combos")
     print(f"Nodecode favored in {wins}/{n} dim x seed combos")
+    print(f"Decode native ceiling (dim-independent): {ceiling_decode_mean:.4f} ± {ceiling_decode_std:.4f} (SD, n=5 seeds)")
+    for d, r in ceiling_nodecode_by_dim.iterrows():
+        print(f"Nodecode native ceiling, dim={d}: {r['mean']:.4f} ± {r['std']:.4f} (SD, n=5 seeds)")
     print(f"Ceiling-normalized ratio (transfer_test_balanced / test_balanced), nodecode - decode: {merged['diff_ratio'].mean():.4f} ± {merged['diff_ratio'].std(ddof=1) / np.sqrt(n):.4f} (SE), paired t({n-1})={t_ratio:.2f}, p={p_ratio:.3g}")
 
     dim_results = {}
@@ -211,7 +230,9 @@ def report_fnd_stats(dims = [64, 128, 256, 512, 768, 1024, 1280],
             "se_diff_ba": g["diff_ba"].std(ddof=1) / np.sqrt(len(g)),
             "t": t_stat,
             "p": p_val,
-            "n_seeds": len(g)}
+            "n_seeds": len(g),
+            "ceiling_nodecode_mean": ceiling_nodecode_by_dim.loc[d, "mean"],
+            "ceiling_nodecode_std": ceiling_nodecode_by_dim.loc[d, "std"]}
 
     _, p_holm, _, _ = multipletests([v["p"] for v in dim_results.values()], method="holm")
     for d, p_adj in zip(dim_results.keys(), p_holm):
@@ -231,7 +252,8 @@ def report_fnd_stats(dims = [64, 128, 256, 512, 768, 1024, 1280],
             "n": n,
             "diff_ba_mean": merged["diff_ba"].mean(), "diff_ba_se": merged["diff_ba"].std(ddof=1) / np.sqrt(n), "t_ba": t_ba, "p_ba": p_ba,
             "diff_ratio_mean": merged["diff_ratio"].mean(), "diff_ratio_se": merged["diff_ratio"].std(ddof=1) / np.sqrt(n), "t_ratio": t_ratio, "p_ratio": p_ratio,
-            "wins": wins}])
+            "wins": wins,
+            "ceiling_decode_mean": ceiling_decode_mean, "ceiling_decode_std": ceiling_decode_std}])
         pooled.to_csv("../results/reported_stats/fig21_decode_vs_nodecode_pooled.tsv", sep="\t", index=False)
 
 def main():
