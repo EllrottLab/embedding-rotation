@@ -23,6 +23,7 @@ MODALITY_SPECS = {
     "bf127m":   {"kind": "bulkformer", "dim": 640, "file": "tcga.rna_tumor.bulkformer127m.embeddings.tsv"},
     "bf147m":   {"kind": "bulkformer", "dim": 640, "file": "tcga.rna_tumor.bulkformer147m.embeddings.tsv"},
     "gigapath": {"kind": "gigapath", "dim": 768, "file": "provgigapath_embeddings_with_metadata.parquet"},
+    "gigapath_attn": {"kind": "gigapath_attn", "dim": 768, "file": "gigapath_attn.768.embeddings.tsv"},
 }
 
 
@@ -61,7 +62,7 @@ def load_modality_table(name, dim=None):
             raise ValueError(f"{name}: dim must be one of {ISECT_DIMS}, got {dim!r}")
         path = BASEDIR / "data" / f"{spec['file_stub']}.{dim}.embeddings.tsv"
         return pd.read_csv(path, sep="\t", index_col=0)
-    if spec["kind"] == "bulkformer":
+    if spec["kind"] in ("bulkformer", "gigapath_attn"):
         path = BASEDIR / "data" / spec["file"]
         return pd.read_csv(path, sep="\t", index_col=0)
     if spec["kind"] == "gigapath":

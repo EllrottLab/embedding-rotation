@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+#BulkFormer-only cross-modality BA matrix (raw BA, not delta). Off-diagonal = transfer BA after rotating source into target, diagonal = native BA of the target embedding.
+
+import argparse
+import os
+import sys
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+sys.path.append(os.path.abspath(".."))
+from common import outfile_save
+
+MODALITY_ORDER = ["bf37m", "bf50m", "bf93m", "bf127m", "bf147m"]
+LABELS = {"bf37m": "BF-37M", "bf50m": "BF-50M", "bf93m": "BF-93M", "bf127m": "BF-127M", "bf147m": "BF-147M"}
+
+
+def get_args():
+    parser = argparse.ArgumentParser(description="BulkFormer-only cross-modality BA matrix with native BA on the diagonal.")
+    parser.add_argument("-r", "--results", default="../results/crossmod_matrix/crossmod_matrix_results.parquet", help="Combined results parquet from combine_crossmod_results.py.")
+    parser.add_argument("-c", "--condition", default="procrustes_scale", help="Which condition column value to use.")
+    parser.add_argument("-o", "--outfile", default="./svgs/fig52_crossmod_matrix_bulkformer_ba.svg", help="Output path for figure (None -> No Save).")
+    parser.add_argument("-t", "--table", default="./tables/fig52_crossmod_matrix_bulkformer_ba.csv", help="Output path for the raw-number CSV (None -> No Save).")
+    return parser.parse_args()
+
+
+def build_tables(df, condition):
+    df = df[(df["condition"] == condition) & df["source"].isin(MODALITY_ORDER) & df["target"].isin(MODALITY_ORDER)].copy()
+    df["delta_ba"] = df["transfer_test_balanced"] - df["test_balanced"]
+
+    # Mean over tissues/folds within a seed first, so the SD reflects seed-to-seed variation.
+    per_seed = df.groupby(["source", "target", "seed"])[["transfer_test_balanced", "test_balanced", "delta_ba"]].mean()
+    pair = per_seed.groupby(["source", "target"]).agg(["mean", "std"])
+    pair.columns = [f"{m}_{s}" for m, s in pair.columns]
+    pair = pair.rename(columns={
+        "transfer_test_balanced_mean": "transfer_ba", "transfer_test_balanced_std": "transfer_ba_sd",
+        "test_balanced_mean": "native_ba", "test_balanced_std": "native_ba_sd",
+        "delta_ba_mean": "delta_ba", "delta_ba_std": "delta_ba_sd"}).reset_index()
+
+    # Native BA depends only on the target, pooled over every source pairing.
+    native = df.groupby(["target", "seed"])["test_balanced"].mean().groupby("target").agg(["mean", "std"])
+
+    mat = pd.DataFrame(np.nan, index=MODALITY_ORDER, columns=MODALITY_ORDER)
+    for _, r in pair.iterrows():
+        mat.loc[r["source"], r["target"]] = r["transfer_ba"]
+    for t in MODALITY_ORDER:
+        mat.loc[t, t] = native.loc[t, "mean"]
+    return mat, pair, native
+
+
+def plot_matrix(mat, outfile):
+    n = len(MODALITY_ORDER)
+    fig, ax = plt.subplots(figsize=(6.5, 5.5))
+
+    im = ax.imshow(mat.to_numpy(), cmap="Blues", vmin=np.nanmin(mat.to_numpy()), vmax=np.nanmax(mat.to_numpy()))
+
+    labels = [LABELS[m] for m in MODALITY_ORDER]
+    ax.set_xticks(range(n))
+    ax.set_yticks(range(n))
+    ax.set_xticklabels(labels, rotation=45, ha="right")
+    ax.set_yticklabels(labels)
+    ax.set_xlabel("target")
+    ax.set_ylabel("source")
+    ax.set_title("BulkFormer cross-model BA (diagonal = native BA)")
+
+    for i in range(n):
+        for j in range(n):
+            v = mat.to_numpy()[i, j]
+            if not np.isnan(v):
+                ax.text(j, i, f"{v:.3f}", ha="center", va="center", fontsize=8,
+                        fontweight="bold" if i == j else "normal",
+                        color="white" if v > 0.5 * (np.nanmin(mat.to_numpy()) + np.nanmax(mat.to_numpy())) + 0.02 else "black")
+
+    fig.colorbar(im, ax=ax, label="mean balanced accuracy")
+    fig.tight_layout()
+    outfile_save(fig, outfile)
+    return fig
+
+
+def main():
+    args = get_args()
+    df = pd.read_parquet(args.results)
+    mat, pair, native = build_tables(df, args.condition)
+
+    print("BA matrix (rows = source, cols = target, diagonal = native BA):")
+    print(mat.round(3).to_string())
+    print("\nNative BA per target (mean/sd over seeds):")
+    print(native.round(4).to_string())
+
+    if args.table is not None:
+        os.makedirs(os.path.dirname(args.table) or ".", exist_ok=True)
+        pair.to_csv(args.table, index=False)
+        print(f"\nwrote {len(pair)} rows -> {args.table}")
+
+    plot_matrix(mat, args.outfile)
+
+
+if __name__ == "__main__":
+    main()
