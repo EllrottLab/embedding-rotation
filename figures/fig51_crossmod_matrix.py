@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Full cross-modality delta-BA matrix heatmap, expanding fig4a to BulkFormer/GigaPath."""
+#Full cross-modality delta-BA matrix heatmap
 
 import argparse
 import os

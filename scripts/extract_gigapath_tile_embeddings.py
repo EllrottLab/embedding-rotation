@@ -1,12 +1,9 @@
 #!/usr/bin/env python
-"""Pull per-tile GigaPath embeddings (1536-d) for the TCGA cases in a labels file.
-
-Source: nyu1.osn.mghpcc.org/waldronlab-image-features/provgigapath/tile_level/
-
-Each case barcode maps to potentially multiple WSIs; we list the bucket by
-barcode prefix, keep primary-tumor slides (sample type "01" by default),
-and save one .npz tile bag per slide.
-"""
+# Pulls per-tile GigaPath embeddings (1536-d) for the TCGA cases in a labels file.
+# # from: nyu1.osn.mghpcc.org/waldronlab-image-features/provgigapath/tile_level/
+# Each case barcode maps to potentially multiple WSIs; we list the bucket by
+# barcode prefix, keep primary-tumor slides (sample type "01" by default),
+# and save one .npz tile bag per slide.
 
 import argparse
 import csv

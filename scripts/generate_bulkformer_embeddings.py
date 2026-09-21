@@ -1,13 +1,9 @@
 #!/usr/bin/env python
-"""
-Runs the pretrained BulkFormer-93M model (github.com/KangBoming/BulkFormer) over the
-TCGA HUGO gene-expression matrix to produce sample-level 512-dim embeddings, comparable
-in shape to the autoencoder embeddings in data/tcga.rna_tumor.512.embeddings.tsv.
+# Runs pretrained BulkFormer model (github.com/KangBoming/BulkFormer) over the TCGA embeddings
 
-Requires external/BulkFormer to be cloned, with its checkpoint and Zenodo resource
-files (G_tcga.pt, G_tcga_weight.pt, esm2_feature_concat.pt, interested_gene_list.pt,
-bulkformer_gene_info.csv) present under external/BulkFormer/{model,data}/.
-"""
+# Requires external/BulkFormer to be cloned, with its checkpoint and Zenodo resource 
+#   files (G_tcga.pt, G_tcga_weight.pt, esm2_feature_concat.pt, interested_gene_list.pt,
+#   bulkformer_gene_info.csv) present under external/BulkFormer/{model,data}/
 
 import argparse
 import os
