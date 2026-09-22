@@ -12,7 +12,7 @@ import common
 from embkit import dataframe_tensor, get_device
 from embkit import factory
 import embkit.models.vae
-from embkit.align import procrustes_scale
+from embkit.align import procrustes_scale_centered
 import embkit.models.vae.vae
 
 BASEDIR = Path(__file__).parent
@@ -30,10 +30,12 @@ def get_args():
     parser.add_argument("-o", "--output_dir", type=str, default="../results/scalar_hop_comparison/scalar_k", help="Directory to save results.")
     return parser.parse_args()
 
-def rotate(embedded, R, k):
-    R_t = torch.tensor(R, dtype=dtype).to(device)
-    k_t = torch.tensor(k, dtype=dtype).to(device)
-    return torch.matmul(embedded, R_t) * k_t
+def rotate(embedded, R, k, x, y):
+    R = torch.tensor(R, dtype=dtype).to(device)
+    k = torch.tensor(k, dtype=dtype).to(device)
+    x = torch.tensor(x, dtype=dtype).to(device)
+    y = torch.tensor(y, dtype=dtype).to(device)
+    return (torch.matmul(embedded - x, R) * k) + y
 
 def per_sample_rmsd(a_df, b_df):
     return [common.rmsd(a_df.iloc[i].values, b_df.iloc[i].values) for i in range(a_df.shape[0])]
@@ -77,19 +79,19 @@ def main():
         heldout_mask[alignSet] = False
 
         # 1. Direct: rppa -> meth
-        R_direct, k_direct, _ = procrustes_scale(rppa_embedded[alignSet].cpu().numpy(), meth_embedded[alignSet].cpu().numpy())
-        rppa_meth_direct = rotate(rppa_embedded, R_direct, k_direct)
+        R_direct, k_direct, x_direct, y_direct, _ = procrustes_scale_centered(rppa_embedded[alignSet].cpu().numpy(), meth_embedded[alignSet].cpu().numpy())
+        rppa_meth_direct = rotate(rppa_embedded, R_direct, k_direct, x_direct, y_direct)
 
-        R_rppa_rna, k_rppa_rna, _ = procrustes_scale(rppa_embedded[alignSet].cpu().numpy(), rna_embedded[alignSet].cpu().numpy())
-        rppa_rna = rotate(rppa_embedded, R_rppa_rna, k_rppa_rna)
+        R_rppa_rna, k_rppa_rna, x_rppa_rna, y_rppa_rna, _ = procrustes_scale_centered(rppa_embedded[alignSet].cpu().numpy(), rna_embedded[alignSet].cpu().numpy())
+        rppa_rna = rotate(rppa_embedded, R_rppa_rna, k_rppa_rna, x_rppa_rna, y_rppa_rna)
 
         # 2. Second hop rotation FROM already-transformed rppa_rna
-        R_transformedhop, k_transformedhop, _ = procrustes_scale(rppa_rna[alignSet].cpu().numpy(), meth_embedded[alignSet].cpu().numpy())
-        rppa_rna_meth_transformedhop = rotate(rppa_rna, R_transformedhop, k_transformedhop)
+        R_transformedhop, k_transformedhop, x_transformedhop, y_transformedhop, _ = procrustes_scale_centered(rppa_rna[alignSet].cpu().numpy(), meth_embedded[alignSet].cpu().numpy())
+        rppa_rna_meth_transformedhop = rotate(rppa_rna, R_transformedhop, k_transformedhop, x_transformedhop, y_transformedhop)
 
         # 3. Second hop rotation FROM original rna, applied to rppa_rna
-        R_originalhop, k_originalhop, _ = procrustes_scale(rna_embedded[alignSet].cpu().numpy(), meth_embedded[alignSet].cpu().numpy())
-        rppa_rna_meth_originalhop = rotate(rppa_rna, R_originalhop, k_originalhop)
+        R_originalhop, k_originalhop, x_originalhop, y_originalhop, _ = procrustes_scale_centered(rna_embedded[alignSet].cpu().numpy(), meth_embedded[alignSet].cpu().numpy())
+        rppa_rna_meth_originalhop = rotate(rppa_rna, R_originalhop, k_originalhop, x_originalhop, y_originalhop)
 
         transforms = {
             "direct": rppa_meth_direct,

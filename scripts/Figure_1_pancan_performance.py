@@ -12,7 +12,7 @@ from pathlib import Path
 
 from embkit import dataframe_tensor, get_device
 from embkit import factory
-from embkit.align import procrustes_scale
+from embkit.align import procrustes_scale_centered
 from sklearn.model_selection import StratifiedKFold
 import embkit.models.vae.vae
 
@@ -117,10 +117,12 @@ def main():
                 anchor_samples = np.random.choice(train_pool_by_fold[fold_i], args.anchors, replace=False)
                 anchor_pos = full_pool.get_indexer(anchor_samples)
 
-                R_fold, k_fold, _ = procrustes_scale(df1Embedded[anchor_pos].cpu().numpy(), df2Embedded[anchor_pos].cpu().numpy())
-                k_fold_scalar = scalar_k(df1Embedded[anchor_pos].cpu().numpy(), df2Embedded[anchor_pos].cpu().numpy(), R_fold) # Calculate the scalar k
-                rotated = torch.matmul(df1Embedded, torch.tensor(R_fold, dtype=dtype).to(device)) * torch.tensor(k_fold, dtype=dtype).to(device)
-                rotated_scalar = torch.matmul(df1Embedded, torch.tensor(R_fold, dtype=dtype).to(device)) * torch.tensor(k_fold_scalar, dtype=dtype).to(device)
+                R_fold, k_fold, x_fold, y_fold, _ = procrustes_scale_centered(df1Embedded[anchor_pos].cpu().numpy(), df2Embedded[anchor_pos].cpu().numpy())
+                k_fold_scalar = scalar_k(df1Embedded[anchor_pos].cpu().numpy() - x_fold, df2Embedded[anchor_pos].cpu().numpy() - y_fold, R_fold) # Calculate the scalar k
+                x_fold = torch.tensor(x_fold, dtype=dtype).to(device)
+                y_fold = torch.tensor(y_fold, dtype=dtype).to(device)
+                rotated = (torch.matmul(df1Embedded - x_fold, torch.tensor(R_fold, dtype=dtype).to(device)) * torch.tensor(k_fold, dtype=dtype).to(device)) + y_fold
+                rotated_scalar = (torch.matmul(df1Embedded - x_fold, torch.tensor(R_fold, dtype=dtype).to(device)) * torch.tensor(k_fold_scalar, dtype=dtype).to(device)) + y_fold
 
                 with torch.no_grad():
                     df1_rotated_decoded_frames.append(pd.DataFrame(model2.decoder(rotated).cpu().numpy(), index=df1.index, columns=df2.columns))

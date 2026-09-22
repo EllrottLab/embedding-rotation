@@ -13,7 +13,7 @@ from pathlib import Path
 from embkit import dataframe_tensor, tensor_dataframe, get_device
 from embkit import factory
 import embkit.models.vae
-from embkit.align import procrustes_scale
+from embkit.align import procrustes_scale_centered
 from sklearn.model_selection import StratifiedKFold
 from sklearn.decomposition import PCA
 
@@ -97,20 +97,20 @@ def main():
 
             alignSet = np.random.choice(len(rna_embedded), anchors, replace = False) # Sample intersect. No Spearman, samples are shared. 
 
-            R_meth_rna, k_meth_rna, _ = procrustes_scale(meth_embedded[alignSet].cpu().numpy(),rna_embedded[alignSet].cpu().numpy()) # Procrustes to get the rot, scaling
-            R_rna_meth, k_rna_meth, _ = procrustes_scale(rna_embedded[alignSet].cpu().numpy(),meth_embedded[alignSet].cpu().numpy())
-            R_rppa_rna, k_rppa_rna, _ = procrustes_scale(rppa_embedded[alignSet].cpu().numpy(),rna_embedded[alignSet].cpu().numpy())
-            R_rna_rppa, k_rna_rppa, _ = procrustes_scale(rna_embedded[alignSet].cpu().numpy(),rppa_embedded[alignSet].cpu().numpy())
-            R_meth_rppa_direct, k_meth_rppa_direct, _ = procrustes_scale(meth_embedded[alignSet].cpu().numpy(), rppa_embedded[alignSet].cpu().numpy())# Direct Transformations (No RNA Intermediate)
-            R_rppa_meth_direct, k_rppa_meth_direct, _ = procrustes_scale(rppa_embedded[alignSet].cpu().numpy(), meth_embedded[alignSet].cpu().numpy())
+            R_meth_rna, k_meth_rna, x_meth_rna, y_meth_rna, _ = procrustes_scale_centered(meth_embedded[alignSet].cpu().numpy(),rna_embedded[alignSet].cpu().numpy()) # Procrustes to get the rot, scaling
+            R_rna_meth, k_rna_meth, x_rna_meth, y_rna_meth, _ = procrustes_scale_centered(rna_embedded[alignSet].cpu().numpy(),meth_embedded[alignSet].cpu().numpy())
+            R_rppa_rna, k_rppa_rna, x_rppa_rna, y_rppa_rna, _ = procrustes_scale_centered(rppa_embedded[alignSet].cpu().numpy(),rna_embedded[alignSet].cpu().numpy())
+            R_rna_rppa, k_rna_rppa, x_rna_rppa, y_rna_rppa, _ = procrustes_scale_centered(rna_embedded[alignSet].cpu().numpy(),rppa_embedded[alignSet].cpu().numpy())
+            R_meth_rppa_direct, k_meth_rppa_direct, x_meth_rppa_direct, y_meth_rppa_direct, _ = procrustes_scale_centered(meth_embedded[alignSet].cpu().numpy(), rppa_embedded[alignSet].cpu().numpy())# Direct Transformations (No RNA Intermediate)
+            R_rppa_meth_direct, k_rppa_meth_direct, x_rppa_meth_direct, y_rppa_meth_direct, _ = procrustes_scale_centered(rppa_embedded[alignSet].cpu().numpy(), meth_embedded[alignSet].cpu().numpy())
 
             rotation_results[dim][seed_name] = {
-                "meth_rna_R": R_meth_rna, "meth_rna_k": k_meth_rna,
-                "rna_meth_R": R_rna_meth, "rna_meth_k": k_rna_meth,
-                "rppa_rna_R": R_rppa_rna, "rppa_rna_k": k_rppa_rna,
-                "rna_rppa_R": R_rna_rppa, "rna_rppa_k": k_rna_rppa,
-                "meth_rppa_direct_R": R_meth_rppa_direct, "meth_rppa_direct_k": k_meth_rppa_direct,
-                "rppa_meth_direct_R": R_rppa_meth_direct, "rppa_meth_direct_k": k_rppa_meth_direct}
+                "meth_rna_R": R_meth_rna, "meth_rna_k": k_meth_rna, "meth_rna_x": x_meth_rna, "meth_rna_y": y_meth_rna,
+                "rna_meth_R": R_rna_meth, "rna_meth_k": k_rna_meth, "rna_meth_x": x_rna_meth, "rna_meth_y": y_rna_meth,
+                "rppa_rna_R": R_rppa_rna, "rppa_rna_k": k_rppa_rna, "rppa_rna_x": x_rppa_rna, "rppa_rna_y": y_rppa_rna,
+                "rna_rppa_R": R_rna_rppa, "rna_rppa_k": k_rna_rppa, "rna_rppa_x": x_rna_rppa, "rna_rppa_y": y_rna_rppa,
+                "meth_rppa_direct_R": R_meth_rppa_direct, "meth_rppa_direct_k": k_meth_rppa_direct, "meth_rppa_direct_x": x_meth_rppa_direct, "meth_rppa_direct_y": y_meth_rppa_direct,
+                "rppa_meth_direct_R": R_rppa_meth_direct, "rppa_meth_direct_k": k_rppa_meth_direct, "rppa_meth_direct_x": x_rppa_meth_direct, "rppa_meth_direct_y": y_rppa_meth_direct}
 
             with torch.no_grad(): # Decode
                 rna_baseline = pd.DataFrame(rna_model.decoder(rna_embedded).cpu().numpy(), index = rna.index, columns =rna.columns) # Baseline performance stats
@@ -143,12 +143,12 @@ def main():
                 anchor_samples = np.random.choice(train_pool_by_fold[fold_i], anchors, replace=False)
                 pos = full_pool.get_indexer(anchor_samples)
 
-                R_meth_rna_f, k_meth_rna_f, S_meth_rna_f = procrustes_scale(meth_embedded[pos].cpu().numpy(), rna_embedded[pos].cpu().numpy())
-                R_rna_meth_f, k_rna_meth_f, S_rna_meth_f = procrustes_scale(rna_embedded[pos].cpu().numpy(), meth_embedded[pos].cpu().numpy())
-                R_rppa_rna_f, k_rppa_rna_f, S_rppa_rna_f = procrustes_scale(rppa_embedded[pos].cpu().numpy(), rna_embedded[pos].cpu().numpy())
-                R_rna_rppa_f, k_rna_rppa_f, S_rna_rppa_f = procrustes_scale(rna_embedded[pos].cpu().numpy(), rppa_embedded[pos].cpu().numpy())
-                R_meth_rppa_direct_f, k_meth_rppa_direct_f, S_meth_rppa_direct_f = procrustes_scale(meth_embedded[pos].cpu().numpy(), rppa_embedded[pos].cpu().numpy())
-                R_rppa_meth_direct_f, k_rppa_meth_direct_f, S_rppa_meth_direct_f = procrustes_scale(rppa_embedded[pos].cpu().numpy(), meth_embedded[pos].cpu().numpy())
+                R_meth_rna_f, k_meth_rna_f, x_meth_rna_f, y_meth_rna_f, S_meth_rna_f = procrustes_scale_centered(meth_embedded[pos].cpu().numpy(), rna_embedded[pos].cpu().numpy())
+                R_rna_meth_f, k_rna_meth_f, x_rna_meth_f, y_rna_meth_f, S_rna_meth_f = procrustes_scale_centered(rna_embedded[pos].cpu().numpy(), meth_embedded[pos].cpu().numpy())
+                R_rppa_rna_f, k_rppa_rna_f, x_rppa_rna_f, y_rppa_rna_f, S_rppa_rna_f = procrustes_scale_centered(rppa_embedded[pos].cpu().numpy(), rna_embedded[pos].cpu().numpy())
+                R_rna_rppa_f, k_rna_rppa_f, x_rna_rppa_f, y_rna_rppa_f, S_rna_rppa_f = procrustes_scale_centered(rna_embedded[pos].cpu().numpy(), rppa_embedded[pos].cpu().numpy())
+                R_meth_rppa_direct_f, k_meth_rppa_direct_f, x_meth_rppa_direct_f, y_meth_rppa_direct_f, S_meth_rppa_direct_f = procrustes_scale_centered(meth_embedded[pos].cpu().numpy(), rppa_embedded[pos].cpu().numpy())
+                R_rppa_meth_direct_f, k_rppa_meth_direct_f, x_rppa_meth_direct_f, y_rppa_meth_direct_f, S_rppa_meth_direct_f = procrustes_scale_centered(rppa_embedded[pos].cpu().numpy(), meth_embedded[pos].cpu().numpy())
 
                 for pair, S in [
                         ("meth_rna", S_meth_rna_f), ("rna_meth", S_rna_meth_f),
@@ -158,14 +158,27 @@ def main():
                         "dim": dim, "pair": pair, "seed": seed_name, "fold": fold_i,
                         "component": range(1, len(S) + 1), "singular_value": S}))
 
-                meth_rna_rot_f = torch.matmul(meth_embedded, torch.tensor(R_meth_rna_f, dtype=dtype).to(device)) * torch.tensor(k_meth_rna_f, dtype=dtype).to(device)
-                rna_meth_rot_f = torch.matmul(rna_embedded, torch.tensor(R_rna_meth_f, dtype=dtype).to(device)) * torch.tensor(k_rna_meth_f, dtype=dtype).to(device)
-                rppa_rna_rot_f = torch.matmul(rppa_embedded, torch.tensor(R_rppa_rna_f, dtype=dtype).to(device)) * torch.tensor(k_rppa_rna_f, dtype=dtype).to(device)
-                rna_rppa_rot_f = torch.matmul(rna_embedded, torch.tensor(R_rna_rppa_f, dtype=dtype).to(device)) * torch.tensor(k_rna_rppa_f, dtype=dtype).to(device)
-                meth_rppa_rot_f = torch.matmul(meth_rna_rot_f, torch.tensor(R_rna_rppa_f, dtype=dtype).to(device)) * torch.tensor(k_rna_rppa_f, dtype=dtype).to(device) # RNA Intermediate
-                rppa_meth_rot_f = torch.matmul(rppa_rna_rot_f, torch.tensor(R_rna_meth_f, dtype=dtype).to(device)) * torch.tensor(k_rna_meth_f, dtype=dtype).to(device)
-                rppa_meth_rot_direct_f = torch.matmul(rppa_embedded, torch.tensor(R_rppa_meth_direct_f, dtype=dtype).to(device)) * torch.tensor(k_rppa_meth_direct_f, dtype=dtype).to(device)
-                meth_rppa_rot_direct_f = torch.matmul(meth_embedded, torch.tensor(R_meth_rppa_direct_f, dtype=dtype).to(device)) * torch.tensor(k_meth_rppa_direct_f, dtype=dtype).to(device)
+                x_meth_rna_f = torch.tensor(x_meth_rna_f, dtype=dtype).to(device)
+                y_meth_rna_f = torch.tensor(y_meth_rna_f, dtype=dtype).to(device)
+                x_rna_meth_f = torch.tensor(x_rna_meth_f, dtype=dtype).to(device)
+                y_rna_meth_f = torch.tensor(y_rna_meth_f, dtype=dtype).to(device)
+                x_rppa_rna_f = torch.tensor(x_rppa_rna_f, dtype=dtype).to(device)
+                y_rppa_rna_f = torch.tensor(y_rppa_rna_f, dtype=dtype).to(device)
+                x_rna_rppa_f = torch.tensor(x_rna_rppa_f, dtype=dtype).to(device)
+                y_rna_rppa_f = torch.tensor(y_rna_rppa_f, dtype=dtype).to(device)
+                x_meth_rppa_direct_f = torch.tensor(x_meth_rppa_direct_f, dtype=dtype).to(device)
+                y_meth_rppa_direct_f = torch.tensor(y_meth_rppa_direct_f, dtype=dtype).to(device)
+                x_rppa_meth_direct_f = torch.tensor(x_rppa_meth_direct_f, dtype=dtype).to(device)
+                y_rppa_meth_direct_f = torch.tensor(y_rppa_meth_direct_f, dtype=dtype).to(device)
+
+                meth_rna_rot_f = (torch.matmul(meth_embedded - x_meth_rna_f, torch.tensor(R_meth_rna_f, dtype=dtype).to(device)) * torch.tensor(k_meth_rna_f, dtype=dtype).to(device)) + y_meth_rna_f
+                rna_meth_rot_f = (torch.matmul(rna_embedded - x_rna_meth_f, torch.tensor(R_rna_meth_f, dtype=dtype).to(device)) * torch.tensor(k_rna_meth_f, dtype=dtype).to(device)) + y_rna_meth_f
+                rppa_rna_rot_f = (torch.matmul(rppa_embedded - x_rppa_rna_f, torch.tensor(R_rppa_rna_f, dtype=dtype).to(device)) * torch.tensor(k_rppa_rna_f, dtype=dtype).to(device)) + y_rppa_rna_f
+                rna_rppa_rot_f = (torch.matmul(rna_embedded - x_rna_rppa_f, torch.tensor(R_rna_rppa_f, dtype=dtype).to(device)) * torch.tensor(k_rna_rppa_f, dtype=dtype).to(device)) + y_rna_rppa_f
+                meth_rppa_rot_f = (torch.matmul(meth_rna_rot_f - x_rna_rppa_f, torch.tensor(R_rna_rppa_f, dtype=dtype).to(device)) * torch.tensor(k_rna_rppa_f, dtype=dtype).to(device)) + y_rna_rppa_f # RNA Intermediate
+                rppa_meth_rot_f = (torch.matmul(rppa_rna_rot_f - x_rna_meth_f, torch.tensor(R_rna_meth_f, dtype=dtype).to(device)) * torch.tensor(k_rna_meth_f, dtype=dtype).to(device)) + y_rna_meth_f
+                rppa_meth_rot_direct_f = (torch.matmul(rppa_embedded - x_rppa_meth_direct_f, torch.tensor(R_rppa_meth_direct_f, dtype=dtype).to(device)) * torch.tensor(k_rppa_meth_direct_f, dtype=dtype).to(device)) + y_rppa_meth_direct_f
+                meth_rppa_rot_direct_f = (torch.matmul(meth_embedded - x_meth_rppa_direct_f, torch.tensor(R_meth_rppa_direct_f, dtype=dtype).to(device)) * torch.tensor(k_meth_rppa_direct_f, dtype=dtype).to(device)) + y_meth_rppa_direct_f
 
                 meth_rppa_frames_embedded.append(tensor_dataframe(meth_rppa_rot_f, index=meth.index)) # Embedded-space (pre-decode) counterparts
                 rppa_meth_frames_embedded.append(tensor_dataframe(rppa_meth_rot_f, index=rppa.index))

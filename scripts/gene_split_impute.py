@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 
 from embkit import dataframe_tensor, get_device, factory
-from embkit.align import procrustes_scale
+from embkit.align import procrustes_scale_centered
 import embkit.models.vae.vae
 from sklearn.model_selection import StratifiedKFold
 import sys
@@ -72,8 +72,10 @@ def run_imputation_test(models_dir, seed, overlap, dim, anchors, tcgaTypes, devi
         anchor_samples = np.random.choice(train_pool_by_fold[fold_i], anchors, replace=False)
         anchor_pos = full_pool.get_indexer(anchor_samples)
 
-        R, k, S = procrustes_scale(df1Embedded[anchor_pos].cpu().numpy(), df2Embedded[anchor_pos].cpu().numpy())
-        rotated = torch.matmul(df1Embedded, torch.tensor(R, dtype=dtype).to(device)) * torch.tensor(k, dtype=dtype).to(device)
+        R, k, x, y, _ = procrustes_scale_centered(df1Embedded[anchor_pos].cpu().numpy(), df2Embedded[anchor_pos].cpu().numpy())
+        x = torch.tensor(x, dtype=dtype).to(device)
+        y = torch.tensor(y, dtype=dtype).to(device)
+        rotated = (torch.matmul(df1Embedded - x, torch.tensor(R, dtype=dtype).to(device)) * torch.tensor(k, dtype=dtype).to(device)) + y
 
         with torch.no_grad():
             rotated_decoded.append(pd.DataFrame(model2.decoder(rotated).cpu().numpy(), index=df1.index, columns=df2.columns))

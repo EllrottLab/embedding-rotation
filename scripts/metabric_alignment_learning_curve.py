@@ -5,7 +5,7 @@ from sklearn.metrics import balanced_accuracy_score
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 from embkit import dataframe_tensor, tensor_dataframe, get_device, factory
-from embkit.align import matrix_spearman_alignment_linear, procrustes_scale
+from embkit.align import matrix_spearman_alignment_linear, procrustes_scale_centered
 import sys
 import os
 sys.path.append(os.path.abspath(".."))
@@ -124,8 +124,8 @@ def run_joint_anchor_experiment(dims,
             for count in tqdm(anchor_range):
                 for repeat_idx in range(args.repeats):
                     c = np.random.choice(len(sourceAlign), count, replace=False)
-                    R, k, _ = procrustes_scale(fromEncoded.loc[sourceAlign[c]], toEncoded.loc[targetAlign[c]]) # No need for singulars
-                    sourceRotated = (fromEncoded.dot(R)) * k
+                    R, k, x, y, _ = procrustes_scale_centered(fromEncoded.loc[sourceAlign[c]], toEncoded.loc[targetAlign[c]]) # No need for singulars
+                    sourceRotated = ((fromEncoded - x).dot(R)) * k + y
                     xTestEmbedded = sourceRotated.loc[sourceSamples]
                     fromRotateTensor = dataframe_tensor(sourceRotated, device=device, dtype=dtype)
                     transform = tensor_dataframe(targetModel.decoder(fromRotateTensor), index=sourceDF.index, columns=targetDF.columns)
@@ -145,8 +145,8 @@ def run_joint_anchor_experiment(dims,
                     del fromRotateTensor, transform
 
             print(f"Running All-Points Ceiling for {direction}...")
-            R, k, _ = procrustes_scale(fromEncoded.loc[sourceAlign], toEncoded.loc[targetAlign])
-            fromRotateTensor = dataframe_tensor((fromEncoded.dot(R)) * k, device=device, dtype=dtype)
+            R, k, x, y, _ = procrustes_scale_centered(fromEncoded.loc[sourceAlign], toEncoded.loc[targetAlign])
+            fromRotateTensor = dataframe_tensor(((fromEncoded - x).dot(R)) * k + y, device=device, dtype=dtype)
             transform = tensor_dataframe(targetModel.decoder(fromRotateTensor), index=sourceDF.index, columns=targetDF.columns)
             rows.append({
                 "dim": dim,

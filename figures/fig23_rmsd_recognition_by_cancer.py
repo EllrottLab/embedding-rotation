@@ -21,7 +21,7 @@ import urllib.request
 
 def get_args():
     parser = argparse.ArgumentParser(description="Takes output from Figure_1_pancan_performance.py, formats data, and creates transform RMSD and BA relative to baseline by cancer type plot.")
-    parser.add_argument("-d", "--dim", type=int, default=1024, help="Latent dimension to evaluate, matching benchmarking_figures.ipynb's best_dim (Ex: 1024).")
+    parser.add_argument("-d", "--dim", type=int, default=512, help="Latent dimension to evaluate, matching benchmarking_figures.ipynb's best_dim (Ex: 1024).")
     parser.add_argument("-r", "--resultsdir", type=str, default="../results/gene_split/", help="Directory containing json and tsv result files (Ex: ../results).")
     parser.add_argument("-o", "--outfile", type=str, default="../figures/svgs/fig23_rmsd_recognition_by_cancer.svg", help="Path to save the figure (default: None -> No Save).")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")

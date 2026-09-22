@@ -110,10 +110,10 @@ def main():
                 anchor_samples = np.random.choice(train_pool_by_fold[fold_i], args.anchors, replace=False)
                 anchor_pos = full_pool.get_indexer(anchor_samples)
 
-                R_fold, k_fold, Xmean_fold, Ymean_fold, _ = procrustes_scale_centered(df1Embedded[anchor_pos].cpu().numpy(), df2Embedded[anchor_pos].cpu().numpy())
-                Xmean_fold_t = torch.tensor(Xmean_fold, dtype=dtype).to(device)
-                Ymean_fold_t = torch.tensor(Ymean_fold, dtype=dtype).to(device)
-                rotated = (torch.matmul(df1Embedded - Xmean_fold_t, torch.tensor(R_fold, dtype=dtype).to(device)) * torch.tensor(k_fold, dtype=dtype).to(device)) + Ymean_fold_t
+                R_fold, k_fold, x_fold, y_fold, _ = procrustes_scale_centered(df1Embedded[anchor_pos].cpu().numpy(), df2Embedded[anchor_pos].cpu().numpy())
+                x_fold = torch.tensor(x_fold, dtype=dtype).to(device)
+                y_fold = torch.tensor(y_fold, dtype=dtype).to(device)
+                rotated = (torch.matmul(df1Embedded - x_fold, torch.tensor(R_fold, dtype=dtype).to(device)) * torch.tensor(k_fold, dtype=dtype).to(device)) + y_fold
 
                 with torch.no_grad():
                     df1_rotated_decoded_frames.append(pd.DataFrame(model2.decoder(rotated).cpu().numpy(), index=df1.index, columns=df2.columns))

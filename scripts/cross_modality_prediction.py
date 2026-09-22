@@ -4,7 +4,7 @@ from sklearn.metrics import balanced_accuracy_score
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 from embkit import dataframe_tensor, tensor_dataframe, get_device, factory
-from embkit.align import procrustes_scale
+from embkit.align import procrustes_scale_centered
 import sys
 import os
 sys.path.append(os.path.abspath(".."))
@@ -89,12 +89,12 @@ def generate_predictions(direction,
     np.random.seed(123)
     anchor_pool = isect.difference(held_out)
     anchor_samples = np.random.choice(anchor_pool, num_anchors, replace=False)
-    R_to_rna, k_to_rna, _ = procrustes_scale(sourceEmbDF.loc[anchor_samples], rna_embedded.loc[anchor_samples])
-    R_from_rna, k_from_rna, _ = procrustes_scale(rna_embedded.loc[anchor_samples], targetDF_emb.loc[anchor_samples])
+    R_to_rna, k_to_rna, x_to_rna, y_to_rna, _ = procrustes_scale_centered(sourceEmbDF.loc[anchor_samples], rna_embedded.loc[anchor_samples])
+    R_from_rna, k_from_rna, x_from_rna, y_from_rna, _ = procrustes_scale_centered(rna_embedded.loc[anchor_samples], targetDF_emb.loc[anchor_samples])
 
     with torch.no_grad():
-        rna = (sourceEmbDF.dot(R_to_rna)) * k_to_rna  # Rotated into target latent space
-        rnaRotated = (rna.dot(R_from_rna)) * k_from_rna
+        rna = ((sourceEmbDF - x_to_rna).dot(R_to_rna)) * k_to_rna + y_to_rna  # Rotated into target latent space
+        rnaRotated = ((rna - x_from_rna).dot(R_from_rna)) * k_from_rna + y_from_rna
         rnaRotatedTensor = dataframe_tensor(rnaRotated, device=device, dtype=dtype)
         sourceDecoded = tensor_dataframe(
             targetModel.decoder(rnaRotatedTensor),

@@ -3,7 +3,7 @@
 from sklearn.metrics import balanced_accuracy_score
 from sklearn.ensemble import RandomForestClassifier
 from embkit import dataframe_tensor, tensor_dataframe, get_device, factory
-from embkit.align import matrix_spearman_alignment_linear, procrustes_scale
+from embkit.align import matrix_spearman_alignment_linear, procrustes_scale_centered
 import sys
 import os
 sys.path.append(os.path.abspath(".."))
@@ -85,9 +85,9 @@ def run_direction(direction, tcgaDF, mbDF, tcgaSubtypes, mbSubtypes, tcgaSamples
     targetPoolEncoded = targetEncoded.loc[targetAlign]
 
     def align_rmsd_ba(anchor_pos):
-        R, k, S = procrustes_scale(sourcePoolEncoded.iloc[anchor_pos], targetPoolEncoded.iloc[anchor_pos])
+        R, k, x, y, _ = procrustes_scale_centered(sourcePoolEncoded.iloc[anchor_pos], targetPoolEncoded.iloc[anchor_pos])
 
-        rotatedTensor = dataframe_tensor((sourceEncoded.dot(R)) * k, device=device, dtype=dtype)
+        rotatedTensor = dataframe_tensor(((sourceEncoded - x).dot(R)) * k + y, device=device, dtype=dtype)
         with torch.no_grad():
             decoded = tensor_dataframe(targetModel.decoder(rotatedTensor), index=sourceEncoded.index, columns=targetDF.columns)
 

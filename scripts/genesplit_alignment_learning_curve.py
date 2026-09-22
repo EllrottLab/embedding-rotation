@@ -6,7 +6,7 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.dummy import DummyClassifier
 from sklearn.model_selection import train_test_split
 from embkit import dataframe_tensor, tensor_dataframe, get_device, factory
-from embkit.align import procrustes_scale
+from embkit.align import procrustes_scale_centered
 import sys
 import os
 sys.path.append(os.path.abspath(".."))
@@ -72,12 +72,12 @@ def run_anchor_experiment(model1,
         for _ in range(repeats):
             for clfIdx in range(n_folds):
                 anchor_samples = np.random.choice(train_pool_by_fold[clfIdx], count, replace=False)
-                R, k, _ = procrustes_scale(
+                R, k, x, y, _ = procrustes_scale_centered(
                     model1Encoded.loc[anchor_samples],
                     model2Encoded.loc[anchor_samples])
 
                 model1RotateTensor = dataframe_tensor(
-                    ((model1Encoded.dot(R)) * k),
+                    (((model1Encoded - x).dot(R)) * k) + y,
                     device=device,
                     dtype=dtype)
 
@@ -125,8 +125,8 @@ def run_anchor_experiment(model1,
 
     print("Running All-Points Ceiling (every sample as anchor)...")
     all_samples = df1.index
-    R, k, _ = procrustes_scale(model1Encoded.loc[all_samples], model2Encoded.loc[all_samples])
-    model1RotateTensor = dataframe_tensor(((model1Encoded.dot(R)) * k), device=device, dtype=dtype)
+    R, k, x, y, _ = procrustes_scale_centered(model1Encoded.loc[all_samples], model2Encoded.loc[all_samples])
+    model1RotateTensor = dataframe_tensor((((model1Encoded - x).dot(R)) * k) + y, device=device, dtype=dtype)
     model1ToDF2 = tensor_dataframe(model2.decoder(model1RotateTensor), index=df1.index, columns=df2.columns)
 
     rows.append({
@@ -143,11 +143,11 @@ def run_anchor_experiment(model1,
     print("Running Holdout Ceiling (per-fold training pool as anchors, scored on that fold's own test set)...")
     for clfIdx in range(n_folds):
         anchor_samples = train_pool_by_fold[clfIdx]
-        R, k, _ = procrustes_scale(
+        R, k, x, y, _ = procrustes_scale_centered(
             model1Encoded.loc[anchor_samples],
             model2Encoded.loc[anchor_samples])
 
-        model1RotateTensor = dataframe_tensor(((model1Encoded.dot(R)) * k), device=device, dtype=dtype)
+        model1RotateTensor = dataframe_tensor((((model1Encoded - x).dot(R)) * k) + y, device=device, dtype=dtype)
         model1ToDF2 = tensor_dataframe(model2.decoder(model1RotateTensor), index=df1.index, columns=df2.columns)
 
         for tissue in tissues:

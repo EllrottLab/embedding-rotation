@@ -13,7 +13,7 @@ from sklearn.model_selection import StratifiedKFold
 from scipy.stats import ttest_rel
 import common
 from embkit import dataframe_tensor, get_device, factory
-from embkit.align import procrustes_scale
+from embkit.align import procrustes_scale_centered
 import embkit.models.vae.vae
 
 BASEDIR = Path(__file__).parent
@@ -89,10 +89,12 @@ def main():
         for fold_i, split in enumerate(fold_splits):
             train_samples, test_samples, clf = split["train_samples"], split["test_samples"], split["clf"]
 
-            R, k, _ = procrustes_scale(seed_df.loc[train_samples].values, base_df.loc[train_samples].values) #Rotation never sees held out
-            R_t = torch.tensor(R, dtype=dtype).to(device)
-            k_t = torch.tensor(k, dtype=dtype).to(device)
-            seed_rotated = torch.matmul(seed_embedded, R_t) * k_t
+            R, k, x, y, _ = procrustes_scale_centered(seed_df.loc[train_samples].values, base_df.loc[train_samples].values) #Rotation never sees held out
+            R = torch.tensor(R, dtype=dtype).to(device)
+            k = torch.tensor(k, dtype=dtype).to(device)
+            x = torch.tensor(x, dtype=dtype).to(device)
+            y = torch.tensor(y, dtype=dtype).to(device)
+            seed_rotated = (torch.matmul(seed_embedded - x, R) * k) + y
             seed_rotated_df = pd.DataFrame(seed_rotated.cpu().numpy(), index=tcgarna.index, columns=base_df.columns)
 
             ba_base = rows[fold_i]["ba_base"]

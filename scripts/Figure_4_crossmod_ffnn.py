@@ -15,7 +15,7 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import balanced_accuracy_score, f1_score
 import common
 from embkit import factory
-from embkit.align import procrustes_scale
+from embkit.align import procrustes_scale_centered
 import embkit.models.vae.vae
 import argparse
 
@@ -106,10 +106,14 @@ def main():
     rppa_embedded_df = tensor_dataframe(rppa_embedded, index=sample_isect)
 
     print("Computing Ceiling (every sample as anchor)...")
-    rna_rppa_R_all, rna_rppa_k_all, _ = procrustes_scale(rna_embedded.cpu().numpy(), rppa_embedded.cpu().numpy())
-    rppa_rna_R_all, rppa_rna_k_all, _ = procrustes_scale(rppa_embedded.cpu().numpy(), rna_embedded.cpu().numpy())
-    rna_rppa_rot_all = torch.matmul(rna_embedded, torch.tensor(rna_rppa_R_all, dtype=dtype).to(device)) * torch.tensor(rna_rppa_k_all, dtype=dtype).to(device)
-    rppa_rna_rot_all = torch.matmul(rppa_embedded, torch.tensor(rppa_rna_R_all, dtype=dtype).to(device)) * torch.tensor(rppa_rna_k_all, dtype=dtype).to(device)
+    rna_rppa_R_all, rna_rppa_k_all, rna_rppa_x_all, rna_rppa_y_all, _ = procrustes_scale_centered(rna_embedded.cpu().numpy(), rppa_embedded.cpu().numpy())
+    rppa_rna_R_all, rppa_rna_k_all, rppa_rna_x_all, rppa_rna_y_all, _ = procrustes_scale_centered(rppa_embedded.cpu().numpy(), rna_embedded.cpu().numpy())
+    rna_rppa_x_all = torch.tensor(rna_rppa_x_all, dtype=dtype).to(device)
+    rna_rppa_y_all = torch.tensor(rna_rppa_y_all, dtype=dtype).to(device)
+    rppa_rna_x_all = torch.tensor(rppa_rna_x_all, dtype=dtype).to(device)
+    rppa_rna_y_all = torch.tensor(rppa_rna_y_all, dtype=dtype).to(device)
+    rna_rppa_rot_all = (torch.matmul(rna_embedded - rna_rppa_x_all, torch.tensor(rna_rppa_R_all, dtype=dtype).to(device)) * torch.tensor(rna_rppa_k_all, dtype=dtype).to(device)) + rna_rppa_y_all
+    rppa_rna_rot_all = (torch.matmul(rppa_embedded - rppa_rna_x_all, torch.tensor(rppa_rna_R_all, dtype=dtype).to(device)) * torch.tensor(rppa_rna_k_all, dtype=dtype).to(device)) + rppa_rna_y_all
 
     with torch.no_grad():
         rppa_rot_all_out = pd.DataFrame(rppa_model.decoder(rna_rppa_rot_all).cpu().numpy(), index=sample_isect, columns=rppa_df_norm.columns)
@@ -199,10 +203,14 @@ def main():
                     anchor_samples = np.random.choice(train_pool_by_fold[fold_idx], anchors, replace = False) # Save Anchors
                     alignSet = sample_isect.get_indexer(anchor_samples)
 
-                    rna_rppa_R, rna_rppa_k, _ = procrustes_scale(rna_embedded[alignSet].cpu().numpy(), rppa_embedded[alignSet].cpu().numpy())
-                    rppa_rna_R, rppa_rna_k, _ = procrustes_scale(rppa_embedded[alignSet].cpu().numpy(), rna_embedded[alignSet].cpu().numpy())
-                    rna_rppa_rot = torch.matmul(rna_embedded, torch.tensor(rna_rppa_R, dtype = dtype).to(device)) * torch.tensor(rna_rppa_k, dtype = dtype).to(device) # Rot Work
-                    rppa_rna_rot = torch.matmul(rppa_embedded, torch.tensor(rppa_rna_R, dtype = dtype).to(device)) * torch.tensor(rppa_rna_k, dtype = dtype).to(device)
+                    rna_rppa_R, rna_rppa_k, rna_rppa_x, rna_rppa_y, _ = procrustes_scale_centered(rna_embedded[alignSet].cpu().numpy(), rppa_embedded[alignSet].cpu().numpy())
+                    rppa_rna_R, rppa_rna_k, rppa_rna_x, rppa_rna_y, _ = procrustes_scale_centered(rppa_embedded[alignSet].cpu().numpy(), rna_embedded[alignSet].cpu().numpy())
+                    rna_rppa_x = torch.tensor(rna_rppa_x, dtype = dtype).to(device)
+                    rna_rppa_y = torch.tensor(rna_rppa_y, dtype = dtype).to(device)
+                    rppa_rna_x = torch.tensor(rppa_rna_x, dtype = dtype).to(device)
+                    rppa_rna_y = torch.tensor(rppa_rna_y, dtype = dtype).to(device)
+                    rna_rppa_rot = (torch.matmul(rna_embedded - rna_rppa_x, torch.tensor(rna_rppa_R, dtype = dtype).to(device)) * torch.tensor(rna_rppa_k, dtype = dtype).to(device)) + rna_rppa_y # Rot Work
+                    rppa_rna_rot = (torch.matmul(rppa_embedded - rppa_rna_x, torch.tensor(rppa_rna_R, dtype = dtype).to(device)) * torch.tensor(rppa_rna_k, dtype = dtype).to(device)) + rppa_rna_y
 
                     with torch.no_grad(): # Decoding
                         rppa_rot_out = pd.DataFrame(rppa_model.decoder(rna_rppa_rot).cpu().numpy(), index = sample_isect, columns = rppa_df_norm.columns)

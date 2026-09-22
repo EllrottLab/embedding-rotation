@@ -4,7 +4,7 @@ from sklearn.metrics import balanced_accuracy_score
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 from embkit import dataframe_tensor, tensor_dataframe, get_device, factory
-from embkit.align import matrix_spearman_alignment_linear, procrustes_scale
+from embkit.align import matrix_spearman_alignment_linear, procrustes_scale_centered
 import sys
 import os
 sys.path.append(os.path.abspath(".."))
@@ -145,10 +145,10 @@ def generate_predictions(direction, data, num_anchors=400):
 
     np.random.seed(123)
     c = np.random.choice(len(sourceAlign), num_anchors, replace=False)
-    R, k, _ = procrustes_scale(sourceEncoded.loc[sourceAlign[c]], targetEncoded.loc[targetAlign[c]])
+    R, k, x, y, _ = procrustes_scale_centered(sourceEncoded.loc[sourceAlign[c]], targetEncoded.loc[targetAlign[c]])
 
     with torch.no_grad():
-        sourceRotated = (sourceEncoded.dot(R)) * k
+        sourceRotated = ((sourceEncoded - x).dot(R)) * k + y
         sourceRotatedTensor = dataframe_tensor(sourceRotated, device=device, dtype=dtype)
         sourceDecoded = tensor_dataframe(
             targetModel.decoder(sourceRotatedTensor),
