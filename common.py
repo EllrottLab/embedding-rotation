@@ -17,17 +17,20 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import balanced_accuracy_score, f1_score, confusion_matrix
 import json 
 
-# Global font rule: Helvetica everywhere, falling back to the closest available match
-plt.rcParams["font.family"] = "sans-serif"
-plt.rcParams["font.sans-serif"] = ["Helvetica", "Arial", "Nimbus Sans", "Liberation Sans", "DejaVu Sans"]
+def set_plot_style():
+    '''Global font/size rcParams standardization for all figures, applied once at import time (below).'''
+    # Helvetica everywhere, falling back to the closest available match
+    plt.rcParams["font.family"] = "sans-serif"
+    plt.rcParams["font.sans-serif"] = ["Helvetica", "Arial", "Nimbus Sans", "Liberation Sans", "DejaVu Sans"]
 
-# Global font size / spacing standardization for all figures
-plt.rcParams["axes.labelsize"] = 10
-plt.rcParams["axes.titlesize"] = 10
-plt.rcParams["xtick.labelsize"] = 8
-plt.rcParams["ytick.labelsize"] = 8
-plt.rcParams["legend.fontsize"] = 8
-plt.rcParams["axes.labelpad"] = 8
+    plt.rcParams["axes.labelsize"] = 10
+    plt.rcParams["axes.titlesize"] = 10
+    plt.rcParams["xtick.labelsize"] = 8
+    plt.rcParams["ytick.labelsize"] = 8
+    plt.rcParams["legend.fontsize"] = 8
+    plt.rcParams["axes.labelpad"] = 8
+
+set_plot_style()
 
 BASEDIR = os.path.dirname( __file__ ) + "/"
 
@@ -111,7 +114,7 @@ def get_plot_options():
         "halfwidth_ext": 2.75,
         "thirdwidth": 2.0,
         "thirdwidth_gap": 1/3,
-        "ylabel_margin": 0.4}
+        "ylabel_margin": 0.5}
 
 
 def set_ylabel_margin(ax, plot_width_in, margin_in=None, side="left"):

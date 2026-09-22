@@ -20,6 +20,7 @@ def get_args():
     parser.add_argument("-d", "--dim", type=int, default=None, help="Latent dimension to focus plot on (default: None, no highlight).")
     parser.add_argument("-a", "--anchors", type=int, default=None, help="Anchor count to label on the focused dim's curve (requires --dim; default: None, no label).")
     parser.add_argument("-y", "--ylim", nargs=2, type=float, default=[0.375, 0.75], help="Y-axis limits as two floats, low high (default: 0.375 0.75).")
+    parser.add_argument("-sj", "--source_jsonpath", type=str, default=None, help="Path to the OTHER direction's learning-curve JSON, used for stats. (default: None, matches gs learning curve).") # THIS IS AWFUL, BUT I CANT THINK OF A BETTER NAME RN
     parser.add_argument("--savestats", action="store_true", help="Save the stats output from prepare_data (default: No Save).")
     parser.add_argument("--title", type=str, default=None, help="Plot title (default: None, no title).")
     return parser.parse_args()
@@ -242,7 +243,7 @@ def prepare_data_22(
 
     return dim_mean_anchor, ovr_mean_anchor, benchmark_ba
 
-def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = None, anchors: int = None, ylim: list = [0.375, 0.75], title: str = None, ylabel_margin: float = None, plot_w: float = None, plot_h: float = None):
+def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = None, anchors: int = None, ylim: list = [0.375, 0.75], title: str = None, plot_w: float = None, plot_h: float = None):
     '''Creates a subtype recognition by anchor count learning curve figure'''
 
     if "dim" not in df.columns:
@@ -251,7 +252,7 @@ def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = Non
     opts = get_plot_options()
     plot_w = plot_w if plot_w is not None else 3.5
     plot_h = plot_h if plot_h is not None else 2.5
-    margin = ylabel_margin if ylabel_margin is not None else opts["ylabel_margin"]
+    margin = opts["ylabel_margin"]
     base_w, base_h = margin + plot_w, plot_h
     axes_box = (margin / base_w, 0.0, plot_w / base_w, 1.0)
 
@@ -327,7 +328,11 @@ def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = Non
 
 def main():
     args = get_args()
-    dim_mean_anchor, ovr_mean_anchor, benchmark_ba = prepare_data_22(jsonpath=args.jsonpath, savestats=args.savestats)
+    source_ceiling = None
+    source_ceiling_embedded = None
+    if args.source_jsonpath is not None:
+        _, source_ceiling, source_ceiling_embedded, _ = load_learning_curve(args.source_jsonpath)
+    dim_mean_anchor, ovr_mean_anchor, benchmark_ba = prepare_data_22(jsonpath=args.jsonpath, savestats=args.savestats, source_ceiling=source_ceiling, source_ceiling_embedded=source_ceiling_embedded)
     df = dim_mean_anchor
     create_figure(df, outfile=args.outfile, benchmark_ba=benchmark_ba, dim=args.dim, anchors=args.anchors, ylim=args.ylim, title=args.title)
 

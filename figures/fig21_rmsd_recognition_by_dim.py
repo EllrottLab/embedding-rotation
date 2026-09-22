@@ -21,6 +21,7 @@ def get_args():
     parser.add_argument("--nodecode", action="store_true", help="Flag to indicate if the json files passed to the jsonpath argument are from the nodecode experiment. Othersie, assumes regular (with reconstruction).")
     parser.add_argument("--title", type=str, default=None, help="Plot title (default: None, uses the automatic nodecode/full-transform title).")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
+    parser.add_argument("--run_sigtesting", action="store_true", help="Also run the paired decode-vs-nodecode significance test (needs both decode and nodecode json already present; flag).")
     return parser.parse_args()
 
 def create_joined_df(json_path:str, tsv_path:str):
@@ -260,6 +261,8 @@ def main():
     args = get_args()
     combined, means = prepare_data_21(dims=args.dims, jsonpath=args.jsonpath, tsvpath=args.tsvpath, savestats=args.savestats, nodecode=args.nodecode)
     create_figure_21(combined, means, outfile = args.outfile, nodecode=args.nodecode, title=args.title, savestats=args.savestats)
+    if args.run_sigtesting:
+        report_fnd_stats(dims=args.dims, savestats=args.savestats)
 
 if __name__ == "__main__":
     main()

@@ -175,7 +175,7 @@ def create_figure_41(
         - direction_data: list of (delta_df, baseline_ba, direction_label) tuples from prepare_data_41, one per direction.'''
 
     opts = get_plot_options()
-    MARGIN = opts["ylabel_margin"] + 0.1
+    MARGIN = opts["ylabel_margin"]
     PLOT_W = opts["fullwidth"]
     FIG_WIDTH = MARGIN + PLOT_W
     GAP_IN = 0.9

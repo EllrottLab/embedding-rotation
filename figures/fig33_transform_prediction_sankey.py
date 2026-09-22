@@ -226,3 +226,6 @@ def main():
     pred_df, _, _, _ = cross_cohort_prediction.generate_predictions(
         direction=args.transformation, data=data, num_anchors=args.anchors)
     create_figure_33(df=pred_df, outfile=args.outfile, transformation=args.transformation, savestats=args.savestats)
+
+if __name__ == "__main__":
+    main()

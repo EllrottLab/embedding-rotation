@@ -36,7 +36,7 @@ def mean_se(seed_series, by=None):
     stats = grouped.agg(["mean", "std", "count"])
     return stats["mean"], stats["std"] / np.sqrt(stats["count"])
 
-def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffnn_anchors, savestats=False, panel_height=2.0):
+def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffnn_anchors, savestats=False, panel_height=1.85):
     '''Builds the 2-panel (RNA->RPPA, RPPA->RNA) Rotation-vs-FFNN comparison figure for one metric column.
     panel_height: target height (inches) of each of the 2 panels.'''
     color_rot = "#1f77b4"
@@ -141,7 +141,7 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
     ylims = (ymin - pad, ymax + pad)
 
     opts = get_plot_options()
-    MARGIN = opts["ylabel_margin"] + 0.1  # cross-modality figures sit 0.1in farther out than the shared baseline
+    MARGIN = opts["ylabel_margin"]
     PLOT_H = panel_height
     PANEL_W = PLOT_H  # square panels
     FIG_WIDTH = MARGIN + 2 * PANEL_W
@@ -247,7 +247,7 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
     outfile_save(fig, outfile)
     return fig
 
-def create_figure_42(resultsdir, outfile, rot_anchors=400, ffnn_anchors=4000, savestats=False, panel_height=2.0):
+def create_figure_42(resultsdir, outfile, rot_anchors=400, ffnn_anchors=4000, savestats=False, panel_height=1.85):
     if resultsdir is None:
         resultsdir = "../results/cross_modality/"
 
