@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-#Full cross-modality delta-BA matrix heatmap
+#Full cross-modality BA matrix heatmap (raw BA): off-diagonal = transfer BA, diagonal = native BA.
 
 import argparse
 import os
@@ -22,12 +22,11 @@ GIGAPATH_FAMILY = {"gigapath", "gigapath_attn"}
 
 
 def get_args():
-    parser = argparse.ArgumentParser(description="Cross-modality delta-BA matrix (RNA/Meth/RPPA/BulkFormer/GigaPath), expanding fig4a.")
+    parser = argparse.ArgumentParser(description="Cross-modality BA matrix (RNA/Meth/RPPA/BulkFormer/GigaPath), expanding fig4a.")
     parser.add_argument("-r", "--results", default="../results/crossmod_matrix/crossmod_matrix_results.parquet", help="Combined results parquet from combine_crossmod_results.py.")
     parser.add_argument("-d", "--isect-dim", type=int, default=256, help="Dim to use for RNA/Meth/RPPA pairs (default: 256).")
     parser.add_argument("-c", "--condition", default="procrustes_scale", help="Which condition column value to plot.")
     parser.add_argument("-o", "--outfile", default="./svgs/fig51_crossmod_matrix.svg", help="Output path for figure (None -> No Save).")
-    parser.add_argument("--native-diagonal", action="store_true", help="Show each modality's native (real-data) BA in bold on the diagonal; adds '_nativeba' to the output filename.")
     return parser.parse_args()
 
 
@@ -36,35 +35,45 @@ def build_matrix(df, isect_dim, condition):
     both_flexible = df["source"].isin(FLEXIBLE_DIM_MODALITIES) & df["target"].isin(FLEXIBLE_DIM_MODALITIES)
     df = df[~both_flexible | (df["source_dim"] == isect_dim)]
 
-    df["delta_ba"] = df["transfer_test_balanced"] - df["test_balanced"]
-    agg = df.groupby(["source", "target"])["delta_ba"].mean()
+    # Mean over tissues/folds within a seed first, so the SD reflects seed-to-seed variation.
+    per_seed = df.groupby(["source", "target", "seed"])["transfer_test_balanced"].mean()
+    agg = per_seed.groupby(["source", "target"]).agg(["mean", "std"])
+    native = native_ba(df, isect_dim, condition, already_filtered=True)
 
-    unknown = (set(agg.index.get_level_values(0)) | set(agg.index.get_level_values(1))) - set(MODALITY_ORDER)
+    unknown = (set(agg.index.get_level_values(0)) | set(agg.index.get_level_values(1)) | set(native.index)) - set(MODALITY_ORDER)
     if unknown:
         raise ValueError(f"Modalities in results but not in MODALITY_ORDER/LABELS: {sorted(unknown)}")
 
-    present = set(agg.index.get_level_values(0)) | set(agg.index.get_level_values(1))
+    present = set(agg.index.get_level_values(0)) | set(agg.index.get_level_values(1)) | set(native.index)
     order = [m for m in MODALITY_ORDER if m in present]
     mat = pd.DataFrame(np.nan, index=order, columns=order)
-    for (s, t), v in agg.items():
-        mat.loc[s, t] = v
-    return mat
+    sd = pd.DataFrame(np.nan, index=order, columns=order)
+    for (s, t), row in agg.iterrows():
+        mat.loc[s, t] = row["mean"]
+        sd.loc[s, t] = row["std"]
+    for m in order:
+        if m in native.index:
+            mat.loc[m, m] = native.loc[m, "mean"]
+            sd.loc[m, m] = native.loc[m, "std"]
+    return mat, sd
 
 
-def native_ba(df, isect_dim, condition):
+def native_ba(df, isect_dim, condition, already_filtered=False):
     """Mean real-data BA per target modality, from unpadded pairs with non-GigaPath sources (GigaPath sources shrink the cohort)."""
-    df = df[(df["condition"] == condition) & ~df["padded"] & ~df["source"].isin(GIGAPATH_FAMILY)]
+    if not already_filtered:
+        df = df[df["condition"] == condition]
+    df = df[~df["padded"] & ~df["source"].isin(GIGAPATH_FAMILY)]
     df = df[~df["target"].isin(FLEXIBLE_DIM_MODALITIES) | (df["target_dim"] == isect_dim)]
-    return df.groupby("target")["test_balanced"].mean()
+    per_seed = df.groupby(["target", "seed"])["test_balanced"].mean()
+    return per_seed.groupby("target").agg(["mean", "std"])
 
 
-def plot_matrix(mat, outfile, native=None):
+def plot_matrix(mat, sd, outfile):
     order = list(mat.index)
     n = len(order)
     fig, ax = plt.subplots(figsize=(7.5, 6.5))
 
-    vmin = min(np.nanmin(mat.to_numpy()), 0)
-    im = ax.imshow(mat.to_numpy(), cmap="Blues_r", vmin=vmin, vmax=0)
+    im = ax.imshow(mat.to_numpy(), cmap="Blues", vmin=np.nanmin(mat.to_numpy()), vmax=np.nanmax(mat.to_numpy()))
 
     labels = [LABELS[m] for m in order]
     ax.set_xticks(range(n))
@@ -73,23 +82,20 @@ def plot_matrix(mat, outfile, native=None):
     ax.set_yticklabels(labels)
     ax.set_xlabel("target")
     ax.set_ylabel("source")
-    title = "Cross-modality ΔBA (transfer BA - real BA)"
-    if native is not None:
-        title += "\nDiagonal (bold): native BA of each modality"
-    ax.set_title(title)
+    ax.set_title("Cross-modality BA (diagonal, bold: native BA of each modality)")
 
+    vals = mat.to_numpy()
+    mid = 0.5 * (np.nanmin(vals) + np.nanmax(vals))
     for i in range(n):
         for j in range(n):
-            v = mat.to_numpy()[i, j]
+            v = vals[i, j]
             if not np.isnan(v):
-                ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=6)
+                s = sd.to_numpy()[i, j]
+                ax.text(j, i, f"{v:.3f}\n±{s:.3f}", ha="center", va="center", fontsize=5,
+                        fontweight="bold" if i == j else "normal",
+                        color="white" if v > mid else "black")
 
-    if native is not None:
-        for i, m in enumerate(order):
-            ax.add_patch(plt.Rectangle((i - 0.5, i - 0.5), 1, 1, facecolor="#e6e6e6", edgecolor="none"))
-            ax.text(i, i, f"{native[m]:.2f}", ha="center", va="center", fontsize=6.5, fontweight="bold")
-
-    fig.colorbar(im, ax=ax, label="mean ΔBA")
+    fig.colorbar(im, ax=ax, label="mean balanced accuracy")
     fig.tight_layout()
     outfile_save(fig, outfile)
     return fig
@@ -98,15 +104,8 @@ def plot_matrix(mat, outfile, native=None):
 def main():
     args = get_args()
     df = pd.read_parquet(args.results)
-    mat = build_matrix(df, args.isect_dim, args.condition)
-    outfile = args.outfile
-    native = None
-    if args.native_diagonal:
-        native = native_ba(df, args.isect_dim, args.condition)
-        if outfile:
-            root, ext = os.path.splitext(outfile)
-            outfile = f"{root}_nativeba{ext}"
-    plot_matrix(mat, outfile, native)
+    mat, sd = build_matrix(df, args.isect_dim, args.condition)
+    plot_matrix(mat, sd, args.outfile)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,5 @@
 #!/usr/bin/env python
-"""Figure 5: full cross-modality delta-BA matrix, every ordered pair among
-RNA/Meth/RPPA/BulkFormer/GigaPath. Embedding-space only, direct transform
-only. Standalone from Figure_4_crossmod_performance.py."""
+# Full cross-modality BA matrix, every ordered pair among RNA/Meth/RPPA/BulkFormer/GigaPath
 
 import argparse
 import json
@@ -40,8 +38,8 @@ def rotate(source_vals, R, k):
 def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
              tcgaTypes, tissueMap_all, master_cohort, master_folds, condition, output_dir, no_rotation=False):
     print(f"=== {source} (dim {source_dim}) -> {target} (dim {target_dim}), condition={condition} ===")
-    source_table = cc.load_modality_table(source, dim=source_dim)
-    target_table = cc.load_modality_table(target, dim=target_dim)
+    source_table = cc.load_modality_table(source, dim=source_dim, seed=seeds[0], fold=0)
+    target_table = cc.load_modality_table(target, dim=target_dim, seed=seeds[0], fold=0)
 
     needs_slides = (source == "gigapath") or (target == "gigapath")
     slide_to_patient = cc.gigapath_slide_to_patient() if needs_slides else None
@@ -77,10 +75,20 @@ def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
     source_table = pd.DataFrame(a_np, index=source_table.index)
     target_table = pd.DataFrame(b_np, index=target_table.index)
 
+    def fold_view(name, dim, base, seed, fold):
+        if not cc.is_per_fold(name):
+            return base
+        t = cc.load_modality_table(name, dim=dim, seed=seed, fold=fold)
+        t = (cc.broadcast_to_slides(t.loc[covered_patients], sample_index, slide_to_patient)
+             if needs_slides else t.loc[sample_index])
+        return pd.DataFrame(np.pad(t.to_numpy(), ((0, 0), (0, base.shape[1] - t.shape[1]))), index=t.index)
+
     all_results = {}
     for seed in seeds:
         print(f"  seed {seed}")
         np.random.seed(seed)
+        source_folds = [fold_view(source, source_dim, source_table, seed, f) for f in range(n_splits)]
+        target_folds = [fold_view(target, target_dim, target_table, seed, f) for f in range(n_splits)]
         folds_by_tissue = cc.folds_for_pair(
             master_folds, seed, tissues, tissueMap_pair,
             slide_to_patient=slide_to_patient if needs_slides else None)
@@ -94,7 +102,7 @@ def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
         rotated_frames = []
         for fold_i in range(n_splits):
             if no_rotation:
-                rotated_frames.append(source_table)
+                rotated_frames.append(source_folds[fold_i])
                 continue
             pool = train_pool_by_fold[fold_i]
             k_anchors = min(n_anchors, len(pool))
@@ -102,12 +110,13 @@ def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
                 print(f"    [warn] fold {fold_i}: only {k_anchors} train samples available (<{n_anchors} requested anchors)")
             anchor_ids = np.random.choice(pool, k_anchors, replace=False)
 
-            R, k, _ = procrustes_scale(source_table.loc[anchor_ids].to_numpy(), target_table.loc[anchor_ids].to_numpy())
-            rotated = rotate(source_table.to_numpy(), R, k)
-            rotated_frames.append(pd.DataFrame(rotated, index=source_table.index))
+            src, tgt = source_folds[fold_i], target_folds[fold_i]
+            R, k, _ = procrustes_scale(src.loc[anchor_ids].to_numpy(), tgt.loc[anchor_ids].to_numpy())
+            rotated = rotate(src.to_numpy(), R, k)
+            rotated_frames.append(pd.DataFrame(rotated, index=src.index))
 
         all_results[str(seed)] = common.train_rfs_calc_ba(
-            training_df=target_table,
+            training_df=target_folds,
             transfer_frames=rotated_frames,
             tissues=tissues,
             tissueMap=tissueMap_pair,

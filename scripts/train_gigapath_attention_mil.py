@@ -97,9 +97,7 @@ def get_args():
     parser.add_argument("--out-dim", type=int, default=768)
     parser.add_argument("--num-workers", type=int, default=6)
     parser.add_argument("--manifest", default=DEFAULT_MANIFEST)
-    parser.add_argument("--out-embeddings", default=os.path.join(BASEDIR, "..", "data", "gigapath_attn.768.embeddings.tsv"))
-    parser.add_argument("--out-model", default=os.path.join(BASEDIR, "..", "data", "gigapath_attn_mil_model.pt"))
-    parser.add_argument("--out-preds", default=os.path.join(BASEDIR, "..", "data", "gigapath_attn_mil_test_preds.tsv"))
+    parser.add_argument("--out-dir", default=os.path.join(BASEDIR, "..", "data", "gigapath_attn"))
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     return parser.parse_args()
 
@@ -114,13 +112,18 @@ def main():
     tissue_map = tcga_types.map(lambda x: x.split("_")[0])
 
     tile_cases = pd.Index(sorted(bags)).intersection(tcga_types.index)
-    master_folds = cc.build_master_folds(tcga_types, tissue_map, tile_cases, seeds=[args.seed], n_splits=args.n_splits)
+    # Folds must match Figure_5's (built on the RNA master cohort) so this fold's test patients stay unseen downstream.
+    master_cohort = cc.load_modality_table("rna", dim=64).index
+    master_folds = cc.build_master_folds(tcga_types, tissue_map, master_cohort, seeds=[args.seed], n_splits=args.n_splits)
 
     train_cases, test_cases = [], []
     for tissue_folds in master_folds[args.seed].values():
         train_ids, test_ids = tissue_folds[args.fold]
         train_cases.extend(c for c in train_ids if c in bags)
         test_cases.extend(c for c in test_ids if c in bags)
+    # Patients outside the master cohort are never evaluated in Fig5, so they are safe extra training data.
+    train_cases.extend(c for c in tile_cases if c not in master_cohort)
+    export_cases = tile_cases.intersection(master_cohort)
 
     label_enc = LabelEncoder().fit(tcga_types.loc[tile_cases])
     n_classes = len(label_enc.classes_)
@@ -132,7 +135,7 @@ def main():
                                                 stratify=[label_idx[c] for c in train_cases])
     except ValueError:
         fit_cases, val_cases = train_test_split(train_cases, test_size=args.val_frac, random_state=args.seed)
-    print(f"fit: {len(fit_cases)}, val: {len(val_cases)}, test: {len(test_cases)}, {len(tile_cases)} total with tiles, {n_classes} classes")
+    print(f"seed {args.seed} fold {args.fold}: fit {len(fit_cases)}, val {len(val_cases)}, test {len(test_cases)}, export {len(export_cases)}, {n_classes} classes")
 
     class_counts = pd.Series([label_idx[c] for c in fit_cases]).value_counts()
     class_weights = torch.ones(n_classes)
@@ -148,7 +151,7 @@ def main():
     fit_loader = make_loader(BagDataset(bags, fit_cases, label_idx, args.max_tiles), True, args.num_workers)
     val_loader = make_loader(BagDataset(bags, val_cases, label_idx), False, args.num_workers)
     test_loader = make_loader(BagDataset(bags, test_cases, label_idx), False, args.num_workers)
-    export_loader = make_loader(BagDataset(bags, tile_cases, label_idx), False, args.num_workers)
+    export_loader = make_loader(BagDataset(bags, export_cases, label_idx), False, args.num_workers)
 
     def predict(loader):
         cases, true, logits = [], [], []
@@ -159,6 +162,8 @@ def main():
                 true.append(label)
         return cases, np.array(true), np.stack(logits)
 
+    os.makedirs(args.out_dir, exist_ok=True)
+    stem = os.path.join(args.out_dir, f"seed{args.seed}_fold{args.fold}")
     best_ba, best_state, bad_epochs = -1.0, None, 0
     for epoch in range(args.epochs):
         model.train()
@@ -179,7 +184,7 @@ def main():
 
         if val_ba > best_ba:
             best_ba, best_state, bad_epochs = val_ba, copy.deepcopy(model.state_dict()), 0
-            torch.save({"model_state": best_state, "classes": label_enc.classes_}, args.out_model)
+            torch.save({"model_state": best_state, "classes": label_enc.classes_}, f"{stem}.model.pt")
         else:
             bad_epochs += 1
             if bad_epochs >= args.patience:
@@ -203,7 +208,7 @@ def main():
     print(pd.Series(tissue_bas).sort_values().round(3).to_string())
 
     pd.DataFrame({"case": cases, "true": label_enc.classes_[true], "pred": label_enc.classes_[pred],
-                  "pred_in_tissue": label_enc.classes_[masked_pred]}).to_csv(args.out_preds, sep="\t", index=False)
+                  "pred_in_tissue": label_enc.classes_[masked_pred]}).to_csv(f"{stem}.test_preds.tsv", sep="\t", index=False)
 
     rows = {}
     with torch.no_grad():
@@ -212,8 +217,8 @@ def main():
             rows[case] = pooled.squeeze(0).cpu().numpy()
     out_df = pd.DataFrame.from_dict(rows, orient="index")
     out_df.columns = [str(c) for c in range(args.out_dim)]
-    out_df.to_csv(args.out_embeddings, sep="\t")
-    print(f"wrote {len(out_df)} pooled embeddings -> {args.out_embeddings}")
+    out_df.to_csv(f"{stem}.embeddings.tsv", sep="\t")
+    print(f"wrote {len(out_df)} pooled embeddings -> {stem}.embeddings.tsv")
 
 
 if __name__ == "__main__":

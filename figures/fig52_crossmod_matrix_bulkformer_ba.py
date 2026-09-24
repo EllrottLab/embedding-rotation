@@ -19,7 +19,7 @@ LABELS = {"bf37m": "BF-37M", "bf50m": "BF-50M", "bf93m": "BF-93M", "bf127m": "BF
 def get_args():
     parser = argparse.ArgumentParser(description="BulkFormer-only cross-modality BA matrix with native BA on the diagonal.")
     parser.add_argument("-r", "--results", default="../results/crossmod_matrix/crossmod_matrix_results.parquet", help="Combined results parquet from combine_crossmod_results.py.")
-    parser.add_argument("-c", "--condition", default="procrustes_scale", help="Which condition column value to use.")
+    parser.add_argument("-c", "--condition", default="procrustes_centered", help="Which condition column value to use.")
     parser.add_argument("-o", "--outfile", default="./svgs/fig52_crossmod_matrix_bulkformer_ba.svg", help="Output path for figure (None -> No Save).")
     parser.add_argument("-t", "--table", default="./tables/fig52_crossmod_matrix_bulkformer_ba.csv", help="Output path for the raw-number CSV (None -> No Save).")
     return parser.parse_args()
@@ -42,14 +42,17 @@ def build_tables(df, condition):
     native = df.groupby(["target", "seed"])["test_balanced"].mean().groupby("target").agg(["mean", "std"])
 
     mat = pd.DataFrame(np.nan, index=MODALITY_ORDER, columns=MODALITY_ORDER)
+    sd = pd.DataFrame(np.nan, index=MODALITY_ORDER, columns=MODALITY_ORDER)
     for _, r in pair.iterrows():
         mat.loc[r["source"], r["target"]] = r["transfer_ba"]
+        sd.loc[r["source"], r["target"]] = r["transfer_ba_sd"]
     for t in MODALITY_ORDER:
         mat.loc[t, t] = native.loc[t, "mean"]
-    return mat, pair, native
+        sd.loc[t, t] = native.loc[t, "std"]
+    return mat, sd, pair, native
 
 
-def plot_matrix(mat, outfile):
+def plot_matrix(mat, sd, outfile):
     n = len(MODALITY_ORDER)
     fig, ax = plt.subplots(figsize=(6.5, 5.5))
 
@@ -68,7 +71,8 @@ def plot_matrix(mat, outfile):
         for j in range(n):
             v = mat.to_numpy()[i, j]
             if not np.isnan(v):
-                ax.text(j, i, f"{v:.3f}", ha="center", va="center", fontsize=8,
+                s = sd.to_numpy()[i, j]
+                ax.text(j, i, f"{v:.3f}\n±{s:.3f}", ha="center", va="center", fontsize=7,
                         fontweight="bold" if i == j else "normal",
                         color="white" if v > 0.5 * (np.nanmin(mat.to_numpy()) + np.nanmax(mat.to_numpy())) + 0.02 else "black")
 
@@ -81,7 +85,7 @@ def plot_matrix(mat, outfile):
 def main():
     args = get_args()
     df = pd.read_parquet(args.results)
-    mat, pair, native = build_tables(df, args.condition)
+    mat, sd, pair, native = build_tables(df, args.condition)
 
     print("BA matrix (rows = source, cols = target, diagonal = native BA):")
     print(mat.round(3).to_string())
@@ -93,7 +97,7 @@ def main():
         pair.to_csv(args.table, index=False)
         print(f"\nwrote {len(pair)} rows -> {args.table}")
 
-    plot_matrix(mat, args.outfile)
+    plot_matrix(mat, sd, args.outfile)
 
 
 if __name__ == "__main__":

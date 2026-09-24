@@ -299,17 +299,19 @@ def sample_train_transfer_common_pc(X, y, samples, folds, transfer_frames, seed)
     (train, test) position arrays for samples (e.g. from StratifiedKFold, computed by the caller
     so anchors for transfer_frames can be drawn from each fold's training samples up front).
     transfer_frames[fold_i] is the transferred view of the dataset for that fold.
+    X may be a list of per-fold frames (for supervised embeddings retrained per fold).
     Also computes per-class metrics aggregated by tissue type.
     """
 
     scores = []
     for fold_i, (train, test) in enumerate(tqdm(folds)):
-        mb_X = X.loc[samples[train]]
+        Xf = X[fold_i] if isinstance(X, (list, tuple)) else X
+        mb_X = Xf.loc[samples[train]]
         mb_y = y[samples[train]]
         cls = RandomForestClassifier(random_state= int(seed + fold_i))
         cls.fit(mb_X, mb_y)
 
-        preds = cls.predict(X.loc[samples[test]])
+        preds = cls.predict(Xf.loc[samples[test]])
         test_labels = y[samples[test]]
         train_labels = y[samples[train]]
 
@@ -320,7 +322,7 @@ def sample_train_transfer_common_pc(X, y, samples, folds, transfer_frames, seed)
         s_train_balanced = balanced_accuracy_score(train_labels, train_preds)
         s_train_f1 = f1_score(train_labels, train_preds, average="weighted")
 
-        full_preds = cls.predict(X.loc[samples])
+        full_preds = cls.predict(Xf.loc[samples])
         s_full_balanced = balanced_accuracy_score(y[samples], full_preds)
         s_full_f1 = f1_score(y[samples], full_preds, average="weighted")
 

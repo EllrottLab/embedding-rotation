@@ -23,7 +23,7 @@ MODALITY_SPECS = {
     "bf127m":   {"kind": "bulkformer", "dim": 640, "file": "tcga.rna_tumor.bulkformer127m.embeddings.tsv"},
     "bf147m":   {"kind": "bulkformer", "dim": 640, "file": "tcga.rna_tumor.bulkformer147m.embeddings.tsv"},
     "gigapath": {"kind": "gigapath", "dim": 768, "file": "provgigapath_embeddings_with_metadata.parquet"},
-    "gigapath_attn": {"kind": "gigapath_attn", "dim": 768, "file": "gigapath_attn.768.embeddings.tsv"},
+    "gigapath_attn": {"kind": "gigapath_attn", "dim": 768, "dir": "gigapath_attn"},
 }
 
 
@@ -52,7 +52,11 @@ def resolve_dim_grid(source, target):
     return [(d, d) for d in ISECT_DIMS]
 
 
-def load_modality_table(name, dim=None):
+def is_per_fold(name):
+    return MODALITY_SPECS[name]["kind"] == "gigapath_attn"
+
+
+def load_modality_table(name, dim=None, seed=None, fold=None):
     """Load one modality's embedding table: a plain numeric DataFrame indexed
     by sample ID (patient barcode for everything except GigaPath, which is
     indexed by the parquet's unique per-slide `filename`)."""
@@ -62,8 +66,14 @@ def load_modality_table(name, dim=None):
             raise ValueError(f"{name}: dim must be one of {ISECT_DIMS}, got {dim!r}")
         path = BASEDIR / "data" / f"{spec['file_stub']}.{dim}.embeddings.tsv"
         return pd.read_csv(path, sep="\t", index_col=0)
-    if spec["kind"] in ("bulkformer", "gigapath_attn"):
+    if spec["kind"] == "bulkformer":
         path = BASEDIR / "data" / spec["file"]
+        return pd.read_csv(path, sep="\t", index_col=0)
+    if spec["kind"] == "gigapath_attn":
+        # Supervised embedding: one table per (seed, fold), trained only on that fold's train patients.
+        if seed is None or fold is None:
+            raise ValueError(f"{name}: seed and fold are required")
+        path = BASEDIR / "data" / spec["dir"] / f"seed{seed}_fold{fold}.embeddings.tsv"
         return pd.read_csv(path, sep="\t", index_col=0)
     if spec["kind"] == "gigapath":
         path = BASEDIR / "data" / spec["file"]
