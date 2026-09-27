@@ -18,7 +18,7 @@ def main():
     results_dir = Path(args.results_dir)
     outfile = Path(args.outfile) if args.outfile else results_dir / "crossmod_matrix_results.parquet"
 
-    parts = [p for p in results_dir.rglob("*.parquet") if p != outfile]
+    parts = [p for p in results_dir.rglob("*.parquet") if p != outfile and not p.name.startswith("crossmod_matrix_results")]
     if not parts:
         raise SystemExit(f"No per-pair parquet files found in {results_dir}")
 

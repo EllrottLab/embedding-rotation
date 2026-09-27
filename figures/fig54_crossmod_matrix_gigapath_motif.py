@@ -3,17 +3,15 @@
 
 import argparse
 import os
-import sys
 
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 
-sys.path.append(os.path.abspath(".."))
-from common import outfile_save
+from crossmod_heatmap import plot_heatmaps, shared_norm
 
 ALL_MODALITIES = ["rna", "meth", "rppa", "bf93m", "gigapath", "gigapath_attn"]
 WSI_MODALITIES = ["gigapath", "gigapath_attn"]
+FLEXIBLE_DIM_MODALITIES = {"rna", "meth", "rppa"}
 LABELS = {"rna": "RNA", "meth": "Meth", "rppa": "RPPA", "bf93m": "BF-93M", "gigapath": "GigaPath", "gigapath_attn": "GigaPath-attn"}
 
 
@@ -21,14 +19,18 @@ def get_args():
     parser = argparse.ArgumentParser(description="GigaPath/GigaPath-attn cross-modality BA motif: transfer BA in/out of the two WSI embeddings only.")
     parser.add_argument("-r", "--results", default="../results/crossmod_matrix/crossmod_matrix_results.parquet", help="Combined results parquet from combine_crossmod_results.py.")
     parser.add_argument("-c", "--condition", default="procrustes_centered", help="Which condition column value to use.")
+    parser.add_argument("-d", "--isect-dim", type=int, default=512, help="Shared dim for RNA/Meth/RPPA (default: 512; BF-93M is fixed at 512, GigaPath at 768).")
     parser.add_argument("-o", "--outfile", default="./svgs/fig54_crossmod_matrix_gigapath_motif.svg", help="Output path for figure (None -> No Save).")
     parser.add_argument("-t", "--table", default="./tables/fig54_crossmod_matrix_gigapath_motif.csv", help="Output path for the raw-number CSV (None -> No Save).")
     return parser.parse_args()
 
 
-def build_tables(df, condition):
+def build_tables(df, condition, isect_dim):
     df = df[(df["condition"] == condition) & df["source"].isin(ALL_MODALITIES) & df["target"].isin(ALL_MODALITIES)].copy()
     df = df[df["source"].isin(WSI_MODALITIES) | df["target"].isin(WSI_MODALITIES)]
+    src_ok = ~df["source"].isin(FLEXIBLE_DIM_MODALITIES) | (df["source_dim"] == isect_dim)
+    tgt_ok = ~df["target"].isin(FLEXIBLE_DIM_MODALITIES) | (df["target_dim"] == isect_dim)
+    df = df[src_ok & tgt_ok]
 
     per_seed = df.groupby(["source", "target", "seed"])[["transfer_test_balanced", "test_balanced"]].mean()
     pair = per_seed.groupby(["source", "target"]).agg(["mean", "std"])
@@ -69,50 +71,16 @@ def build_tables(df, condition):
     return mat_out, sd_out, mat_in, sd_in, pair, native
 
 
-def _draw_strip(ax, mat, sd, vmin, vmax, ylabel):
-    n_rows, n_cols = mat.shape
-    im = ax.imshow(mat.to_numpy(), cmap="Blues", vmin=vmin, vmax=vmax, aspect="auto")
-    ax.set_yticks(range(n_rows))
-    ax.set_yticklabels([LABELS[m] for m in mat.index])
-    ax.set_ylabel(ylabel)
-    mid = 0.5 * (vmin + vmax)
-    for i in range(n_rows):
-        for j in range(n_cols):
-            v = mat.to_numpy()[i, j]
-            if not np.isnan(v):
-                s = sd.to_numpy()[i, j]
-                on_diag = mat.index[i] == mat.columns[j]
-                ax.text(j, i, f"{v:.3f}\n±{s:.3f}", ha="center", va="center", fontsize=7.5,
-                        fontweight="bold" if on_diag else "normal",
-                        color="white" if v > mid + 0.02 else "black")
-    return im
-
-
 def plot_motif(mat_out, sd_out, mat_in, sd_in, outfile):
-    vmin = min(np.nanmin(mat_out.to_numpy()), np.nanmin(mat_in.to_numpy()))
-    vmax = max(np.nanmax(mat_out.to_numpy()), np.nanmax(mat_in.to_numpy()))
-
-    fig, axes = plt.subplots(2, 1, figsize=(7.5, 4.8), sharex=True)
-
-    _draw_strip(axes[0], mat_out, sd_out, vmin, vmax, "source (WSI)")
-    axes[0].set_title("Rotated out of the WSI embedding")
-
-    im = _draw_strip(axes[1], mat_in, sd_in, vmin, vmax, "target (WSI)")
-    axes[1].set_title("Rotated into the WSI embedding")
-    axes[1].set_xticks(range(len(ALL_MODALITIES)))
-    axes[1].set_xticklabels([LABELS[m] for m in ALL_MODALITIES], rotation=45, ha="right")
-    axes[1].set_xlabel("other modality")
-
-    fig.suptitle("GigaPath vs GigaPath-attn cross-modality BA")
-    fig.colorbar(im, ax=axes, label="mean balanced accuracy", fraction=0.046, pad=0.02)
-    outfile_save(fig, outfile)
-    return fig
+    norm = shared_norm(mat_out, mat_in)
+    panels = [(mat_out, sd_out, "Source (WSI)"), (mat_in, sd_in, "Target (WSI)")]
+    return plot_heatmaps(panels, norm, LABELS, "Other Modality", outfile, xtick_rotation=45, xlabel_pad=1)
 
 
 def main():
     args = get_args()
     df = pd.read_parquet(args.results)
-    mat_out, sd_out, mat_in, sd_in, pair, native = build_tables(df, args.condition)
+    mat_out, sd_out, mat_in, sd_in, pair, native = build_tables(df, args.condition, args.isect_dim)
 
     print("Rotated out of WSI embedding (rows = source, cols = target):")
     print(mat_out.round(3).to_string())

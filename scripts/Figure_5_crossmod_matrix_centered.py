@@ -26,6 +26,7 @@ def get_args():
     parser.add_argument("--n-splits", type=int, default=3, help="Tissue-stratified fold count (default: 3, matches Fig4).")
     parser.add_argument("-o", "--output-dir", type=str, default="../results/crossmod_matrix", help="Directory for JSON + the shared results parquet.")
     parser.add_argument("--condition", type=str, default="procrustes_centered", help="Recorded in the output table.")
+    parser.add_argument("--isect-dim", type=int, default=None, help="Use this shared dim for RNA/Meth/RPPA instead of the default (sweep all dims for RNA/Meth/RPPA pairs, closest-to-native for pairs with a fixed-dim modality).")
     return parser.parse_args()
 
 
@@ -143,7 +144,7 @@ def main():
     master_cohort = cc.load_modality_table("rna", dim=64).index
     master_folds = cc.build_master_folds(tcgaTypes, tissueMap_all, master_cohort, args.seeds, n_splits=args.n_splits)
 
-    for source_dim, target_dim in cc.resolve_dim_grid(args.source, args.target):
+    for source_dim, target_dim in cc.resolve_dim_grid(args.source, args.target, args.isect_dim):
         run_pair(args.source, args.target, source_dim, target_dim, args.seeds,
                   args.anchors, args.n_splits, tcgaTypes, tissueMap_all,
                   master_cohort, master_folds, args.condition, args.output_dir)

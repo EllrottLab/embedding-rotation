@@ -2,15 +2,12 @@
 #Full cross-modality BA matrix heatmap (raw BA): off-diagonal = transfer BA, diagonal = native BA.
 
 import argparse
-import os
-import sys
 
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 
-sys.path.append(os.path.abspath(".."))
-from common import outfile_save
+from crossmod_heatmap import make_norm, plot_heatmaps
+import crossmod_common as cc
 
 MODALITY_ORDER = ["rna", "meth", "rppa", "bf37m", "bf50m", "bf93m", "bf127m", "bf147m", "gigapath", "gigapath_attn"]
 LABELS = {
@@ -30,8 +27,19 @@ def get_args():
     return parser.parse_args()
 
 
+def default_dim_rows(df):
+    """Mask that drops fixed+flexible pairs whose flexible side is not at the closest-to-native isect dim (e.g. the 512-dim GigaPath runs made for fig54)."""
+    keep = pd.Series(True, index=df.index)
+    for flex, fixed, flex_dim in [("source", "target", "source_dim"), ("target", "source", "target_dim")]:
+        mixed = df[flex].isin(FLEXIBLE_DIM_MODALITIES) & ~df[fixed].isin(FLEXIBLE_DIM_MODALITIES)
+        expected = df[fixed].map(lambda m: cc.closest_isect_dim(cc.MODALITY_SPECS[m].get("dim") or 0))
+        keep &= ~mixed | (df[flex_dim] == expected)
+    return keep
+
+
 def build_matrix(df, isect_dim, condition):
     df = df[df["condition"] == condition].copy()
+    df = df[default_dim_rows(df)]
     both_flexible = df["source"].isin(FLEXIBLE_DIM_MODALITIES) & df["target"].isin(FLEXIBLE_DIM_MODALITIES)
     df = df[~both_flexible | (df["source_dim"] == isect_dim)]
 
@@ -69,36 +77,7 @@ def native_ba(df, isect_dim, condition, already_filtered=False):
 
 
 def plot_matrix(mat, sd, outfile):
-    order = list(mat.index)
-    n = len(order)
-    fig, ax = plt.subplots(figsize=(7.5, 6.5))
-
-    im = ax.imshow(mat.to_numpy(), cmap="Blues", vmin=np.nanmin(mat.to_numpy()), vmax=np.nanmax(mat.to_numpy()))
-
-    labels = [LABELS[m] for m in order]
-    ax.set_xticks(range(n))
-    ax.set_yticks(range(n))
-    ax.set_xticklabels(labels, rotation=45, ha="right")
-    ax.set_yticklabels(labels)
-    ax.set_xlabel("target")
-    ax.set_ylabel("source")
-    ax.set_title("Cross-modality BA (diagonal, bold: native BA of each modality)")
-
-    vals = mat.to_numpy()
-    mid = 0.5 * (np.nanmin(vals) + np.nanmax(vals))
-    for i in range(n):
-        for j in range(n):
-            v = vals[i, j]
-            if not np.isnan(v):
-                s = sd.to_numpy()[i, j]
-                ax.text(j, i, f"{v:.3f}\n±{s:.3f}", ha="center", va="center", fontsize=5,
-                        fontweight="bold" if i == j else "normal",
-                        color="white" if v > mid else "black")
-
-    fig.colorbar(im, ax=ax, label="mean balanced accuracy")
-    fig.tight_layout()
-    outfile_save(fig, outfile)
-    return fig
+    return plot_heatmaps([(mat, sd, "Source")], make_norm(mat), LABELS, "Target", outfile)
 
 
 def main():

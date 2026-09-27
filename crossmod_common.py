@@ -37,19 +37,24 @@ def closest_isect_dim(native_dim):
     return min(ISECT_DIMS, key=lambda d: (abs(d - native_dim), -d))
 
 
-def resolve_dim_grid(source, target):
+def resolve_dim_grid(source, target, isect_dim=None):
     """(source_dim, target_dim) combos to run for a pair. Both fixed-dim:
     single combo at native dims. One fixed: flexible side uses the isect dim
-    closest to the fixed side. Both flexible: sweep all 7 shared isect dims
-    at matched dims; picking a "best dim" is left to downstream analysis."""
+    closest to the fixed side, or isect_dim if given. Both flexible: sweep all
+    7 shared isect dims at matched dims (or just isect_dim if given); picking
+    a "best dim" is left to downstream analysis."""
+    if isect_dim is not None and isect_dim not in ISECT_DIMS:
+        raise ValueError(f"isect_dim must be one of {ISECT_DIMS}, got {isect_dim!r}")
     src_fixed, tgt_fixed = is_fixed_dim(source), is_fixed_dim(target)
     if src_fixed and tgt_fixed:
         return [(MODALITY_SPECS[source]["dim"], MODALITY_SPECS[target]["dim"])]
     if src_fixed and not tgt_fixed:
-        return [(MODALITY_SPECS[source]["dim"], closest_isect_dim(MODALITY_SPECS[source]["dim"]))]
+        native = MODALITY_SPECS[source]["dim"]
+        return [(native, isect_dim or closest_isect_dim(native))]
     if tgt_fixed and not src_fixed:
-        return [(closest_isect_dim(MODALITY_SPECS[target]["dim"]), MODALITY_SPECS[target]["dim"])]
-    return [(d, d) for d in ISECT_DIMS]
+        native = MODALITY_SPECS[target]["dim"]
+        return [(isect_dim or closest_isect_dim(native), native)]
+    return [(d, d) for d in ISECT_DIMS if isect_dim in (None, d)]
 
 
 def is_per_fold(name):
