@@ -24,20 +24,21 @@ def get_args():
     parser.add_argument("-rp", "--repeats", type=int, default=10, help="Number of repeats (anchor sampling).")
     parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 10)) + list(range(100, 1001, 100))), help="List of anchor counts to evaluate, log-scaled (Ex: 10, 20, ..., 100, 200, ..., 1000).")
     parser.add_argument("-sr", "--save_rotation", type=bool, default=False, help="Whether to save the computed rotation matrices in the output JSON (Consumes Memory - Not Reccomended).")
-    parser.add_argument("-se", "--seed", type=int, default=42, help="Random seed for reproducibility of anchor sampling.")
+    parser.add_argument("-se", "--seeds", nargs="+", type=int, default=[42, 123, 456, 789, 101112], help="Seeds to evaluate, seeding anchor sampling and classifiers (Ex: 123 456).")
     parser.add_argument("-o", "--outfile", type=str, default="../results/cross_cohort/transformation_alignment_learning_curve.json", help="Path to JSON file to write output to with 'transformation' to be replaced with transformation direction.")
     parser.add_argument("--pancancer", action="store_true", help="Use pan-cancer TCGA model (tcga.rna_tumor) instead of BRCA-only (tcga.brca.rna_tumor, default).")
     return parser.parse_args()
 
-def fit_cv_classifiers(x, y):
-    '''Fits 10-fold RandomForest classifiers on (x, y). Fold splits are by index position (random_state=fold_idx),
-    so raw and embedded classifiers built from the same sample set hold out the same samples per fold.
+def fit_cv_classifiers(x, y, seed):
+    '''Fits RandomForest classifiers on (x, y) over 10 stratified 80/20 splits. Splits are by index position (random_state=fold_idx,
+    independent of seed), so raw and embedded classifiers built from the same sample set hold out the same samples per split,
+    and splits are identical across seeds. Each RandomForest is seeded by seed + split index.
     Returns (cls_array, benchmark_ba).'''
     cls_array = []
     holdout_ba = []
     for fold_idx in range(10):
-        xtrain, xtest, ytrain, ytest = train_test_split(x, y, test_size=0.2, random_state=fold_idx)
-        clf = RandomForestClassifier(random_state=fold_idx)
+        xtrain, xtest, ytrain, ytest = train_test_split(x, y, test_size=0.2, stratify=y, random_state=fold_idx)
+        clf = RandomForestClassifier(random_state=int(seed + fold_idx))
         clf.fit(xtrain, ytrain)
         cls_array.append(clf)
         holdout_ba.append(balanced_accuracy_score(ytest, clf.predict(xtest)))
@@ -55,123 +56,133 @@ def run_joint_anchor_experiment(dims,
                                 tcgaSubtypes,
                                 mbSubtypes,
                                 tcga_model_prefix,
+                                seeds,
                                 args):
 
     outpaths = {direction: args.outfile.replace("transformation", direction) for direction in ["tcga_to_meta", "meta_to_tcga"]}
     results = {direction: {} for direction in ["tcga_to_meta", "meta_to_tcga"]}
-    embedded_ceiling = {direction: {} for direction in ["tcga_to_meta", "meta_to_tcga"]}
+    seed_benchmark_ba = {direction: {} for direction in ["tcga_to_meta", "meta_to_tcga"]} # {direction: {seed: raw holdout BA}}
+    embedded_ceiling = {direction: {} for direction in ["tcga_to_meta", "meta_to_tcga"]} # {direction: {dim: {seed: embedded holdout BA}}}
     docs = {}
 
-    print("Training raw-expression classifiers with 10-fold cross-validation...")
-    tcga_cls_raw, tcga_benchmark_ba = fit_cv_classifiers(tcgaDF.loc[tcgaSamples], tcgaSubtypes[tcgaSamples])
-    meta_cls_raw, meta_benchmark_ba = fit_cv_classifiers(mbDF.loc[mbSamples], mbSubtypes[mbSamples])
-    raw_benchmark_ba = {"tcga_to_meta": meta_benchmark_ba, "meta_to_tcga": tcga_benchmark_ba} # keyed by direction
-    
-    for dnum, dim in enumerate(dims):
-        print(f"Loading Models for {dim} Latent Dims ({dnum+1}/{len(dims)})")
-        tcgaModel = factory.load(f"{args.models_dir}/{tcga_model_prefix}.{dim}.model", device=device, dtype=dtype).eval()
-        tcgaModel._sampling = False # should be redundant now... 
-        mbModel = factory.load(f"{args.models_dir}/metabric.rna_tumor.{dim}.model", device=device, dtype=dtype).eval()
-        mbModel._sampling = False
-        with torch.no_grad():
-            tcgaTensor = dataframe_tensor(tcgaDF, device=device, dtype=dtype)
-            mbTensor = dataframe_tensor(mbDF, device=device, dtype=dtype)
-            tcgaEncoded = tensor_dataframe(tcgaModel.encoder(tcgaTensor)[2], index=tcgaDF.index)
-            mbEncoded = tensor_dataframe(mbModel.encoder(mbTensor)[2], index=mbDF.index)
+    for snum, seed in enumerate(seeds):
+        np.random.seed(int(seed))
 
-        del tcgaTensor, mbTensor #cleanup
+        print(f"Running Experiment for Seed {seed} ({snum+1}/{len(seeds)})")
+        print("Training raw-expression classifiers with 10 stratified 80/20 splits...")
+        tcga_cls_raw, tcga_benchmark_ba = fit_cv_classifiers(tcgaDF.loc[tcgaSamples], tcgaSubtypes[tcgaSamples], seed)
+        meta_cls_raw, meta_benchmark_ba = fit_cv_classifiers(mbDF.loc[mbSamples], mbSubtypes[mbSamples], seed)
+        seed_benchmark_ba["tcga_to_meta"][str(seed)] = meta_benchmark_ba # keyed by direction (target cohort)
+        seed_benchmark_ba["meta_to_tcga"][str(seed)] = tcga_benchmark_ba
 
-        print(f"Training embedded classifiers for {dim} Latent Dims...")
-        tcga_cls_emb, tcga_benchmark_ba_emb = fit_cv_classifiers(tcgaEncoded.loc[tcgaSamples], tcgaSubtypes[tcgaSamples])
-        meta_cls_emb, meta_benchmark_ba_emb = fit_cv_classifiers(mbEncoded.loc[mbSamples], mbSubtypes[mbSamples])
-        for direction in ["tcga_to_meta", "meta_to_tcga"]:
-            if direction == "tcga_to_meta":
-                targetModel = mbModel
-                sourceDF = tcgaDF
-                targetDF = mbDF
-                sourceAlign = alignTCGA
-                targetAlign = alignMB
-                sourceSubtypes = tcgaSubtypes
-                sourceSamples = tcgaSamples
-                fromEncoded = tcgaEncoded
-                toEncoded = mbEncoded
-                cls_raw = meta_cls_raw
-                cls_emb = meta_cls_emb
-                benchmark_ba_emb = meta_benchmark_ba_emb
-            else: # meta_to_tcga
-                targetModel = tcgaModel
-                sourceDF = mbDF
-                targetDF = tcgaDF
-                sourceAlign = alignMB
-                targetAlign = alignTCGA
-                sourceSubtypes = mbSubtypes
-                sourceSamples = mbSamples
-                fromEncoded = mbEncoded
-                toEncoded = tcgaEncoded
-                cls_raw = tcga_cls_raw
-                cls_emb = tcga_cls_emb
-                benchmark_ba_emb = tcga_benchmark_ba_emb
+        for dnum, dim in enumerate(dims):
+            print(f"Loading Models for {dim} Latent Dims ({dnum+1}/{len(dims)})")
+            tcgaModel = factory.load(f"{args.models_dir}/{tcga_model_prefix}.{dim}.model", device=device, dtype=dtype).eval()
+            tcgaModel._sampling = False # should be redundant now...
+            mbModel = factory.load(f"{args.models_dir}/metabric.rna_tumor.{dim}.model", device=device, dtype=dtype).eval()
+            mbModel._sampling = False
+            with torch.no_grad():
+                tcgaTensor = dataframe_tensor(tcgaDF, device=device, dtype=dtype)
+                mbTensor = dataframe_tensor(mbDF, device=device, dtype=dtype)
+                tcgaEncoded = tensor_dataframe(tcgaModel.encoder(tcgaTensor)[2], index=tcgaDF.index)
+                mbEncoded = tensor_dataframe(mbModel.encoder(mbTensor)[2], index=mbDF.index)
 
-            embedded_ceiling[direction][str(dim)] = benchmark_ba_emb
-            anchor_range = [c for c in args.experiment_range if c <= len(sourceAlign)]
-            skipped_range = [c for c in args.experiment_range if c > len(sourceAlign)]
+            del tcgaTensor, mbTensor #cleanup
 
-            if skipped_range: # Easier than forcing a hard error, just skip and keep going.
-                print(f"Skipping anchor counts exceeding the available alignment pool ({len(sourceAlign)} pairs): {skipped_range}")
+            print(f"Training embedded classifiers for {dim} Latent Dims...")
+            tcga_cls_emb, tcga_benchmark_ba_emb = fit_cv_classifiers(tcgaEncoded.loc[tcgaSamples], tcgaSubtypes[tcgaSamples], seed)
+            meta_cls_emb, meta_benchmark_ba_emb = fit_cv_classifiers(mbEncoded.loc[mbSamples], mbSubtypes[mbSamples], seed)
+            for direction in ["tcga_to_meta", "meta_to_tcga"]:
+                if direction == "tcga_to_meta":
+                    targetModel = mbModel
+                    sourceDF = tcgaDF
+                    targetDF = mbDF
+                    sourceAlign = alignTCGA
+                    targetAlign = alignMB
+                    sourceSubtypes = tcgaSubtypes
+                    sourceSamples = tcgaSamples
+                    fromEncoded = tcgaEncoded
+                    toEncoded = mbEncoded
+                    cls_raw = meta_cls_raw
+                    cls_emb = meta_cls_emb
+                    benchmark_ba_emb = meta_benchmark_ba_emb
+                else: # meta_to_tcga
+                    targetModel = tcgaModel
+                    sourceDF = mbDF
+                    targetDF = tcgaDF
+                    sourceAlign = alignMB
+                    targetAlign = alignTCGA
+                    sourceSubtypes = mbSubtypes
+                    sourceSamples = mbSamples
+                    fromEncoded = mbEncoded
+                    toEncoded = tcgaEncoded
+                    cls_raw = tcga_cls_raw
+                    cls_emb = tcga_cls_emb
+                    benchmark_ba_emb = tcga_benchmark_ba_emb
 
-            rows = []
-            print(f"Running anchor sweep for {direction} at {dim} dims...")
-            for count in tqdm(anchor_range):
-                for repeat_idx in range(args.repeats):
-                    c = np.random.choice(len(sourceAlign), count, replace=False)
-                    R, k, x, y, _ = procrustes_scale_centered(fromEncoded.loc[sourceAlign[c]], toEncoded.loc[targetAlign[c]]) # No need for singulars
-                    sourceRotated = ((fromEncoded - x).dot(R)) * k + y
-                    xTestEmbedded = sourceRotated.loc[sourceSamples]
-                    fromRotateTensor = dataframe_tensor(sourceRotated, device=device, dtype=dtype)
-                    transform = tensor_dataframe(targetModel.decoder(fromRotateTensor), index=sourceDF.index, columns=targetDF.columns)
-                    xTestDecoded = transform.loc[sourceSamples]
-                    yTrue = sourceSubtypes[sourceSamples]
-                    for clf_idx in range(10):
-                        yPredEmbedded = cls_emb[clf_idx].predict(xTestEmbedded)
-                        yPredDecoded = cls_raw[clf_idx].predict(xTestDecoded)
-                        rows.append({
-                            "dim": dim,
-                            "num_anchors": count,
-                            "repeat": repeat_idx,
-                            "fold": clf_idx,
-                            "ba": float(balanced_accuracy_score(yTrue, yPredDecoded)),
-                            "ba_embedded": float(balanced_accuracy_score(yTrue, yPredEmbedded)),
-                            "rotation": R.tolist() if args.save_rotation else None})
-                    del fromRotateTensor, transform
+                embedded_ceiling[direction].setdefault(str(dim), {})[str(seed)] = benchmark_ba_emb
+                anchor_range = [c for c in args.experiment_range if c <= len(sourceAlign)]
+                skipped_range = [c for c in args.experiment_range if c > len(sourceAlign)]
 
-            print(f"Running All-Points Ceiling for {direction}...")
-            R, k, x, y, _ = procrustes_scale_centered(fromEncoded.loc[sourceAlign], toEncoded.loc[targetAlign])
-            fromRotateTensor = dataframe_tensor(((fromEncoded - x).dot(R)) * k + y, device=device, dtype=dtype)
-            transform = tensor_dataframe(targetModel.decoder(fromRotateTensor), index=sourceDF.index, columns=targetDF.columns)
-            rows.append({
-                "dim": dim,
-                "num_anchors": "all",
-                "repeat": None,
-                "fold": None,
-                "ba": None,
-                "ba_embedded": None,
-                "rmsd": float(common.rmsd(transform.loc[sourceAlign].values, targetDF.loc[targetAlign].values))}) #"rotation": R.tolist() if args.save_rotation else None}) # Not used anywhere...
-            del fromRotateTensor, transform # Cleanup
-            results[direction][str(dim)] = {"no-seed": rows}
-            print(f"Completed Dimension {dim} for {direction}, Saving Results...")
+                if skipped_range: # Easier than forcing a hard error, just skip and keep going.
+                    print(f"Skipping anchor counts exceeding the available alignment pool ({len(sourceAlign)} pairs): {skipped_range}")
 
-            try:
-                doc = {
-                    "description": "Metabric alignment learning curves from increasing number of anchor points (10-fold classifiers), scoring both the full decoded transform and the no-decode embedded transform.",
-                    "source": "metabric_alignment_learning_curve_joint",
-                    "benchmark_ba": raw_benchmark_ba[direction],
-                    "benchmark_ba_embedded": embedded_ceiling[direction],
-                    "data": results[direction]}
-                docs[direction] = doc
-                with open(outpaths[direction], "w") as handle:
-                    json.dump(doc, handle)
-            except Exception as e:
-                print(f"Error writing output {outpaths[direction]}: {e}")
+                rows = []
+                print(f"Running anchor sweep for {direction} at {dim} dims (Seed {seed})...")
+                for count in tqdm(anchor_range):
+                    for repeat_idx in range(args.repeats):
+                        c = np.random.choice(len(sourceAlign), count, replace=False)
+                        R, k, x, y, _ = procrustes_scale_centered(fromEncoded.loc[sourceAlign[c]], toEncoded.loc[targetAlign[c]]) # No need for singulars
+                        sourceRotated = ((fromEncoded - x).dot(R)) * k + y
+                        xTestEmbedded = sourceRotated.loc[sourceSamples]
+                        fromRotateTensor = dataframe_tensor(sourceRotated, device=device, dtype=dtype)
+                        transform = tensor_dataframe(targetModel.decoder(fromRotateTensor), index=sourceDF.index, columns=targetDF.columns)
+                        xTestDecoded = transform.loc[sourceSamples]
+                        yTrue = sourceSubtypes[sourceSamples]
+                        for clf_idx in range(10):
+                            yPredEmbedded = cls_emb[clf_idx].predict(xTestEmbedded)
+                            yPredDecoded = cls_raw[clf_idx].predict(xTestDecoded)
+                            rows.append({
+                                "dim": dim,
+                                "seed": seed,
+                                "num_anchors": count,
+                                "repeat": repeat_idx,
+                                "fold": clf_idx,
+                                "ba": float(balanced_accuracy_score(yTrue, yPredDecoded)),
+                                "ba_embedded": float(balanced_accuracy_score(yTrue, yPredEmbedded)),
+                                "rotation": R.tolist() if args.save_rotation else None})
+                        del fromRotateTensor, transform
+
+                print(f"Running All-Points Ceiling for {direction}...")
+                R, k, x, y, _ = procrustes_scale_centered(fromEncoded.loc[sourceAlign], toEncoded.loc[targetAlign])
+                fromRotateTensor = dataframe_tensor(((fromEncoded - x).dot(R)) * k + y, device=device, dtype=dtype)
+                transform = tensor_dataframe(targetModel.decoder(fromRotateTensor), index=sourceDF.index, columns=targetDF.columns)
+                rows.append({
+                    "dim": dim,
+                    "seed": seed,
+                    "num_anchors": "all",
+                    "repeat": None,
+                    "fold": None,
+                    "ba": None,
+                    "ba_embedded": None,
+                    "rmsd": float(common.rmsd(transform.loc[sourceAlign].values, targetDF.loc[targetAlign].values))}) #"rotation": R.tolist() if args.save_rotation else None}) # Not used anywhere...
+                del fromRotateTensor, transform # Cleanup
+                results[direction].setdefault(str(dim), {})[str(seed)] = rows
+                print(f"Completed Dimension {dim} and Seed {seed} for {direction}, Saving Results...")
+
+                try:
+                    doc = {
+                        "description": "Metabric alignment learning curves from increasing number of anchor points (10 stratified 80/20 split classifiers per seed, across seeds), scoring both the full decoded transform and the no-decode embedded transform.",
+                        "source": "metabric_alignment_learning_curve_joint",
+                        "benchmark_ba": float(np.mean(list(seed_benchmark_ba[direction].values()))),
+                        "seed_benchmark_ba": seed_benchmark_ba[direction],
+                        "benchmark_ba_embedded": {dim_str: float(np.mean(list(seed_ba.values()))) for dim_str, seed_ba in embedded_ceiling[direction].items()},
+                        "data": results[direction]}
+                    docs[direction] = doc
+                    with open(outpaths[direction], "w") as handle:
+                        json.dump(doc, handle)
+                except Exception as e:
+                    print(f"Error writing output {outpaths[direction]}: {e}")
 
     for direction in ["tcga_to_meta", "meta_to_tcga"]:
         common.calc_optimal_rmsd(data=docs[direction])
@@ -181,7 +192,6 @@ def __main__():
     os.makedirs(os.path.dirname(args.outfile), exist_ok=True)
     device = get_device()
     dtype = torch.float32
-    np.random.seed(args.seed)
 
     print("Loading Data and Computing Alignment...")
     if args.pancancer:
@@ -213,6 +223,7 @@ def __main__():
         tcgaSubtypes=tcgaSubtypes,
         mbSubtypes=mbSubtypes,
         tcga_model_prefix=tcga_model_prefix,
+        seeds=args.seeds,
         args=args)
 
 if __name__ == "__main__":

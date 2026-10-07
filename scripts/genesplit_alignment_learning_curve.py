@@ -215,7 +215,7 @@ def __main__():
         df1Samples = df1.loc[isect]
         df2Samples = df2.loc[isect]
 
-        print("Training Classifiers per tissue with 10-fold cross-validation...")
+        print("Training Classifiers per tissue with 10 stratified 80/20 splits...")
         clsDict = {}
         testIndicesDict = {}
         trainIndicesDict = {}
@@ -239,6 +239,7 @@ def __main__():
                     tissueSamplesDF2,
                     tissueSubtypes,
                     test_size=0.2,
+                    stratify=tissueSubtypes,
                     random_state=foldIdx) # THIS CANNOT INCLUDE THE OVERALL SEED
 
                 clf = RandomForestClassifier(random_state=int(randSeed + foldIdx))

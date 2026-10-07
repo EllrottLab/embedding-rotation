@@ -19,7 +19,7 @@ def get_args():
     parser.add_argument("-o", "--outfile", type=str, default="../figures/svgs/fig22_accuracy_by_anchor.svg", help="Path to save the figure or None to skip. (Ex: ../figures/svgs/fig22_accuracy_by_anchor.svg).")
     parser.add_argument("-d", "--dim", type=int, default=None, help="Latent dimension to focus plot on (default: None, no highlight).")
     parser.add_argument("-a", "--anchors", type=int, default=None, help="Anchor count to label on the focused dim's curve (requires --dim; default: None, no label).")
-    parser.add_argument("-y", "--ylim", nargs=2, type=float, default=[0.375, 0.75], help="Y-axis limits as two floats, low high (default: 0.375 0.75).")
+    parser.add_argument("-y", "--ylim", nargs=2, type=float, default=[0.375, 0.875], help="Y-axis limits as two floats, low high (default: 0.375 0.75).")
     parser.add_argument("-sj", "--source_jsonpath", type=str, default=None, help="Path to the OTHER direction's learning-curve JSON, used for stats. (default: None, matches gs learning curve).") # THIS IS AWFUL, BUT I CANT THINK OF A BETTER NAME RN
     parser.add_argument("--savestats", action="store_true", help="Save the stats output from prepare_data (default: No Save).")
     parser.add_argument("--title", type=str, default=None, help="Plot title (default: None, no title).")
@@ -67,6 +67,7 @@ def report_lcu_stats(
 
     df, benchmark_ba, benchmark_ba_embedded, seed_benchmark_ba = load_learning_curve(jsonpath)
     mean_ceiling = np.mean(list(seed_benchmark_ba.values())) if seed_benchmark_ba else None
+    mean_ceiling_se = np.std(list(seed_benchmark_ba.values()), ddof=1) / np.sqrt(len(seed_benchmark_ba)) if seed_benchmark_ba else None
     if mean_ceiling is not None: # Ceiling is reported as the mean across seeds, not the max (avoids overstating the native benchmark off a lucky seed)
         benchmark_ba = mean_ceiling
     has_rmsd = "tissue" in df.columns and "rmsd" in df.columns
@@ -82,7 +83,7 @@ def report_lcu_stats(
     print("\n### ALIGNMENT LEARNING CURVE: RMSD/BA BY ANCHOR COUNT, PER LATENT DIM ###")
     print(f"{target_label} native ceiling (reference, not anchor-dependent): {benchmark_ba:.4f}")
     if mean_ceiling is not None:
-        print(f"{target_label} native mean (across {len(seed_benchmark_ba)} seeds, reference, not anchor-dependent): {mean_ceiling:.4f}")
+        print(f"{target_label} native mean (across {len(seed_benchmark_ba)} seeds, reference, not anchor-dependent): {mean_ceiling:.4f} ± {mean_ceiling_se:.4f}")
     print("(mean ± SE across seeds)")
     cols = [("Dim", 8)]
     for a in anchors:
@@ -163,6 +164,8 @@ def report_lcu_stats(
 
         if has_embedded: # No-decode metric, same best_dim, reported alongside (not folded into the table above)
             emb_pair_df = df[(df["num_anchors"] == 400) & (df["dim"] == best_dim)]
+            if "seed" in emb_pair_df.columns:
+                emb_pair_df = emb_pair_df.groupby("seed")[["ba", "ba_embedded"]].mean()
             top_emb_vals = emb_pair_df["ba_embedded"]
             target_emb_ceiling = benchmark_ba_embedded.get(str(best_dim)) if benchmark_ba_embedded else None
             target_emb_ceiling_str = f", {target_label} embedded ceiling: {target_emb_ceiling:.4f}" if target_emb_ceiling is not None else ""
@@ -172,7 +175,7 @@ def report_lcu_stats(
             if target_emb_ceiling is not None:
                 table.loc[table["dim"] == best_dim, "TargetEmbeddedCeiling"] = target_emb_ceiling
 
-            # No Decode vs Full Transform: paired by (repeat, fold) row
+            # No Decode vs Full Transform: paired by seed
             diff_nodecode = (emb_pair_df["ba_embedded"] - emb_pair_df["ba"]).mean()
             t_nodecode, p_nodecode = stats.ttest_rel(emb_pair_df["ba_embedded"], emb_pair_df["ba"])
             print(f"{source_label} No Decode vs {source_label} Full Transform BA@400 ({best_dim} dim): diff={diff_nodecode:+.4f}, t={t_nodecode:.3f}, p={p_nodecode:.3g} (n={len(emb_pair_df)}, paired)")
@@ -265,8 +268,9 @@ def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = Non
 
     for dimi, g in df.groupby('dim'):
         alpha = 0.7 if dim is None else (1.0 if dimi == dim else 0.4) # If dim is provided, we adjust alpha to highlight chosen model
-        line = ax.plot(g['num_anchors'], g['mean'], marker='o', markersize=4, linewidth=1, alpha=alpha, markeredgewidth=0, color=dim_colors[dimi], zorder=3)
-        ax.fill_between(g['num_anchors'], g['mean'] - g['se'], g['mean'] + g['se'], color=line[0].get_color(), alpha=alpha / 3, edgecolor='none', zorder=3)
+        zorder = 4 if dimi == dim else 3 # Draw the highlighted dim on top of the others
+        line = ax.plot(g['num_anchors'], g['mean'], marker='o', markersize=4, linewidth=1, alpha=alpha, markeredgewidth=0, color=dim_colors[dimi], zorder=zorder)
+        ax.fill_between(g['num_anchors'], g['mean'] - g['se'], g['mean'] + g['se'], color=line[0].get_color(), alpha=alpha / 3, edgecolor='none', zorder=zorder)
 
     ceiling_line = None
     if benchmark_ba is not None:
