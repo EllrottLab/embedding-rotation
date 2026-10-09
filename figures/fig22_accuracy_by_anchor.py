@@ -295,15 +295,15 @@ def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = Non
     legend_handles = [blank] + dim_col1 + [blank] + dim_col2 + [blank] + extra_col
     dim_col2_start = 1 + len(dim_col1) + 1
 
-    ax.set_xlabel("Anchors for Procrustes")
+    ax.set_xlabel("Anchors for Alignment")
     ax.set_ylabel("Subtype Recognition (Mean BA)")
     if title is not None:
         ax.set_title(title)
 
     ax.set_axisbelow(True)
-    ax.grid(color="lightgrey")
+    ax.grid(color="lightgrey", alpha=0.5)
     ax.set_xticks(range(200, 1000, 100), minor=True)
-    ax.grid(True, which='minor', axis='x', color='lightgrey', linewidth=0.5)
+    ax.grid(True, which='minor', axis='x', color='lightgrey', alpha=0.5)
     ax.set_ylim(ylim[0], ylim[1]) #0.75 if benchmark_ba is None else max(0.75, benchmark_ba + 0.05).. what?
     ax.set_xscale('log')
     x_min, x_max = df['num_anchors'].min(), df['num_anchors'].max()

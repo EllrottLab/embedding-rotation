@@ -10,7 +10,7 @@ import torch
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import balanced_accuracy_score
 from sklearn.model_selection import StratifiedKFold
-from scipy.stats import ttest_rel
+from scipy.stats import ttest_1samp
 import common
 from embkit import dataframe_tensor, get_device, factory
 from embkit.align import procrustes_scale_centered
@@ -134,16 +134,21 @@ def main():
     print(f"  ba_rotated (all seeds) = {r['ba_rotated_mean']:.4f} ± {r['ba_rotated_std']:.4f} (SD)")
     print(f"  diff                   = {r['diff_mean']:+.4f} ± {r['diff_std']:.4f} (SD)")
 
-    t_stat, p_value = ttest_rel(seed_rows["ba_rotated"], seed_rows["ba_base"])
-    n_pairs = len(seed_rows)
-    print(f"\nPaired t-test (ba_rotated vs. ba_base, n={n_pairs} fold x seed pairs): t = {t_stat:.4f}, p = {p_value:.4g}")
+    # Seeds are the independent replicates, test the per-seed mean diffs
+    test_result = ttest_1samp(per_seed_stats["diff_mean"], 0)
+    t_stat, p_value = test_result.statistic, test_result.pvalue
+    ci_low, ci_high = test_result.confidence_interval(0.95)
+    n_seeds = len(per_seed_stats)
+    print(f"\nOne-sample t-test (per-seed mean diff vs. 0, n={n_seeds} seeds): t = {t_stat:.4f}, p = {p_value:.4g}, "
+          f"95% CI = [{ci_low:+.4f}, {ci_high:+.4f}]")
 
     if args.savestats: # Save relevant stats
         os.makedirs(BASEDIR / "../results/reported_stats", exist_ok=True)
         combined_stats = pd.concat([per_seed_stats, overall_stats], ignore_index=True)
         combined_stats.to_csv(BASEDIR / "../results/reported_stats/seed_alignment_ba_stats.tsv", sep="\t", index=False)
 
-        global_test = pd.DataFrame([{"comparison": "rotated_vs_base", "t": t_stat, "p": p_value, "n": n_pairs}])
+        global_test = pd.DataFrame([{"comparison": "rotated_vs_base", "t": t_stat, "p": p_value, "n": n_seeds,
+                                     "diff_mean": per_seed_stats["diff_mean"].mean(), "ci_low": ci_low, "ci_high": ci_high}])
         global_test.to_csv(BASEDIR / "../results/reported_stats/seed_alignment_ba_global_test.tsv", sep="\t", index=False)
 
 if __name__ == "__main__":

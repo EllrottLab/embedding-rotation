@@ -247,8 +247,8 @@ def create_figure_23(
             ax2.errorbar(x[i] + dodge, y.mean(), yerr=y.std(), fmt="^", color=color_c, markersize=3, capsize=2, linewidth=1.5, zorder=3)
 
         ax2.axhline(y=0, color="black", linestyle="--", linewidth=1.5, alpha=0.8, zorder=1)
-        ax1.set_ylim(0.04, 0.1)
-        ax2.set_ylim(-0.25, 0.15)
+        ax1.set_ylim(0.039, 0.079)
+        ax2.set_ylim(-0.30, 0.10)
 
         boundaries = np.arange(len(tissues) + 1) - 0.5
         for ax in [ax1, ax2]:
@@ -256,7 +256,7 @@ def create_figure_23(
             ax.set_xlim(xlim)
             ax.set_xticks(boundaries, minor=True)
             ax.tick_params(axis="x", which="minor", length=0)
-            ax.grid(axis="x", which="minor", color="lightgrey", linewidth=0.5)
+            ax.grid(axis="x", which="minor", color="lightgrey", alpha=0.5)
 
         ax1.set_ylabel("Transform Error (Mean RMSD)", color=color_a, size=FS_TICK)
         ax1.tick_params(axis="y", labelcolor=color_a)
@@ -288,7 +288,7 @@ def create_figure_23(
         ax3.tick_params(axis="y", length=0)
         ax3.set_xticks(boundaries, minor=True)
         ax3.tick_params(axis="x", which="minor", length=0)
-        ax3.grid(axis="x", which="minor", color="lightgrey", linewidth=0.5)
+        ax3.grid(axis="x", which="minor", color="lightgrey", alpha=0.5)
         ax3.spines["top"].set_visible(False)
         ax2.spines["bottom"].set_visible(True)
         ax3.set_xticks(x)

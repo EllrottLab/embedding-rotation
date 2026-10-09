@@ -140,14 +140,15 @@ def report_qr_stats(results, savestats=False):
             seed_vals = pd.Series(d[f"rotation_{metric}"])
             quantile_val = d[f"quantile_{metric}"]
             rotation_mean = seed_vals.mean()
+            rotation_std = seed_vals.std(ddof=1)
             t_stat, p_val = stats.ttest_1samp(seed_vals, quantile_val)
             pct_increase = (quantile_val / rotation_mean - 1) * 100 if metric == "rmsd" else (rotation_mean / quantile_val - 1) * 100
             rows.append({
                 "direction": direction, "metric": metric.upper(),
-                "rotation_mean": rotation_mean, "quantile": quantile_val,
+                "rotation_mean": rotation_mean, "rotation_std": rotation_std, "quantile": quantile_val,
                 "diff": rotation_mean - quantile_val, "pct_increase": pct_increase,
                 "t": t_stat, "p": p_val,
-                "cohen_d": (rotation_mean - quantile_val) / seed_vals.std(ddof=1),
+                "cohen_d": (rotation_mean - quantile_val) / rotation_std,
                 "n_seeds": len(seed_vals)})
 
     sig_df = pd.DataFrame(rows)
@@ -158,7 +159,7 @@ def report_qr_stats(results, savestats=False):
     print("\n### TCGA <-> METABRIC: PROCRUSTES ROTATION VS. QUANTILE RESCALE ###")
     for _, r in sig_df.iterrows():
         print(f"{r['direction']} {r['metric']} (n={int(r['n_seeds'])} seeds):")
-        print(f"\tRotation mean: {r['rotation_mean']:.4f}, Quantile rescale: {r['quantile']:.4f}, Diff: {r['diff']:+.4f} ({r['pct_increase']:+.2f}%)")
+        print(f"\tRotation: {r['rotation_mean']:.4f} ± {r['rotation_std']:.4f} (SD), Quantile rescale: {r['quantile']:.4f}, Diff: {r['diff']:+.4f} ({r['pct_increase']:+.2f}%)")
         print(f"\tOne-sample t-test (rotation seeds vs. quantile rescale): t={r['t']:.3f}, p={r['p']:.2e}, p_holm={r['p_holm']:.2e}, Cohen's d={r['cohen_d']:.2f}\n")
 
     if savestats:

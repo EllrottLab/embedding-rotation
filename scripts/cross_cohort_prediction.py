@@ -86,15 +86,14 @@ def load_cohort_data(dim, models_dir, device=None, dtype=None, brca=True):
 
 def generate_predictions(direction, data, num_anchors=400):
     """Generate cross-cohort subtype predictions for a given rotation direction.
-
     Returns (pred_df, target_pred_df, stats, embeddings):
       - pred_df: source samples, columns [True, Embedded, Decoded]
           True = source true labels; Embedded = clfEmb(sourceRotated); Decoded = clf(sourceDecoded)
       - target_pred_df: target samples, columns [True, Rotated]
-          True = target true labels; Rotated = clfRotated(targetEncoded)
+          True = target true labels; Rotated = clfSourceEmb(targetRotated) (target rotated into source, score by native source embedding cls)
       - stats: benchmark_ba, benchmark_ba_emb, n_source, n_target,
                source_counts, target_counts, row2_ba, row3_ba
-      - embeddings: {"sourceRotated": ..., "targetEncoded": ...} (subsetted to samples)
+      - embeddings: {"sourceRotated": ..., "targetEncoded": ...}
     """
     device = data["device"]
     dtype = data["dtype"]
@@ -143,9 +142,14 @@ def generate_predictions(direction, data, num_anchors=400):
     clfEmb = RandomForestClassifier(random_state=123)
     clfEmb.fit(targetEncoded.loc[targetSamples], targetSubtypes[targetSamples])
 
+    # Dep This, Unused Everywhere Now
+    clfSourceEmb = RandomForestClassifier(random_state=123)
+    clfSourceEmb.fit(sourceEncoded.loc[sourceSamples], sourceSubtypes[sourceSamples])
+
     np.random.seed(123)
     c = np.random.choice(len(sourceAlign), num_anchors, replace=False)
     R, k, x, y, _ = procrustes_scale_centered(sourceEncoded.loc[sourceAlign[c]], targetEncoded.loc[targetAlign[c]])
+    R2, k2, x2, y2, _ = procrustes_scale_centered(targetEncoded.loc[targetAlign[c]], sourceEncoded.loc[sourceAlign[c]])
 
     with torch.no_grad():
         sourceRotated = ((sourceEncoded - x).dot(R)) * k + y
@@ -153,6 +157,8 @@ def generate_predictions(direction, data, num_anchors=400):
         sourceDecoded = tensor_dataframe(
             targetModel.decoder(sourceRotatedTensor),
             index=sourceDF.index, columns=targetDF.columns)
+
+    targetRotated = ((targetEncoded - x2).dot(R2)) * k2 + y2
 
     xTestDecoded = sourceDecoded.loc[sourceSamples]
     xTestEmbedded = sourceRotated.loc[sourceSamples]
@@ -162,9 +168,7 @@ def generate_predictions(direction, data, num_anchors=400):
     pred_df["Decoded"] = clf.predict(xTestDecoded)
     row2_ba = float(balanced_accuracy_score(pred_df["True"], pred_df["Embedded"]))
 
-    clfRotated = RandomForestClassifier(random_state=123)
-    clfRotated.fit(sourceRotated.loc[sourceSamples], sourceSubtypes[sourceSamples])
-    targetRotPred = clfRotated.predict(targetEncoded.loc[targetSamples])
+    targetRotPred = clfSourceEmb.predict(targetRotated.loc[targetSamples])
     target_pred_df = pd.DataFrame({
         "True": targetSubtypes[targetSamples],
         "Rotated": targetRotPred,

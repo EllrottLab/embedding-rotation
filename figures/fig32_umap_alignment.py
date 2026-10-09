@@ -272,6 +272,12 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
     ax_legend.set_position([box_x0, box_y0, legend_width_in / fig_w, box_h])
     
     outfile_save(fig, outfile)
+
+    # Sankeys from this run's predictions so they match the UMAP. Local import, fig33 imports constants from this module
+    import fig33_transform_prediction_sankey
+    for direction, pred_df in [("meta_to_tcga", pred_mt), ("tcga_to_meta", pred_tm)]:
+        sankey_outfile = os.path.join(os.path.dirname(outfile), f"fig33_transform_{direction}_sankey.svg") if outfile else None
+        fig33_transform_prediction_sankey.create_figure_33(pred_df, outfile=sankey_outfile, transformation=direction, savestats=savestats)
     return fig
 
 def main():

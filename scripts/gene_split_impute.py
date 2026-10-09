@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 
+import pandas as pd
 from embkit import dataframe_tensor, get_device, factory
 from embkit.align import procrustes_scale_centered
 import embkit.models.vae.vae
@@ -10,7 +11,6 @@ sys.path.append(os.path.abspath(".."))
 import common
 import torch
 import numpy as np
-import pandas as pd
 import json
 import argparse
 from scipy import stats

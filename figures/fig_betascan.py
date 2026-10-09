@@ -126,12 +126,8 @@ def plot_betascan(
     ax4 = ax3.twinx()
     ax1.grid(axis="y", color="lightgrey", alpha=0.5, zorder=1)
     trans_ba = blended_transform_factory(ax1.transData, ax2.transData)
-    ba_values = pd.concat([combined["transfer_test_balanced"], combined["test_balanced"]])
-    ba_margin = (ba_values.max() - ba_values.min()) * 0.05
-    ax2.set_ylim(ba_values.min() - ba_margin, ba_values.max() + ba_margin)
-    align_values = rmsd_means["rmsd_2emb_1embrot"]
-    align_margin = (align_values.max() - align_values.min()) * 0.05
-    ax1.set_ylim(align_values.min() - align_margin, align_values.max() + align_margin)
+    ax2.set_ylim(0.39, 0.80)
+    ax1.set_ylim(-0.01, 0.24)
     trans_active = blended_transform_factory(ax3.transData, ax4.transData)
     recon_ylim = (-0.01, 0.29)  # ax3's fixed range, set below; referenced here so ax4's 0 line lines up with it
     recon_zero_frac = -recon_ylim[0] / (recon_ylim[1] - recon_ylim[0])
@@ -156,7 +152,7 @@ def plot_betascan(
         ax1.plot(x, y_ba_ref, color=color_b, alpha=0.1, linewidth=0.5, linestyle="--", transform=trans_ba, zorder=1)
         ax1.scatter(x, y_ba_ref, color=color_b, alpha=0.15, marker="D", s=10, transform=trans_ba, zorder=1)"""
 
-    ax1.plot(x_pos, means.loc[betas, "test_balanced"], color=color_b, linewidth=1.5, linestyle="--",
+    ax1.plot(x_pos, means.loc[betas, "test_balanced"], color=color_b, linewidth=1.5, linestyle="--", alpha=0.8,
              marker="D", markersize=4, markerfacecolor="white", markeredgecolor=color_b, transform=trans_ba, zorder=4, label="Ceiling BA")
     ax1.scatter(x_pos, means.loc[betas, "test_balanced"], facecolors="white", edgecolors=color_b, s=16, marker="D", transform=trans_ba, zorder=4.5)
     ax1.errorbar(x_pos, means.loc[betas, "test_balanced"], yerr=ba_stds["test_balanced"],

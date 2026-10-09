@@ -140,12 +140,12 @@ def create_figure_21(combined,
     ax1.errorbar(dims, means.loc[dims, "transfer_test_balanced"], yerr=stds.loc[dims, "transfer_test_balanced"], fmt="none", ecolor=color_b, elinewidth=1.5, capsize=3, transform=trans_ba, zorder=4)
     if nodecode: # Ceiling classifier is trained directly on that dim's embedding here, so it varies by dim -- plot it as a per-dim curve rather than a flat line
         ceiling_by_dim = combined.groupby("dim")["test_balanced"].agg(["mean", "std"])
-        ax1.plot(dims, ceiling_by_dim.loc[dims, "mean"], color=color_b, linewidth=1.5, linestyle="--",
+        ax1.plot(dims, ceiling_by_dim.loc[dims, "mean"], color=color_b, linewidth=1.5, linestyle="--", alpha=0.8,
                  marker="D", markersize=4, markerfacecolor="white", markeredgecolor=color_b, transform=trans_ba, zorder=2, label="Ceiling BA")
         ax1.scatter(dims, ceiling_by_dim.loc[dims, "mean"], facecolors="white", edgecolors=color_b, s=16, marker="D", transform=trans_ba, zorder=2.5)
         ax1.errorbar(dims, ceiling_by_dim.loc[dims, "mean"], yerr=ceiling_by_dim.loc[dims, "std"], fmt="none", ecolor=color_b, elinewidth=1.5, capsize=3, transform=trans_ba, zorder=2)
     else: # Decode ceiling is a raw-expression classifier, independent of latent dim, so one pooled value across dims is valid
-        ax1.plot([0, 1], [combined["test_balanced"].mean()] * 2, color=color_b, linewidth=1.5, linestyle="--", label='Ceiling BA', transform=trans_ba_line, zorder=2)
+        ax1.plot([0, 1], [combined["test_balanced"].mean()] * 2, color=color_b, linewidth=1.5, linestyle="--", alpha=0.8, label='Ceiling BA', transform=trans_ba_line, zorder=2)
     ax1.set_ylim(0.04, 0.2)
     ax2.set_ylim(0.4, 0.8)
     ax1.set_xlabel("Model Latent Dimensions")
@@ -162,7 +162,7 @@ def create_figure_21(combined,
         ax1.set_ylabel("Transform Error (RMSD)", color=color_a)
         ax1.set_title(title if title is not None else "Full Transform")
         floor_by_dim = combined.groupby("dim")["rmsd_2raw_2embdec"].agg(["mean", "std"])
-        ax1.plot(dims, floor_by_dim.loc[dims, "mean"], color=color_a, linewidth=1.5, linestyle="--",
+        ax1.plot(dims, floor_by_dim.loc[dims, "mean"], color=color_a, linewidth=1.5, linestyle="--", alpha=0.8,
                  marker="o", markersize=4, markerfacecolor="white", markeredgecolor=color_a, zorder=2, label="Reconstruction Error (Mean RMSD)")
         ax1.scatter(dims, floor_by_dim.loc[dims, "mean"], facecolors="white", edgecolors=color_a, s=16, marker="o", zorder=2.5)
         ax1.errorbar(dims, floor_by_dim.loc[dims, "mean"], yerr=floor_by_dim.loc[dims, "std"], fmt="none", ecolor=color_a, elinewidth=1.5, capsize=3, zorder=2)

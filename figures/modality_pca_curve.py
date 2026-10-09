@@ -58,7 +58,7 @@ def create_figure(df, outfile=None, cutoff=0.8, plot_w=None, plot_h=None, ylabel
     ax.set_xlabel("Principal Component")
     ax.set_ylabel("Cumulative Variance Explained (%)")
     ax.set_axisbelow(True)
-    ax.grid(color="lightgrey")
+    ax.grid(color="lightgrey", alpha=0.5)
     ax.set_ylim(0, 105)
     ax.set_xlim(1 - max_component * 0.02, max_component * 1.02)
     ax.set_position(axes_box)
