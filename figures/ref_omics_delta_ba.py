@@ -9,7 +9,7 @@ import pandas as pd
 from matplotlib.colors import Normalize
 
 import fig53_crossmod_matrix_omics_ba as f53
-from crossmod_heatmap import plot_heatmaps
+from crossmod_heatmap import omics_labels, plot_heatmaps
 
 DELTA_LABEL = "\u0394 Subtype Recognition (Mean BA)"
 
@@ -45,7 +45,7 @@ def main():
         print(f"\nwrote {len(pair)} rows -> {args.table}")
 
     norm = Normalize(vmin=np.nanmin(mat.to_numpy()), vmax=0.0)
-    plot_heatmaps([(mat, sd, "Source")], norm, f53.LABELS, "Target", args.outfile, cbar_label=DELTA_LABEL)
+    plot_heatmaps([(mat, sd, "Source")], norm, (omics_labels(args.isect_dim) | f53.FIXED_LABELS), "Target", args.outfile, cbar_label=DELTA_LABEL)
 
 
 if __name__ == "__main__":

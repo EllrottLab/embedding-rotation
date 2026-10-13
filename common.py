@@ -4,6 +4,7 @@ Helper functions that are used by multiple notebooks
 """
 
 import os
+import re
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
@@ -489,8 +490,10 @@ def calc_optimal_rmsd(jsonpath: str = "../results/gene_split/tcga_genesplit_alig
 
     return per_dim_rmsd
 
-def outfile_save(fig, outfile, dpi = 300, bbox_inches = "tight"):
-    '''For all figures, creates dir if necessary, then saves to outfile.svg if passed.'''
+def outfile_save(fig, outfile, dpi = 300, bbox_inches = "tight", scale = 1.0):
+    '''For all figures, creates dir if necessary, then saves to outfile.svg if passed.
+    scale shrinks/grows the saved SVG's declared width/height while leaving its viewBox
+    alone, uniformly rescaling everything (text, lines, geometry) at render time.'''
     if outfile is not None:
         if not outfile.endswith(".svg"):
             outfile += ".svg"
@@ -503,6 +506,16 @@ def outfile_save(fig, outfile, dpi = 300, bbox_inches = "tight"):
             fig.savefig(outfile, dpi=dpi, bbox_inches=bbox_inches, format="svg")
         else:
             fig.write_image(outfile, format="svg")
+
+        if scale != 1.0:
+            with open(outfile) as f:
+                svg = f.read()
+            def _scale_attr(m):
+                return f'{m.group(1)}="{float(m.group(2)) * scale:.4f}{m.group(3)}"'
+            svg = re.sub(r'(width|height)="([\d.]+)(pt)?"', _scale_attr, svg, count=2)
+            with open(outfile, "w") as f:
+                f.write(svg)
+
         print(f"Saved Figure as {outfile}")
 
 def pad_canvas_for_legend(fig, base_w, base_h, pad_in=0.05):

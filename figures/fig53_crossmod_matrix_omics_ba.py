@@ -7,10 +7,10 @@ import os
 import numpy as np
 import pandas as pd
 
-from crossmod_heatmap import plot_heatmaps, shared_norm
+from crossmod_heatmap import omics_labels, plot_heatmaps, shared_norm
 
 MODALITY_ORDER = ["rna", "meth", "rppa", "bf93m"]
-LABELS = {"rna": "RNA", "meth": "Meth", "rppa": "RPPA", "bf93m": "BF-93M"}
+FIXED_LABELS = {"bf93m": "BF-93M"}
 
 
 def get_args():
@@ -52,8 +52,8 @@ def build_tables(df, condition, isect_dim):
     return mat, sd, pair, native
 
 
-def plot_matrix(mat, sd, outfile, match_size=False):
-    return plot_heatmaps([(mat, sd, "Source")], shared_norm(mat), LABELS, "Target", outfile, match_size=match_size)
+def plot_matrix(mat, sd, labels, outfile, match_size=False):
+    return plot_heatmaps([(mat, sd, "Source")], shared_norm(mat), labels, "Target", outfile, match_size=match_size)
 
 
 def main():
@@ -71,7 +71,8 @@ def main():
         pair.to_csv(args.table, index=False)
         print(f"\nwrote {len(pair)} rows -> {args.table}")
 
-    plot_matrix(mat, sd, args.outfile, args.match_size)
+    labels = omics_labels(args.isect_dim) | FIXED_LABELS
+    plot_matrix(mat, sd, labels, args.outfile, args.match_size)
 
 
 if __name__ == "__main__":

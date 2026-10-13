@@ -1,0 +1,9 @@
+bf37m bf127m
+bf50m bf37m
+bf93m gigapath
+gigapath bf37m
+gigapath bf50m
+gigapath_attn bf147m
+meth rna
+meth rppa
+rppa rna

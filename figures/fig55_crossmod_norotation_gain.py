@@ -13,10 +13,10 @@ from matplotlib.patches import Patch
 
 sys.path.append(os.path.abspath(".."))
 from common import outfile_save, pad_canvas_for_legend, get_plot_options, set_ylabel_margin
-from crossmod_heatmap import BA_LABEL
+from crossmod_heatmap import BA_LABEL, omics_labels
 
 MODALITY_ORDER = ["rna", "meth", "rppa", "bf93m"]
-LABELS = {"rna": "RNA", "meth": "Meth", "rppa": "RPPA", "bf93m": "BF-93M"}
+FIXED_LABELS = {"bf93m": "BF-93M"}
 COLOR_ROT = "#1f77b4"
 COLOR_NOROT = "#b0b0b0"
 
@@ -53,7 +53,7 @@ def build_tables(df, condition, isect_dim):
     return pair
 
 
-def plot_gain(pair, outfile, plot_w=None, plot_h=None):
+def plot_gain(pair, labels, outfile, plot_w=None, plot_h=None):
     opts = get_plot_options()
     plot_w = plot_w if plot_w is not None else opts["fullwidth"]
     plot_h = plot_h if plot_h is not None else 2.5
@@ -78,12 +78,12 @@ def plot_gain(pair, outfile, plot_w=None, plot_h=None):
             ax.bar(x + bar_w / 2, r["rotation_ba"], bar_w, color=COLOR_ROT, zorder=3)
             ax.errorbar(x + bar_w / 2, r["rotation_ba"], yerr=r["rotation_ba_sd"], fmt="none", ecolor="black", elinewidth=1, capsize=2, zorder=4)
             tick_pos.append(x)
-            tick_lab.append(LABELS[source])
+            tick_lab.append(labels[source])
             x += 1.0
         end = x - 1.0
         native = lookup.loc[(sources[0], target), "native_ba"]
         ax.hlines(native, start - 0.5, end + 0.5, color="black", linewidth=1.5, linestyle="--", alpha=0.5, zorder=1)
-        ax.text((start + end) / 2, 1.0, f"To {LABELS[target]}", transform=ax.get_xaxis_transform(), ha="center", va="bottom", fontsize=plt.rcParams["axes.titlesize"])
+        ax.text((start + end) / 2, 1.0, f"To {labels[target]}", transform=ax.get_xaxis_transform(), ha="center", va="bottom", fontsize=plt.rcParams["axes.titlesize"])
         group_edges.append(end + 0.5 + group_gap / 2)
         x += group_gap
 
@@ -91,7 +91,7 @@ def plot_gain(pair, outfile, plot_w=None, plot_h=None):
         ax.axvline(edge, color="lightgrey", linewidth=0.5, zorder=0)
 
     ax.set_xticks(tick_pos)
-    ax.set_xticklabels(tick_lab, rotation=90, ha="center")
+    ax.set_xticklabels(tick_lab, rotation=45, ha="right", rotation_mode="anchor")
     ax.set_xlim(-0.75, tick_pos[-1] + 0.75)
     ax.set_ylim(0, pair[["rotation_ba", "native_ba"]].to_numpy().max() * 1.1)
     ax.set_xlabel("Source")
@@ -126,7 +126,8 @@ def main():
         pair.to_csv(args.table, index=False)
         print(f"\nwrote {len(pair)} rows -> {args.table}")
 
-    plot_gain(pair, args.outfile)
+    labels = omics_labels(args.isect_dim) | FIXED_LABELS
+    plot_gain(pair, labels, args.outfile)
 
 
 if __name__ == "__main__":

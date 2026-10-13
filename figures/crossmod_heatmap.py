@@ -9,7 +9,7 @@ from matplotlib.colors import Normalize
 from matplotlib.transforms import blended_transform_factory, offset_copy
 
 sys.path.append(os.path.abspath(".."))
-from common import outfile_save
+from common import outfile_save, pad_canvas_for_legend
 
 CMAP = colormaps["Blues"]
 CELL_IN = 0.6
@@ -19,6 +19,12 @@ BA_LABEL = "Subtype Recognition (Mean BA)"
 BA_RANGE = (0.29, 0.72)
 MATCH_AXES_IN = 5 * CELL_IN
 MATCH_MARGINS_IN = (0.86, 0.97, 0.16, 0.86)
+AE_MODALITIES = ["rna", "meth", "rppa"]
+
+
+def omics_labels(dim):
+    """{MOD}-AE-{dim} names for the three VAE-isect modalities at the given shared dim."""
+    return {m: f"{m.upper()}-AE-{dim}" for m in AE_MODALITIES}
 
 
 def make_norm(*mats):
@@ -116,23 +122,40 @@ def plot_heatmaps(panels, norm, labels, xlabel, outfile, gap_in=0.3, match_size=
     return fig
 
 
-def plot_heatmap_row(panels, norm, labels, outfile, gap_in=0.95):
-    """panels: list of (mat, sd) square matrices drawn left to right at MATCH_AXES_IN, each with its own tick labels and one shared colorbar on the right."""
+def plot_heatmap_row(panels, norm, labels, outfile, gap_in=0.95, xtick_rotation=90):
     margin_l, margin_r, margin_t, margin_b = MATCH_MARGINS_IN
-    fig_w = margin_l + len(panels) * MATCH_AXES_IN + (len(panels) - 1) * gap_in + margin_r
+    n = len(panels)
+    lefts = [margin_l + i * (MATCH_AXES_IN + gap_in) for i in range(n)]
+    fig_w = lefts[-1] + MATCH_AXES_IN + margin_r
     fig_h = margin_t + MATCH_AXES_IN + margin_b
     fig = plt.figure(figsize=(fig_w, fig_h))
 
     axes = []
-    x_left = margin_l
-    for mat, sd in panels:
-        ax = fig.add_axes([x_left / fig_w, margin_b / fig_h, MATCH_AXES_IN / fig_w, MATCH_AXES_IN / fig_h])
-        draw_matrix(ax, mat, sd, norm, labels, show_xticklabels=True)
+    for i, (mat, sd) in enumerate(panels):
+        ax = fig.add_axes([lefts[i] / fig_w, margin_b / fig_h, MATCH_AXES_IN / fig_w, MATCH_AXES_IN / fig_h])
+        draw_matrix(ax, mat, sd, norm, labels, show_xticklabels=True, xtick_rotation=xtick_rotation)
         ax.set_ylabel("Source")
         ax.set_xlabel("Target")
         axes.append(ax)
-        x_left += MATCH_AXES_IN + gap_in
+
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    extra, running = [0.0] * n, 0.0
+    for i in range(1, n):
+        bbox_in = axes[i].get_tightbbox(renderer).transformed(fig.dpi_scale_trans.inverted())
+        extra[i] = max(0.0, lefts[i] - bbox_in.x0 - gap_in + 0.05)
+    for i in range(n):
+        running += extra[i]
+        lefts[i] += running
+
+    if running > 0:
+        fig_w = lefts[-1] + MATCH_AXES_IN + margin_r
+        fig.set_size_inches(fig_w, fig_h)
+        for i, ax in enumerate(axes):
+            ax.set_position([lefts[i] / fig_w, margin_b / fig_h, MATCH_AXES_IN / fig_w, MATCH_AXES_IN / fig_h])
+        fig.canvas.draw()
 
     add_colorbar(fig, axes[-1], axes[-1], norm)
+    pad_canvas_for_legend(fig, fig_w, fig_h)
     outfile_save(fig, outfile, bbox_inches=None)
     return fig

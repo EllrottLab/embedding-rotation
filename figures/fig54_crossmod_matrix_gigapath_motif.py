@@ -7,12 +7,12 @@ import os
 import numpy as np
 import pandas as pd
 
-from crossmod_heatmap import plot_heatmaps, shared_norm
+from crossmod_heatmap import omics_labels, plot_heatmaps, shared_norm
 
 ALL_MODALITIES = ["rna", "meth", "rppa", "bf93m", "gigapath", "gigapath_attn"]
 WSI_MODALITIES = ["gigapath", "gigapath_attn"]
 FLEXIBLE_DIM_MODALITIES = {"rna", "meth", "rppa"}
-LABELS = {"rna": "RNA", "meth": "Meth", "rppa": "RPPA", "bf93m": "BF-93M", "gigapath": "GigaPath", "gigapath_attn": "GigaPath-attn"}
+FIXED_LABELS = {"bf93m": "BF-93M", "gigapath": "GigaPath", "gigapath_attn": "GigaPath-attn"}
 
 
 def get_args():
@@ -71,10 +71,10 @@ def build_tables(df, condition, isect_dim):
     return mat_out, sd_out, mat_in, sd_in, pair, native
 
 
-def plot_motif(mat_out, sd_out, mat_in, sd_in, outfile):
+def plot_motif(mat_out, sd_out, mat_in, sd_in, labels, outfile):
     norm = shared_norm(mat_out, mat_in)
     panels = [(mat_out, sd_out, "Source (WSI)"), (mat_in, sd_in, "Target (WSI)")]
-    return plot_heatmaps(panels, norm, LABELS, "Other Modality", outfile, xtick_rotation=45, xlabel_pad=1)
+    return plot_heatmaps(panels, norm, labels, "Other Modality", outfile, xtick_rotation=45, xlabel_pad=1)
 
 
 def main():
@@ -94,7 +94,8 @@ def main():
         pair.to_csv(args.table, index=False)
         print(f"\nwrote {len(pair)} rows -> {args.table}")
 
-    plot_motif(mat_out, sd_out, mat_in, sd_in, args.outfile)
+    labels = omics_labels(args.isect_dim) | FIXED_LABELS
+    plot_motif(mat_out, sd_out, mat_in, sd_in, labels, args.outfile)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,12 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import torch
+from embkit import dataframe_tensor, get_device
 from embkit.align import procrustes_scale
+from embkit.factory import Layer, LayerList
+from embkit.models.ffnn import FFNN
+from embkit.optimize import fit as fit_ffnn
 
 sys.path.append(os.path.abspath(".."))
 import common
@@ -29,6 +34,7 @@ def get_args():
     parser.add_argument("--condition", type=str, default="procrustes_scale", help="Recorded in the output table. The _centered sibling script passes 'procrustes_centered'.")
     parser.add_argument("--isect-dim", type=int, default=None, help="Use this shared dim for RNA/Meth/RPPA instead of the default (sweep all dims for RNA/Meth/RPPA pairs, closest-to-native for pairs with a fixed-dim modality).")
     parser.add_argument("--no-rotation", action="store_true", help="Baseline: score the unrotated (zero-padded) source directly, recorded as condition 'no_rotation'.")
+    parser.add_argument("--ffnn", choices=["anchors", "full_pool"], default=None, help="Baseline: train a direct source->target FFNN per fold instead of Procrustes. Same architecture/optimizer as Figure_4_crossmod_ffnn.py's embedded-space FFNN (5120/1024 hidden, Adam lr=1e-3, 100 epochs). 'anchors' trains on the same --anchors-capped sample used for the Procrustes fit (condition 'ffnn'); 'full_pool' trains on the fold's entire training pool (condition 'ffnn_full_pool').")
     return parser.parse_args()
 
 
@@ -36,8 +42,29 @@ def rotate(source_vals, R, k):
     return source_vals.dot(R) * k
 
 
+FFNN_HIDDEN = [5120, 1024]  # matches Figure_4_crossmod_ffnn.py's embedded_layers
+FFNN_EPOCHS = 100
+FFNN_DEVICE = get_device()
+
+
+def fit_and_apply_ffnn(src, tgt, train_ids, seed):
+    torch.manual_seed(seed)
+    # No activation on the output layer: embeddings are real-valued (~50% negative entries),
+    # unlike Kaden's original MinMax-normalized [0,1] raw-feature targets where ReLU-on-output
+    # was a harmless no-op. Hidden layers keep the default ReLU.
+    model = FFNN(src.shape[1], tgt.shape[1], LayerList([Layer(u) for u in FFNN_HIDDEN] + [Layer(tgt.shape[1], activation=None)]))
+    # Anchor tensors stay on CPU (pinned by the DataLoader) so fit() can move each batch to
+    # FFNN_DEVICE itself; pin_memory can't pin a tensor that's already on the GPU.
+    fit_ffnn(model, dataframe_tensor(src.loc[train_ids], device="cpu"), dataframe_tensor(tgt.loc[train_ids], device="cpu"),
+             epochs=FFNN_EPOCHS, device=FFNN_DEVICE, progress=False)
+    model.eval()
+    with torch.no_grad():
+        pred = model(dataframe_tensor(src, device=FFNN_DEVICE)).cpu().numpy()
+    return pd.DataFrame(pred, index=src.index)
+
+
 def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
-             tcgaTypes, tissueMap_all, master_cohort, master_folds, condition, output_dir, no_rotation=False):
+             tcgaTypes, tissueMap_all, master_cohort, master_folds, condition, output_dir, no_rotation=False, ffnn=None):
     print(f"=== {source} (dim {source_dim}) -> {target} (dim {target_dim}), condition={condition} ===")
     source_table = cc.load_modality_table(source, dim=source_dim, seed=seeds[0], fold=0)
     target_table = cc.load_modality_table(target, dim=target_dim, seed=seeds[0], fold=0)
@@ -105,13 +132,19 @@ def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
             if no_rotation:
                 rotated_frames.append(source_folds[fold_i])
                 continue
+            src, tgt = source_folds[fold_i], target_folds[fold_i]
             pool = train_pool_by_fold[fold_i]
             k_anchors = min(n_anchors, len(pool))
             if k_anchors < n_anchors:
                 print(f"    [warn] fold {fold_i}: only {k_anchors} train samples available (<{n_anchors} requested anchors)")
             anchor_ids = np.random.choice(pool, k_anchors, replace=False)
 
-            src, tgt = source_folds[fold_i], target_folds[fold_i]
+            if ffnn:
+                train_ids = anchor_ids if ffnn == "anchors" else pool
+                print(f"    fold {fold_i}: training FFNN on {len(train_ids)} {ffnn} samples")
+                rotated_frames.append(fit_and_apply_ffnn(src, tgt, train_ids, seed=seed * 1000 + fold_i))
+                continue
+
             R, k, _ = procrustes_scale(src.loc[anchor_ids].to_numpy(), tgt.loc[anchor_ids].to_numpy())
             rotated = rotate(src.to_numpy(), R, k)
             rotated_frames.append(pd.DataFrame(rotated, index=src.index))
@@ -148,11 +181,14 @@ def main():
     master_cohort = cc.load_modality_table("rna", dim=64).index
     master_folds = cc.build_master_folds(tcgaTypes, tissueMap_all, master_cohort, args.seeds, n_splits=args.n_splits)
 
-    condition = "no_rotation" if args.no_rotation else args.condition
+    if args.no_rotation and args.ffnn:
+        raise SystemExit("--no-rotation and --ffnn are mutually exclusive")
+    ffnn_condition = {"anchors": "ffnn", "full_pool": "ffnn_full_pool"}.get(args.ffnn)
+    condition = "no_rotation" if args.no_rotation else ffnn_condition if args.ffnn else args.condition
     for source_dim, target_dim in cc.resolve_dim_grid(args.source, args.target, args.isect_dim):
         run_pair(args.source, args.target, source_dim, target_dim, args.seeds,
                   args.anchors, args.n_splits, tcgaTypes, tissueMap_all,
-                  master_cohort, master_folds, condition, args.output_dir, args.no_rotation)
+                  master_cohort, master_folds, condition, args.output_dir, args.no_rotation, args.ffnn)
 
 
 if __name__ == "__main__":

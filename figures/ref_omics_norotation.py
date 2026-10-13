@@ -9,7 +9,7 @@ from matplotlib.colors import Normalize
 
 import fig53_crossmod_matrix_omics_ba as f53
 import ref_bulkformer_norotation as ref
-from crossmod_heatmap import BA_RANGE, plot_heatmaps
+from crossmod_heatmap import BA_RANGE, omics_labels, plot_heatmaps
 
 
 def get_args():
@@ -38,7 +38,7 @@ def main():
         pair.to_csv(args.table, index=False)
         print(f"\nwrote {len(pair)} rows -> {args.table}")
 
-    plot_heatmaps([(mat, sd, "Source")], Normalize(*BA_RANGE, clip=True), f53.LABELS, "Target", args.outfile)
+    plot_heatmaps([(mat, sd, "Source")], Normalize(*BA_RANGE, clip=True), (omics_labels(args.isect_dim) | f53.FIXED_LABELS), "Target", args.outfile)
 
 
 if __name__ == "__main__":

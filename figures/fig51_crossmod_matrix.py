@@ -6,14 +6,11 @@ import argparse
 import numpy as np
 import pandas as pd
 
-from crossmod_heatmap import make_norm, plot_heatmaps
+from crossmod_heatmap import make_norm, omics_labels, plot_heatmaps
 import crossmod_common as cc
 
-MODALITY_ORDER = ["rna", "meth", "rppa", "bf37m", "bf50m", "bf93m", "bf127m", "bf147m", "gigapath", "gigapath_attn"]
-LABELS = {
-    "rna": "RNA", "meth": "Meth", "rppa": "RPPA",
-    "bf37m": "BF-37M", "bf50m": "BF-50M", "bf93m": "BF-93M",
-    "bf127m": "BF-127M", "bf147m": "BF-147M", "gigapath": "GigaPath", "gigapath_attn": "GigaPath-attn"}
+MODALITY_ORDER = ["rna", "meth", "rppa", "bf93m", "gigapath", "gigapath_attn"]
+FIXED_LABELS = {"bf93m": "BF-93M", "gigapath": "GigaPath", "gigapath_attn": "GigaPath-attn"}
 FLEXIBLE_DIM_MODALITIES = {"rna", "meth", "rppa"}
 GIGAPATH_FAMILY = {"gigapath", "gigapath_attn"}
 
@@ -38,7 +35,7 @@ def default_dim_rows(df):
 
 
 def build_matrix(df, isect_dim, condition):
-    df = df[df["condition"] == condition].copy()
+    df = df[(df["condition"] == condition) & df["source"].isin(MODALITY_ORDER) & df["target"].isin(MODALITY_ORDER)].copy()
     df = df[default_dim_rows(df)]
     both_flexible = df["source"].isin(FLEXIBLE_DIM_MODALITIES) & df["target"].isin(FLEXIBLE_DIM_MODALITIES)
     df = df[~both_flexible | (df["source_dim"] == isect_dim)]
@@ -76,15 +73,16 @@ def native_ba(df, isect_dim, condition, already_filtered=False):
     return per_seed.groupby("target").agg(["mean", "std"])
 
 
-def plot_matrix(mat, sd, outfile):
-    return plot_heatmaps([(mat, sd, "Source")], make_norm(mat), LABELS, "Target", outfile)
+def plot_matrix(mat, sd, labels, outfile):
+    return plot_heatmaps([(mat, sd, "Source")], make_norm(mat), labels, "Target", outfile)
 
 
 def main():
     args = get_args()
     df = pd.read_parquet(args.results)
     mat, sd = build_matrix(df, args.isect_dim, args.condition)
-    plot_matrix(mat, sd, args.outfile)
+    labels = omics_labels(args.isect_dim) | FIXED_LABELS
+    plot_matrix(mat, sd, labels, args.outfile)
 
 
 if __name__ == "__main__":

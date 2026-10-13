@@ -7,7 +7,7 @@ import pandas as pd
 
 import fig52_crossmod_matrix_bulkformer_ba as f52
 import fig53_crossmod_matrix_omics_ba as f53
-from crossmod_heatmap import plot_heatmap_row, shared_norm
+from crossmod_heatmap import omics_labels, plot_heatmap_row, shared_norm
 
 
 def get_args():
@@ -25,9 +25,9 @@ def main():
     mat_omics, sd_omics, _, _ = f53.build_tables(df, args.condition, args.isect_dim)
     mat_bf, sd_bf, _, _ = f52.build_tables(df, args.condition)
 
-    labels = {**f53.LABELS, **f52.LABELS}
+    labels = omics_labels(args.isect_dim) | f53.FIXED_LABELS | f52.LABELS
     norm = shared_norm(mat_omics, mat_bf)
-    plot_heatmap_row([(mat_omics, sd_omics), (mat_bf, sd_bf)], norm, labels, args.outfile)
+    plot_heatmap_row([(mat_bf, sd_bf), (mat_omics, sd_omics)], norm, labels, args.outfile, xtick_rotation=45)
 
 
 if __name__ == "__main__":
