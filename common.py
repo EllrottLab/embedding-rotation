@@ -127,6 +127,8 @@ def set_ylabel_margin(ax, plot_width_in, margin_in=None, side="left"):
 
 def load_tcga_rppa():
     rppa_df = pd.read_csv(BASEDIR + "data/rppa.tsv", sep="\t", index_col=0)
+    if not rppa_df.index.str.match(r"^TCGA-..-....-01").all():
+        raise ValueError("data/rppa.tsv contains non-primary-tumor samples (expected TCGA -01 barcodes only).")
     rppa_df = rppa_df.rename(index=lambda x:x[:12])
     norm = MinMaxScaler()
     norm.fit(rppa_df)
@@ -135,6 +137,8 @@ def load_tcga_rppa():
 
 def load_tcga_meth():
     h5f = H5Reader(BASEDIR + "data/tcga_HM450.hdf5", "hm450")
+    if not h5f.index.str.match(r"^TCGA-..-....-01").all(): # Index only, before touching the matrix
+        raise ValueError("data/tcga_HM450.hdf5 contains non-primary-tumor samples (expected TCGA -01 barcodes only).")
     mask = get_dataset_nonzero_mask(h5f, 0.05)
     meth_df = pd.DataFrame(
         np.squeeze(np.array(h5f[:]))[:, mask[0]].astype("float32"),

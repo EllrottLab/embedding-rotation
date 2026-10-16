@@ -21,7 +21,18 @@ def get_file(file_id, path):
     if os.path.isfile(path):
         return path
     endpoint = 'data/{}'.format(file_id)
-    req = client.get(URL_BASE + endpoint)
+    failCount = 0
+    while True: # Retry dropped connections / error responses, same pattern as query_gdc
+        try:
+            req = client.get(URL_BASE + endpoint)
+            req.raise_for_status() # Don't save an error response as a data file
+            break
+        except Exception as e:
+            failCount += 1
+            if failCount >= 10:
+                raise
+            print("Connection Issue %s" % (e))
+            time.sleep(10)
     if not os.path.exists( os.path.dirname(path) ):
         os.makedirs(os.path.dirname(path))
     with open(path, 'wb') as out:
@@ -176,6 +187,35 @@ def scrapeCompounds(outdir):
 def scrapeFiles(outfile):
     parameters={}
     parameters['expand'] = ",".join(["cases", "cases.aliquot_ids", "cases.project", "cases.samples.portions.analytes.aliquots", "index_files"])
+    # Only the files scrapeRPPA/scrapeMethylation download (~16k records vs ~1.3M for all of GDC)
+    parameters['filters'] = {
+        "op" : "and",
+        "content":[{
+            "op" : "in",
+            "content": {
+                "field" : "platform",
+                "value":["RPPA", "Illumina Human Methylation 450"]
+            }
+        },{
+            "op" : "in",
+            "content": {
+                "field" : "data_type",
+                "value":["Protein Expression Quantification", "Methylation Beta Value"]
+            }
+        },{
+            "op" : "in",
+            "content" : {
+                "field" : "cases.project.program.name",
+                "value":["TCGA"]
+            }
+        },{
+            "op" : "in",
+            "content" : {
+                "field" : "cases.samples.sample_type",
+                "value":["Primary Tumor"]
+            }
+        }]
+    }
 
     filesOut = open(outfile, "w")
 
@@ -235,6 +275,18 @@ def scrapeRPPA(outdir):
                 "field" : "experimental_strategy",
                 "value":["Reverse Phase Protein Array"]
             }
+        },{
+            "op" : "in",
+            "content" : {
+                "field" : "cases.project.program.name",
+                "value":["TCGA"]
+            }
+        },{
+            "op" : "in",
+            "content" : {
+                "field" : "cases.samples.sample_type",
+                "value":["Primary Tumor"] # Matches tcga-rna-fetch-convert.py
+            }
         }]
     } }
     for row in query_gdc("files", parameters):
@@ -243,6 +295,53 @@ def scrapeRPPA(outdir):
             get_file(row['file_id'], outPath + ".tmp" )
             shutil.move(outPath + ".tmp", outPath)
         #print(row)
+
+def scrapeMethylation(outdir):
+    parameters = { "filters" : {
+        "op" : "and",
+        "content":[{
+            "op" : "in",
+            "content": {
+                "field" : "data_category",
+                "value":["DNA Methylation"]
+            }
+        },{
+            "op" : "in",
+            "content": {
+                "field" : "data_type",
+                "value":["Methylation Beta Value"]
+            }
+        },{
+            "op" : "in",
+            "content": {
+                "field" : "platform",
+                "value":["Illumina Human Methylation 450"]
+            }
+        },{
+            "op" : "in",
+            "content": {
+                "field" : "access",
+                "value":["open"]
+            }
+        },{
+            "op" : "in",
+            "content" : {
+                "field" : "cases.project.program.name",
+                "value":["TCGA"]
+            }
+        },{
+            "op" : "in",
+            "content" : {
+                "field" : "cases.samples.sample_type",
+                "value":["Primary Tumor"] # Matches tcga-rna-fetch-convert.py
+            }
+        }]
+    } }
+    for row in query_gdc("files", parameters):
+        outPath = '{}/{}.tsv'.format(outdir, row['file_id'])
+        if not os.path.exists(outPath):
+            get_file(row['file_id'], outPath + ".tmp" )
+            shutil.move(outPath + ".tmp", outPath)
 
 def scrapeOpenMaf(outdir):
     parameters = { "filters" : {
@@ -322,6 +421,8 @@ if __name__ == "__main__":
         scrapeExpression(args.dest)
     if args.method == "rppa":
         scrapeRPPA(args.dest)
+    if args.method == "methylation":
+        scrapeMethylation(args.dest)
     if args.method == "open-maf":
         scrapeOpenMaf(args.dest)
     if args.method == "controlled-maf":

@@ -43,15 +43,24 @@ for i in file_data:
     if "platform" in i and i["platform"] == "Illumina Human Methylation 450":
         file_table[i['id']] = i['cases'][0]['samples'][0]['portions'][0]['analytes'][0]['aliquots'][0]['submitter_id'][:16]
 
-def name_translate(n):
-    n = os.path.basename(n).replace(".tsv", "")
-    return file_table.get(n,n)
-
-name_list = list( name_translate(i) for i in fileList)
+# keep files with a known barcode, first file per patient (matches tcga-rna-fetch-convert.py and rppa_prep.py)
+keepList = []
+name_list = []
+seen_patients = set()
+for f in fileList:
+    file_id = os.path.basename(f).replace(".tsv", "")
+    if file_id not in file_table:
+        continue
+    name = file_table[file_id]
+    if name[:12] in seen_patients:
+        continue
+    seen_patients.add(name[:12])
+    keepList.append(f)
+    name_list.append(name)
 
 h5f = H5Writer(outFile, GROUP_NAME, index=name_list, columns=probes)
 
-for i, f in tqdm(enumerate(fileList), total=len(fileList)):
+for i, f in tqdm(enumerate(keepList), total=len(keepList)):
     d = pd.read_csv(f, sep="\t", index_col=0, header=None, names=["value"])
     h5f.set_irow(i, d["value"][probes])
 

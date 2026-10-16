@@ -173,7 +173,7 @@ def __main__():
             outpath = args.outfile.replace("transformation", direction)
             pred_df.to_csv(outpath)
 
-            stats["direction"] = transformation
+            stats["direction"] = direction
             results.append(stats)
     else: # SIngle dir
         pred_df, _, stats, _ = generate_predictions(transformation, **kwargs)
@@ -184,10 +184,10 @@ def __main__():
         results.append(stats)
 
     if args.savestats:
-        if not os.path.exists("../stats"):
-            os.makedirs("../stats")
+        if not os.path.exists("../benchmarking_stats"):
+            os.makedirs("../benchmarking_stats")
         stats_df = pd.DataFrame(results)
-        stats_df.to_csv("../stats/cross_modality_prediction_stats.tsv", sep="\t", index=False)
+        stats_df.to_csv("../benchmarking_stats/cross_modality_prediction_stats.tsv", sep="\t", index=False)
 
 if __name__ == "__main__":
     __main__()

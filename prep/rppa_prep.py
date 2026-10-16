@@ -34,6 +34,7 @@ for i in file_data:
     if "platform" in i and i["platform"] == "RPPA":
         file_table[i['id']] = i['submitter_id'][:16]
 
+df = df[ df.index.isin(file_table.keys()) ] # Drop files without a known barcode (otherwise kept under their file ID)
 df = df.rename(index=file_table)
 
 #df = df[ ~df.index.duplicated(keep="first") ]

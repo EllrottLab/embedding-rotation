@@ -266,7 +266,7 @@ def main():
 
         dim_rmsd_data = pd.concat(dim_rmsd_data, ignore_index=True)
         dim_rmsd_data = dim_rmsd_data[['dim', 'seed', 'sample', 'rmsd_rna_from_rppa', 'rmsd_rna_from_meth', 'rmsd_meth_from_rna', 'rmsd_rppa_from_rna', 'rmsd_rppa_from_meth', 'rmsd_meth_from_rppa', 'rmsd_rna_baseline', 'rmsd_rppa_baseline', 'rmsd_meth_baseline', 'rmsd_rppa_from_meth_direct', 'rmsd_meth_from_rppa_direct']]
-        dim_rmsd_data.to_csv(BASEDIR / f"{args.output_dir}/tcga_genesplit_rmsd.{dim}.tsv", sep="\t", index=False)
+        dim_rmsd_data.to_csv(BASEDIR / f"{args.output_dir}/crossmod_rmsd.{dim}.tsv", sep="\t", index=False)
 
         # Full Transforms
         with open(BASEDIR / f"{args.output_dir}/meth_to_rppa.{dim}.json", "wt") as handle:
