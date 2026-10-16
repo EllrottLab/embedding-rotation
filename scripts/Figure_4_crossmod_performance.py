@@ -175,6 +175,7 @@ def main():
                 rna_meth_rot_f = (torch.matmul(rna_embedded - x_rna_meth_f, torch.tensor(R_rna_meth_f, dtype=dtype).to(device)) * torch.tensor(k_rna_meth_f, dtype=dtype).to(device)) + y_rna_meth_f
                 rppa_rna_rot_f = (torch.matmul(rppa_embedded - x_rppa_rna_f, torch.tensor(R_rppa_rna_f, dtype=dtype).to(device)) * torch.tensor(k_rppa_rna_f, dtype=dtype).to(device)) + y_rppa_rna_f
                 rna_rppa_rot_f = (torch.matmul(rna_embedded - x_rna_rppa_f, torch.tensor(R_rna_rppa_f, dtype=dtype).to(device)) * torch.tensor(k_rna_rppa_f, dtype=dtype).to(device)) + y_rna_rppa_f
+                #This is not problematic 2-hop. Hop fit on source data. Depreciate?
                 meth_rppa_rot_f = (torch.matmul(meth_rna_rot_f - x_rna_rppa_f, torch.tensor(R_rna_rppa_f, dtype=dtype).to(device)) * torch.tensor(k_rna_rppa_f, dtype=dtype).to(device)) + y_rna_rppa_f # RNA Intermediate
                 rppa_meth_rot_f = (torch.matmul(rppa_rna_rot_f - x_rna_meth_f, torch.tensor(R_rna_meth_f, dtype=dtype).to(device)) * torch.tensor(k_rna_meth_f, dtype=dtype).to(device)) + y_rna_meth_f
                 rppa_meth_rot_direct_f = (torch.matmul(rppa_embedded - x_rppa_meth_direct_f, torch.tensor(R_rppa_meth_direct_f, dtype=dtype).to(device)) * torch.tensor(k_rppa_meth_direct_f, dtype=dtype).to(device)) + y_rppa_meth_direct_f

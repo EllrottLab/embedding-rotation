@@ -90,6 +90,7 @@ def generate_predictions(direction,
     anchor_pool = isect.difference(held_out)
     anchor_samples = np.random.choice(anchor_pool, num_anchors, replace=False)
     R_to_rna, k_to_rna, x_to_rna, y_to_rna, _ = procrustes_scale_centered(sourceEmbDF.loc[anchor_samples], rna_embedded.loc[anchor_samples])
+    #This is not problematic 2-hop. Hop fit on source data. Depreciate?
     R_from_rna, k_from_rna, x_from_rna, y_from_rna, _ = procrustes_scale_centered(rna_embedded.loc[anchor_samples], targetDF_emb.loc[anchor_samples])
 
     with torch.no_grad():

@@ -67,6 +67,13 @@ def run_anchor_experiment(model1,
             pool = pool.union(trainIndicesDict[tissue][fold_i])
         train_pool_by_fold.append(pool)
 
+    test_pool_by_fold = [] # RMSD scored on each split's held-out test samples, matching BA and the FFNN learning curve
+    for fold_i in range(n_folds):
+        pool = pd.Index([])
+        for tissue in tissues:
+            pool = pool.union(testIndicesDict[tissue][fold_i])
+        test_pool_by_fold.append(pool)
+
     warningPrinted = False
     for count in tqdm(experiment_range):
         for _ in range(repeats):
@@ -118,7 +125,7 @@ def run_anchor_experiment(model1,
                     "num_anchors": count,
                     "fold": clfIdx,
                     "ba": None,
-                    "rmsd": float(common.rmsd(df2.loc[df1.index].values, model1ToDF2.values)),
+                    "rmsd": float(common.rmsd(df2.loc[test_pool_by_fold[clfIdx]].values, model1ToDF2.loc[test_pool_by_fold[clfIdx]].values)),
                     "rotation": R.tolist() if save_rotation else None})
 
                 del model1RotateTensor, model1ToDF2
@@ -177,7 +184,7 @@ def run_anchor_experiment(model1,
             "num_anchors": "all_holdout",
             "fold": clfIdx,
             "ba": None,
-            "rmsd": float(common.rmsd(df2.loc[all_samples].values, model1ToDF2.loc[all_samples].values)),
+            "rmsd": float(common.rmsd(df2.loc[test_pool_by_fold[clfIdx]].values, model1ToDF2.loc[test_pool_by_fold[clfIdx]].values)),
             "rotation": R.tolist() if save_rotation else None})
         del model1RotateTensor, model1ToDF2
 
