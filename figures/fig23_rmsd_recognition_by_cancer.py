@@ -258,20 +258,20 @@ def create_figure_23(
             ax.tick_params(axis="x", which="minor", length=0)
             ax.grid(axis="x", which="minor", color="lightgrey", alpha=0.5)
 
-        ax1.set_ylabel("Transform Error (Mean RMSD)", color=color_a, size=FS_TICK)
+        ax1.set_ylabel("Transform Error (RMSD)", color=color_a, size=FS_TICK)
         ax1.tick_params(axis="y", labelcolor=color_a)
         ax1.yaxis.set_major_locator(MaxNLocator(prune="lower"))
-        ax2.set_ylabel("Δ Subtype Recognition (Mean BA)", color="black", size=FS_TICK)
+        ax2.set_ylabel("Δ Subtype Recognition (BA)", color="black", size=FS_TICK)
         ax2.tick_params(axis="y", labelcolor="black")
         set_ylabel_margin(ax1, PLOT_W, side="left")
         set_ylabel_margin(ax2, PLOT_W, side="left")
         ax2.yaxis.set_major_locator(MaxNLocator(prune="upper"))
 
         series_handles = [
-            Line2D([0], [0], color=color_b, marker="D", markersize=5, linewidth=1.5, label="Transform"),
-            Line2D([0], [0], color=color_c, marker="^", markersize=5, linewidth=1.5, label="Reconstruction"),
+            Line2D([0], [0], color=color_b, marker="D", markersize=5, linewidth=1.5, label="Transform (Mean ΔBA)"),
+            Line2D([0], [0], color=color_c, marker="^", markersize=5, linewidth=1.5, label="Reconstruction (Mean ΔBA)"),
             Line2D([0], [0], color=color_a, marker="o", markersize=5, linewidth=1.5, label="Mean RMSD"),
-            Line2D([0], [0], color="black", linestyle="--", linewidth=1.5, label="Mean BA"),
+            Line2D([0], [0], color="black", linestyle="--", linewidth=1.5, label="Native Baseline (Δ = 0)"),
             Line2D([0], [0], color=color_a, linestyle="--", linewidth=1.5, label="Reconstruction Error (Mean RMSD)")]
 
         mean_ba = tissue_ba.mean()
@@ -284,7 +284,7 @@ def create_figure_23(
         ax3.set_xlim(xlim)
         ax3.set_ylim(0, 1)
         ax3.set_yticks([0.5])
-        ax3.set_yticklabels(["Mean BA"], size=FS_TICK)
+        ax3.set_yticklabels(["Native\nBaseline"], size=FS_TICK)
         ax3.tick_params(axis="y", length=0)
         ax3.set_xticks(boundaries, minor=True)
         ax3.tick_params(axis="x", which="minor", length=0)
@@ -294,7 +294,7 @@ def create_figure_23(
         ax3.set_xticks(x)
         ax3.set_xticklabels(tissues, size=FS_TICK, rotation=90, ha="center")
         fig.legend(handles=series_handles, bbox_to_anchor=((lefts[0] + rights[0]) / 2, -0.25), loc="upper center",
-                   ncol=5, frameon=True, edgecolor="black", facecolor="white")
+                   ncol=3, frameon=True, edgecolor="black", facecolor="white")
 
         pos_top = ax1.get_position()
         pos_bot = ax3.get_position()

@@ -207,13 +207,13 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
     ax_joint_mt  = add_ax(left_margin + side + COL_GAP_IN + half, efg_y0, half, joint_row_h)
     ax_legend    = add_ax(left_margin + 2 * side + 2 * COL_GAP_IN, efg_y0, side, joint_row_h)  # width shrunk to content below
 
-    umap_scatter(ax_mb_true, r_mb_true, mbSubtypes[mbSamples].values,"META", mb_xlim, mb_ylim,ba=stats_tm["benchmark_ba_emb"])
-    umap_scatter(ax_mb_rot, r_mb_rot, pred_tm["Embedded"].values,"TCGA Aligned to META", mb_xlim, mb_ylim,ba=stats_tm["row2_ba"])
+    umap_scatter(ax_mb_true, r_mb_true, mbSubtypes[mbSamples].values,"Metabric", mb_xlim, mb_ylim,ba=stats_tm["benchmark_ba_emb"])
+    umap_scatter(ax_mb_rot, r_mb_rot, pred_tm["Embedded"].values,"TCGA Aligned to Metabric", mb_xlim, mb_ylim,ba=stats_tm["row2_ba"])
 
     umap_scatter(ax_tcga_true, r_tcga_true, tcgaSubtypes[tcgaSamples].values, "TCGA", tcga_xlim, tcga_ylim, ba=stats_mt["benchmark_ba_emb"])
-    umap_scatter(ax_tcga_rot, r_tcga_rot, pred_mt["Embedded"].values, "META Aligned to TCGA", tcga_xlim, tcga_ylim, ba=stats_mt["row2_ba"])
+    umap_scatter(ax_tcga_rot, r_tcga_rot, pred_mt["Embedded"].values, "Metabric Aligned to TCGA", tcga_xlim, tcga_ylim, ba=stats_mt["row2_ba"])
 
-    scatter_cohort(ax_joint_raw, j_raw_coords, j_raw_labels, "TCGA and META Joint", alpha=1.0)
+    scatter_cohort(ax_joint_raw, j_raw_coords, j_raw_labels, "TCGA and Metabric Joint", alpha=1.0)
     scatter_cohort(ax_joint_tm, j_tm_coords, j_tm_labels, None, overlay_order=("METABRIC", "TCGA"))
     scatter_cohort(ax_joint_mt, j_mt_coords, j_mt_labels, None, overlay_order=("TCGA", "METABRIC"))
 
@@ -229,7 +229,7 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
     title_disp_xy = ax_joint_raw.title.get_transform().transform(ax_joint_raw.title.get_position())
     tm_mt_title_y = fig.transFigure.inverted().transform(title_disp_xy)[1]
     tm_mt_left_x = (left_margin + side + COL_GAP_IN) / fig_w
-    fig.text(tm_mt_left_x, tm_mt_title_y, "TCGA and META Aligned", ha="left", va="baseline",
+    fig.text(tm_mt_left_x, tm_mt_title_y, "TCGA and Metabric Aligned", ha="left", va="baseline",
               fontsize=plt.rcParams["axes.titlesize"])
 
     j_raw_labels_arr = np.array(j_raw_labels)
@@ -259,7 +259,7 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
     leg1.get_title().set_fontsize(9)
 
     ax_legend.add_artist(leg1)
-    leg2 = ax_legend.legend([mk(cohort_colors[c]) for c in ["TCGA", "METABRIC"]], ["TCGA", "META"],title="Cohort", loc="upper right", bbox_to_anchor=(1.0, 1.0), ncol=1, columnspacing=0.5, **leg_kwargs)
+    leg2 = ax_legend.legend([mk(cohort_colors[c]) for c in ["TCGA", "METABRIC"]], ["TCGA", "Metabric"],title="Cohort", loc="upper right", bbox_to_anchor=(1.0, 1.0), ncol=1, columnspacing=0.5, **leg_kwargs)
     leg2.get_title().set_fontweight('normal')
     leg2.get_title().set_fontsize(9)
 

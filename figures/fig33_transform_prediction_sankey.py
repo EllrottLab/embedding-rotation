@@ -185,7 +185,7 @@ def create_sankey(df, color_map, outfile=None, font_size=None, height=None, widt
             
     fig.update_layout(annotations=annotations)
 
-    outfile_save(fig, outfile)
+    outfile_save(fig, outfile, fontmatch=True) # plotly font matching
     return fig
 
 SANKEY_CORE_PX = get_plot_options()["thirdwidth"] * 96
@@ -200,8 +200,8 @@ def create_figure_33(df, outfile=None, transformation: str = "meta_to_tcga", sav
 
     canvas_width = SANKEY_CORE_PX + margin["l"] + margin["r"]
     canvas_height = SANKEY_CORE_PX + margin["t"] + margin["b"]
-    source_cohort = "TCGA" if transformation == "tcga_to_meta" else "META"
-    stage_labels = ["Aligned", "Full Transform", f"{source_cohort} (True)"]
+    source_cohort = "TCGA" if transformation == "tcga_to_meta" else "Metabric"
+    stage_labels = ["Aligned", "Full Transform", f"{source_cohort}"]
     df = df[["Embedded", "Decoded", "True"]]
 
     if savestats:

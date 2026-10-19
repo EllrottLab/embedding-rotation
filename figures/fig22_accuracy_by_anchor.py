@@ -274,7 +274,7 @@ def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = Non
 
     ceiling_line = None
     if benchmark_ba is not None:
-        ceiling_line = ax.axhline(y=benchmark_ba, color="black", linewidth=1.5, linestyle="--", alpha=0.5, zorder=1, label="Ceiling BA")
+        ceiling_line = ax.axhline(y=benchmark_ba, color="black", linewidth=1.5, linestyle="--", alpha=0.5, zorder=1, label="Native Baseline (Mean BA)")
 
     anchor_line = None
     if anchors is not None:
@@ -296,7 +296,7 @@ def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = Non
     dim_col2_start = 1 + len(dim_col1) + 1
 
     ax.set_xlabel("Anchors for Alignment")
-    ax.set_ylabel("Subtype Recognition (Mean BA)")
+    ax.set_ylabel("Subtype Recognition (BA)")
     if title is not None:
         ax.set_title(title)
 

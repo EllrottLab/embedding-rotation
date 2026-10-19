@@ -81,7 +81,7 @@ def load_metabric_rna():
     return metabricNormDF
 
 def load_metabric_subtypes():
-    mbClinical = pd.read_csv(BASEDIR + "data/brca_metabric/data_clinical_patient.txt", sep="\t", index_col=0)[5:]
+    mbClinical = pd.read_csv(BASEDIR + "data/brca_metabric/data_clinical_patient.txt", sep="\t", index_col=0, skiprows=[1, 2, 3, 4])
     mbSubtypes = mbClinical["Pam50 + Claudin-low subtype"].dropna()
     # remove subtypes not in TCGA
     mbSubtypes = mbSubtypes[ ~mbSubtypes.isin([ "claudin-low", "Normal", "NC" ])]
@@ -471,8 +471,9 @@ def calc_optimal_rmsd(jsonpath: str = "../results/gene_split/tcga_genesplit_alig
 
     return per_dim_rmsd
 
-def outfile_save(fig, outfile, dpi = 300, bbox_inches = "tight"):
-    '''For all figures, creates dir if necessary, then saves to outfile.svg if passed.'''
+def outfile_save(fig, outfile, dpi = 300, bbox_inches = "tight", fontmatch = False):
+    '''For all figures, creates dir if necessary, then saves to outfile.svg if passed.
+        - fontmatch: Re-renders the SVG through cairo, matching plotly font to matplotlib.'''
     if outfile is not None:
         if not outfile.endswith(".svg"):
             outfile += ".svg"
@@ -485,6 +486,9 @@ def outfile_save(fig, outfile, dpi = 300, bbox_inches = "tight"):
             fig.savefig(outfile, dpi=dpi, bbox_inches=bbox_inches, format="svg")
         else:
             fig.write_image(outfile, format="svg")
+            if fontmatch: # plotly font matching: plotly writes live <text> the viewer re-fonts; paths lock in the Talapas font (Nimbus Sans) matplotlib uses
+                import cairosvg # Local import, only the figure env needs cairosvg
+                cairosvg.svg2svg(url=outfile, write_to=outfile)
         print(f"Saved Figure as {outfile}")
 
 def pad_canvas_for_legend(fig, base_w, base_h, pad_in=0.05):

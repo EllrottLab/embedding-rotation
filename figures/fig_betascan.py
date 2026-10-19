@@ -153,7 +153,7 @@ def plot_betascan(
         ax1.scatter(x, y_ba_ref, color=color_b, alpha=0.15, marker="D", s=10, transform=trans_ba, zorder=1)"""
 
     ax1.plot(x_pos, means.loc[betas, "test_balanced"], color=color_b, linewidth=1.5, linestyle="--", alpha=0.8,
-             marker="D", markersize=4, markerfacecolor="white", markeredgecolor=color_b, transform=trans_ba, zorder=4, label="Ceiling BA")
+             marker="D", markersize=4, markerfacecolor="white", markeredgecolor=color_b, transform=trans_ba, zorder=4, label="Embedded Baseline (Mean BA)")
     ax1.scatter(x_pos, means.loc[betas, "test_balanced"], facecolors="white", edgecolors=color_b, s=16, marker="D", transform=trans_ba, zorder=4.5)
     ax1.errorbar(x_pos, means.loc[betas, "test_balanced"], yerr=ba_stds["test_balanced"],
                  fmt="none", ecolor=color_b, elinewidth=1.5, capsize=3, transform=trans_ba, zorder=4)
@@ -165,13 +165,13 @@ def plot_betascan(
                  fmt="none", ecolor=color_b, elinewidth=1.5, capsize=3, transform=trans_ba, zorder=5)
 
     ax1.plot(x_pos, rmsd_means["rmsd_2emb_1embrot"], color=color_a, linewidth=1.5,
-             marker="o", markersize=4, zorder=6, label="Mean RMSD")
+             marker="o", markersize=4, zorder=6, label="Mean RMSD (Align.)")
     ax1.scatter(x_pos, rmsd_means["rmsd_2emb_1embrot"], color=color_a, s=16, marker="o", zorder=6)
     ax1.errorbar(x_pos, rmsd_means["rmsd_2emb_1embrot"], yerr=rmsd_stds["rmsd_2emb_1embrot"],
                  fmt="none", ecolor=color_a, elinewidth=1.5, capsize=3, zorder=6)
 
     ax1.set_ylabel("  Alignment Error (RMSD)", color=color_a, size=plt.rcParams["xtick.labelsize"])
-    ax2.set_ylabel("Subtype Recognition (Mean BA)", color=color_b, size=plt.rcParams["xtick.labelsize"])
+    ax2.set_ylabel("Subtype Recognition (BA)", color=color_b, size=plt.rcParams["xtick.labelsize"])
     ax1.yaxis.set_major_locator(MultipleLocator(0.05))
     ax2.yaxis.set_major_locator(MultipleLocator(0.05))
     ax1.tick_params(axis="y", labelcolor=color_a)
@@ -186,7 +186,7 @@ def plot_betascan(
         ax3.plot(x, y_recon, color="black", alpha=0.1, linewidth=0.5, zorder=3)
         ax3.scatter(x, y_recon, color="black", alpha=0.15, marker="o", s=10, zorder=3)"""
 
-    ax3.plot(x_pos, rmsd_means["rmsd_2raw_2embdec"], color="black", linewidth=1.5, marker="o", markersize=4, zorder=5, label="Mean RMSD (Reconstruction) ")
+    ax3.plot(x_pos, rmsd_means["rmsd_2raw_2embdec"], color="black", linewidth=1.5, marker="o", markersize=4, zorder=5, label="Mean RMSD (Recon.)")
     ax3.scatter(x_pos, rmsd_means["rmsd_2raw_2embdec"], color="black", s=16, marker="o", zorder=5)
     ax3.errorbar(x_pos, rmsd_means["rmsd_2raw_2embdec"], yerr=rmsd_stds["rmsd_2raw_2embdec"], fmt="none", ecolor="black", elinewidth=1.5, capsize=3, zorder=5)
     ax3.plot(x_pos, means.loc[betas, "units_active"], color=color_c, linewidth=1.5, marker="s", markersize=4, zorder=6, label="Mean Active Units", transform=trans_active)

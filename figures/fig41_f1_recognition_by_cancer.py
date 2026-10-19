@@ -111,7 +111,7 @@ def create_block(fig, delta_df, baseline_ba, direction_label, tissues, proj_anch
     ax_delta.tick_params(axis="x", which="minor", length=0)
     ax_delta.tick_params(axis="x", which="major", labelbottom=False, length=0)
     ax_delta.grid(axis="x", which="minor", color="lightgrey", alpha=0.5)
-    ax_delta.set_ylabel("Δ Subtype Recognition\n(Mean BA)", color="black", size=FS_TICK)
+    ax_delta.set_ylabel("Δ Subtype Recognition (BA)", color="black", size=FS_TICK)
     ax_delta.tick_params(axis="y", labelsize=FS_TICK)
     ax_delta.yaxis.set_major_locator(MaxNLocator(prune="upper"))
     set_ylabel_margin(ax_delta, width * fig.get_size_inches()[0], side="left")
@@ -126,7 +126,7 @@ def create_block(fig, delta_df, baseline_ba, direction_label, tissues, proj_anch
     ax_base.set_xlim(xlim)
     ax_base.set_ylim(0, 1)
     ax_base.set_yticks([0.5])
-    ax_base.set_yticklabels(["Mean BA"], size=FS_TICK)
+    ax_base.set_yticklabels(["Native\nBaseline"], size=FS_TICK)
     ax_base.tick_params(axis="y", length=0)
     ax_base.set_xticks(boundaries, minor=True)
     ax_base.tick_params(axis="x", which="minor", length=0)
@@ -214,9 +214,9 @@ def create_figure_41(
             axes_delta.append(ax_delta)
 
         series_handles = [
-            Line2D([0], [0], color=color_proj, marker="D", markersize=5, linewidth=1.5, label=f"Rotation (n={proj_anchors})"),
-            Line2D([0], [0], color=color_nn, marker="^", markersize=5, linewidth=1.5, label=f"FFNN (n={nn_anchors})"),
-            Line2D([0], [0], color="black", linestyle="--", linewidth=1.5, label="Mean BA")]
+            Line2D([0], [0], color=color_proj, marker="D", markersize=5, linewidth=1.5, label=f"Rotation (Mean ΔBA, n={proj_anchors})"),
+            Line2D([0], [0], color=color_nn, marker="^", markersize=5, linewidth=1.5, label=f"FFNN (Mean ΔBA, n={nn_anchors})"),
+            Line2D([0], [0], color="black", linestyle="--", linewidth=1.5, label="Native Baseline (Δ = 0)")]
 
         fig.legend(handles=series_handles, bbox_to_anchor=(left + width / 2, -0.15), loc="upper center",
                    ncol=3, frameon=True, edgecolor="black", facecolor="white")
