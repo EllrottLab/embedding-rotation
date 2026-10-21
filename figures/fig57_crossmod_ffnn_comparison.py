@@ -13,14 +13,15 @@ from matplotlib.patches import Patch
 
 sys.path.append(os.path.abspath(".."))
 from common import outfile_save, pad_canvas_for_legend, get_plot_options, set_ylabel_margin
-from crossmod_heatmap import BA_LABEL, omics_labels
+from crossmod_heatmap import omics_labels
 
 MODALITY_ORDER = ["rna", "meth", "rppa", "bf93m"]
+BA_LABEL = "Subtype Recognition (BA)"
 FIXED_LABELS = {"bf93m": "BF-93M"}
 CONDITIONS = ["ffnn_full_pool", "ffnn", "procrustes_centered"]
 COLORS = {"ffnn": "#f669b3", "ffnn_full_pool": "#f669b3", "procrustes_centered": "#1f77b4"}
-HATCHES = {"ffnn": None, "ffnn_full_pool": "///", "procrustes_centered": None}
-COND_LABELS = {"ffnn": "FFNN (400 anchors)", "ffnn_full_pool": "FFNN (full pool)", "procrustes_centered": "Procrustes (400 anchors)"}
+HATCHES = {"ffnn": "///", "ffnn_full_pool": None, "procrustes_centered": None}
+COND_LABELS = {"ffnn": "FFNN (n=400)", "ffnn_full_pool": "FFNN (full pool)", "procrustes_centered": "Rotation (n=400)"}
 
 
 def get_args():
@@ -102,11 +103,11 @@ def plot_comparison(pair, labels, outfile, plot_w=None, plot_h=None, scale=1.0):
     set_ylabel_margin(ax, plot_w, side="left")
 
     handles = [Patch(facecolor=COLORS[c], hatch=HATCHES[c], edgecolor="black", linewidth=0.5, label=COND_LABELS[c]) for c in CONDITIONS]
-    handles.append(Line2D([0], [0], color="black", linewidth=1.5, linestyle="--", alpha=0.5, label="Native BA"))
+    handles.append(Line2D([0], [0], color="black", linewidth=1.5, linestyle="--", alpha=0.5, label="Native Baseline"))
     fig.canvas.draw()
     xlabel_bottom = ax.transAxes.inverted().transform(ax.xaxis.label.get_window_extent())[0, 1]
     fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.0, xlabel_bottom - 0.04), bbox_transform=ax.transAxes,
-               ncol=4, frameon=True, edgecolor="black", facecolor="white", borderaxespad=0)
+               ncol=4, frameon=True, edgecolor="black", facecolor="white", borderaxespad=0, title="Mean BA:")
     pad_canvas_for_legend(fig, base_w, base_h)
     outfile_save(fig, outfile, bbox_inches=None, scale=scale)
     return fig
@@ -114,8 +115,8 @@ def plot_comparison(pair, labels, outfile, plot_w=None, plot_h=None, scale=1.0):
 
 def plot_comparison_vertical(pair, labels, outfile, plot_w=None, plot_h=None, scale=1.0):
     opts = get_plot_options()
-    plot_w = plot_w if plot_w is not None else 2.5
-    plot_h = plot_h if plot_h is not None else opts["fullwidth"]
+    plot_w = plot_w if plot_w is not None else 2.5 * 0.95
+    plot_h = plot_h if plot_h is not None else 4.311
     margin = opts["ylabel_margin"]
     base_w, base_h = margin + plot_w, plot_h
     axes_box = (margin / base_w, 0.0, plot_w / base_w, 1.0)
@@ -156,17 +157,18 @@ def plot_comparison_vertical(pair, labels, outfile, plot_w=None, plot_h=None, sc
     ax.set_xlim(0, xmax * 1.1)
     ax.set_ylabel("Source")
     ax.set_xlabel(BA_LABEL)
+    ax.set_title("No Decode Transform")
     ax.set_axisbelow(True)
     ax.grid(axis="x", color="lightgrey", alpha=0.5)
     ax.set_position(axes_box)
     set_ylabel_margin(ax, plot_w, margin_in=1.0, side="left")
 
     handles = [Patch(facecolor=COLORS[c], hatch=HATCHES[c], edgecolor="black", linewidth=0.5, label=COND_LABELS[c]) for c in CONDITIONS]
-    handles.append(Line2D([0], [0], color="black", linewidth=1.5, linestyle="--", alpha=0.5, label="Native BA"))
+    handles.append(Line2D([0], [0], color="black", linewidth=1.5, linestyle="--", alpha=0.5, label="Native Baseline"))
     fig.canvas.draw()
     xlabel_bottom = ax.transAxes.inverted().transform(ax.xaxis.label.get_window_extent())[0, 1]
     fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.0, xlabel_bottom - 0.04), bbox_transform=ax.transAxes,
-               ncol=2, frameon=True, edgecolor="black", facecolor="white", borderaxespad=0)
+               ncol=2, frameon=True, edgecolor="black", facecolor="white", borderaxespad=0, title="Mean BA:")
     pad_canvas_for_legend(fig, base_w, base_h)
     outfile_save(fig, outfile, bbox_inches=None, scale=scale)
     return fig
