@@ -138,13 +138,13 @@ def create_figure_21(combined,
     ax1.scatter(dims, means.loc[dims, "transfer_test_balanced"], color=color_b, s=16, marker="D", transform=trans_ba, zorder=4, label="Mean BA")
     ax1.errorbar(dims, means.loc[dims, rmsd_option], yerr=stds.loc[dims, rmsd_option], fmt="none", ecolor=color_a, elinewidth=1.5, capsize=3, zorder=4)
     ax1.errorbar(dims, means.loc[dims, "transfer_test_balanced"], yerr=stds.loc[dims, "transfer_test_balanced"], fmt="none", ecolor=color_b, elinewidth=1.5, capsize=3, transform=trans_ba, zorder=4)
-    if nodecode: # Ceiling classifier is trained directly on that dim's embedding here, so it varies by dim -- plot it as a per-dim curve rather than a flat line
+    if nodecode: #curve rather than line
         ceiling_by_dim = combined.groupby("dim")["test_balanced"].agg(["mean", "std"])
         ax1.plot(dims, ceiling_by_dim.loc[dims, "mean"], color=color_b, linewidth=1.5, linestyle="--", alpha=0.8,
                  marker="D", markersize=4, markerfacecolor="white", markeredgecolor=color_b, transform=trans_ba, zorder=2, label="Embedded/Native Baseline (Mean BA)")
         ax1.scatter(dims, ceiling_by_dim.loc[dims, "mean"], facecolors="white", edgecolors=color_b, s=16, marker="D", transform=trans_ba, zorder=2.5)
         ax1.errorbar(dims, ceiling_by_dim.loc[dims, "mean"], yerr=ceiling_by_dim.loc[dims, "std"], fmt="none", ecolor=color_b, elinewidth=1.5, capsize=3, transform=trans_ba, zorder=2)
-    else: # Decode ceiling is a raw-expression classifier, independent of latent dim, so one pooled value across dims is valid
+    else: # one pooled value
         ax1.plot([0, 1], [combined["test_balanced"].mean()] * 2, color=color_b, linewidth=1.5, linestyle="--", alpha=0.8, label='Embedded/Native Baseline (Mean BA)', transform=trans_ba_line, zorder=2)
     ax1.set_ylim(0.04, 0.2)
     ax2.set_ylim(0.4, 0.8)
@@ -206,11 +206,13 @@ def report_fnd_stats(dims = [64, 128, 256, 512, 768, 1024, 1280],
     merged["diff_ratio"] = merged["ratio_nodecode"] - merged["ratio_decode"]
 
     n = len(merged)
-    t_ba, p_ba = stats.ttest_rel(merged["transfer_test_balanced_nodecode"], merged["transfer_test_balanced_decode"])
-    t_ratio, p_ratio = stats.ttest_rel(merged["ratio_nodecode"], merged["ratio_decode"])
     wins = int((merged["diff_ba"] > 0).sum())
 
-    # Decode ceiling is a raw-expression classifier independent of dim, so collapse to one value per seed first.
+    seed_means = merged.groupby("seed")[["transfer_test_balanced_nodecode", "transfer_test_balanced_decode", "ratio_nodecode", "ratio_decode", "diff_ba", "diff_ratio"]].mean()
+    n_seeds = len(seed_means)
+    t_ba, p_ba = stats.ttest_rel(seed_means["transfer_test_balanced_nodecode"], seed_means["transfer_test_balanced_decode"])
+    t_ratio, p_ratio = stats.ttest_rel(seed_means["ratio_nodecode"], seed_means["ratio_decode"])
+
     ceiling_decode_by_seed = merged.groupby("seed")["test_balanced_decode"].mean()
     ceiling_decode_mean, ceiling_decode_std = ceiling_decode_by_seed.mean(), ceiling_decode_by_seed.std(ddof=1)
     ceiling_nodecode_by_dim = merged.groupby("dim")["test_balanced_nodecode"].agg(["mean", "std"])
@@ -221,7 +223,7 @@ def report_fnd_stats(dims = [64, 128, 256, 512, 768, 1024, 1280],
     print(f"Decode native ceiling (dim-independent): {ceiling_decode_mean:.4f} ± {ceiling_decode_std:.4f} (SD, n=5 seeds)")
     for d, r in ceiling_nodecode_by_dim.iterrows():
         print(f"Nodecode native ceiling, dim={d}: {r['mean']:.4f} ± {r['std']:.4f} (SD, n=5 seeds)")
-    print(f"Ceiling-normalized ratio (transfer_test_balanced / test_balanced), nodecode - decode: {merged['diff_ratio'].mean():.4f} ± {merged['diff_ratio'].std(ddof=1) / np.sqrt(n):.4f} (SE), paired t({n-1})={t_ratio:.2f}, p={p_ratio:.3g}")
+    print(f"Ceiling-normalized ratio (transfer_test_balanced / test_balanced), nodecode - decode (seed means across dims, n={n_seeds} seeds): {seed_means['diff_ratio'].mean():.4f} ± {seed_means['diff_ratio'].sem():.4f} (SE), paired t({n_seeds-1})={t_ratio:.2f}, p={p_ratio:.3g}")
 
     dim_results = {}
     for d, g in merged.groupby("dim"):
@@ -242,7 +244,7 @@ def report_fnd_stats(dims = [64, 128, 256, 512, 768, 1024, 1280],
     print()
     for d, r in dim_results.items():
         print(f"dim={d} (n={r['n_seeds']} seeds): ΔBA (nodecode - decode) = {r['mean_diff_ba']:+.4f} ± {r['se_diff_ba']:.4f} (SE), paired t={r['t']:.2f}, p={r['p']:.3g}, p_holm={r['p_holm']:.3g}")
-    print(f"\nPooled average ΔBA across all dims (n={n} dim x seed combos): {merged['diff_ba'].mean():+.4f} ± {merged['diff_ba'].std(ddof=1) / np.sqrt(n):.4f} (SE), paired t({n-1})={t_ba:.2f}, p={p_ba:.3g}")
+    print(f"\nAverage ΔBA across all dims (seed means across dims, n={n_seeds} seeds): {seed_means['diff_ba'].mean():+.4f} ± {seed_means['diff_ba'].sem():.4f} (SE), paired t({n_seeds-1})={t_ba:.2f}, p={p_ba:.3g}")
 
     if savestats:
         os.makedirs("../results/reported_stats", exist_ok=True)
@@ -250,9 +252,9 @@ def report_fnd_stats(dims = [64, 128, 256, 512, 768, 1024, 1280],
         dim_table.index.name = "dim"
         dim_table.to_csv("../results/reported_stats/fig21_decode_vs_nodecode_by_dim.tsv", sep="\t")
         pooled = pd.DataFrame([{
-            "n": n,
-            "diff_ba_mean": merged["diff_ba"].mean(), "diff_ba_se": merged["diff_ba"].std(ddof=1) / np.sqrt(n), "t_ba": t_ba, "p_ba": p_ba,
-            "diff_ratio_mean": merged["diff_ratio"].mean(), "diff_ratio_se": merged["diff_ratio"].std(ddof=1) / np.sqrt(n), "t_ratio": t_ratio, "p_ratio": p_ratio,
+            "n": n_seeds,
+            "diff_ba_mean": seed_means["diff_ba"].mean(), "diff_ba_se": seed_means["diff_ba"].sem(), "t_ba": t_ba, "p_ba": p_ba,
+            "diff_ratio_mean": seed_means["diff_ratio"].mean(), "diff_ratio_se": seed_means["diff_ratio"].sem(), "t_ratio": t_ratio, "p_ratio": p_ratio,
             "wins": wins,
             "ceiling_decode_mean": ceiling_decode_mean, "ceiling_decode_std": ceiling_decode_std}])
         pooled.to_csv("../results/reported_stats/fig21_decode_vs_nodecode_pooled.tsv", sep="\t", index=False)

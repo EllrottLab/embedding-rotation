@@ -139,8 +139,9 @@ def main():
     t_stat, p_value = test_result.statistic, test_result.pvalue
     ci_low, ci_high = test_result.confidence_interval(0.95)
     n_seeds = len(per_seed_stats)
+    diff_se = per_seed_stats["diff_mean"].sem() # Tested difference, SEM across per-seed mean diffs
     print(f"\nOne-sample t-test (per-seed mean diff vs. 0, n={n_seeds} seeds): t = {t_stat:.4f}, p = {p_value:.4g}, "
-          f"95% CI = [{ci_low:+.4f}, {ci_high:+.4f}]")
+          f"95% CI = [{ci_low:+.4f}, {ci_high:+.4f}], diff = {per_seed_stats['diff_mean'].mean():+.4f} ± {diff_se:.4f} (SEM)")
 
     if args.savestats: # Save relevant stats
         os.makedirs(BASEDIR / "../results/reported_stats", exist_ok=True)
@@ -148,7 +149,7 @@ def main():
         combined_stats.to_csv(BASEDIR / "../results/reported_stats/seed_alignment_ba_stats.tsv", sep="\t", index=False)
 
         global_test = pd.DataFrame([{"comparison": "rotated_vs_base", "t": t_stat, "p": p_value, "n": n_seeds,
-                                     "diff_mean": per_seed_stats["diff_mean"].mean(), "ci_low": ci_low, "ci_high": ci_high}])
+                                     "diff_mean": per_seed_stats["diff_mean"].mean(), "diff_se": diff_se, "ci_low": ci_low, "ci_high": ci_high}])
         global_test.to_csv(BASEDIR / "../results/reported_stats/seed_alignment_ba_global_test.tsv", sep="\t", index=False)
 
 if __name__ == "__main__":

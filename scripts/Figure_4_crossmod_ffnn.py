@@ -25,7 +25,7 @@ def get_args():
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
     parser.add_argument("-s", "--seeds", nargs="+", type=int, default=[42,123,456,789,101112], help="List of random seeds for reproducibility of anchor sampling and RF training.")  # Matches gene_split - we are splitting data on a single dataset
     parser.add_argument("-rp", "--repeats", type=int, default=10, help="Number of repeats (anchor sampling).")  # Matches repeats from cross-cohort and gene_split
-    parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 10)) + list(range(100, 1001, 100)) + list(range(2000, 4001, 1000)) + [4903]), help="List of anchor counts to evaluate, log-scaled (Ex: 10, 20, ..., 100, 200, ..., 1000, 2000, 3000, 4000, 4903). 4903 is the full per-fold training pool size (80% split across 26 cancers) -- the max anchors/samples the 10-fold CV split can support.")
+    parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 10)) + list(range(100, 1001, 100)) + list(range(2000, 4001, 1000))), help="List of anchor counts to evaluate, log-scaled (Ex: 10, 20, ..., 100, 200, ..., 1000, 2000, 3000, 4000). The full per-fold training pool size (80% split across 26 cancers) is always appended as the final count, and counts above it are dropped.")
     parser.add_argument("-o", "--output_dir", type=str, default="../results/cross_modality/", help="Directory to save results (default: ../results).")
     return parser.parse_args()
 
@@ -196,8 +196,12 @@ def main():
                 pool = pool.union(train_indices[c][fold_idx])
             train_pool_by_fold.append(pool)
 
+        full_pool = min(len(pool) for pool in train_pool_by_fold) # Max anchors/samples the 10-fold split supports (equal across folds)
+        anchor_range = [a for a in args.experiment_range if a < full_pool] + [full_pool]
+        print(f"Full per-fold training pool: {full_pool} samples (final anchor count)")
+
         print("Running Anchor Experiment...")
-        for anchors in args.experiment_range:
+        for anchors in anchor_range:
             for repeat_idx in range(args.repeats): # Repeats, matching cross-cohort and gene_split
                 for fold_idx in range(10):
                     anchor_samples = np.random.choice(train_pool_by_fold[fold_idx], anchors, replace = False) # Save Anchors

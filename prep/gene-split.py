@@ -30,7 +30,10 @@ def split_columns(columns, seed=None, overlap=0):
 
 	shared = gene_columns[:n_shared]
 	genes_set1 = shared + gene_columns[n_shared:n_shared + n_unique]
-	genes_set2 = shared + gene_columns[n_shared + n_unique:n_shared + 2 * n_unique]
+	if overlap == 0: # Disjoint set2 takes the odd remainder. overlapping sets fixed
+		genes_set2 = gene_columns[set_size:]
+	else:
+		genes_set2 = shared + gene_columns[n_shared + n_unique:n_shared + 2 * n_unique]
 	return genes_set1, genes_set2, shared
 
 

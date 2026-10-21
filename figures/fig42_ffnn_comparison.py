@@ -4,10 +4,11 @@ import argparse
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+from matplotlib.ticker import FormatStrFormatter
 import os
 import sys
 sys.path.append(os.path.abspath(".."))
-from common import outfile_save, get_plot_options, set_ylabel_margin
+from common import outfile_save, pad_canvas_for_legend, get_plot_options, set_ylabel_margin
 
 def get_args():
     parser = argparse.ArgumentParser(description="Generates FFNN vs Rotation cross-modality comparison figure (curve). ")
@@ -46,7 +47,6 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
     FS_LABEL  = plt.rcParams["axes.labelsize"]
     FS_TITLE  = plt.rcParams["axes.titlesize"]
     FS_TICK   = plt.rcParams["xtick.labelsize"]
-    FS_LEGEND = plt.rcParams["legend.fontsize"]
 
     rppa_rot = pd.read_csv(f"{resultsdir}/stats.rppa_rot.tsv", sep="\t")
     rna_rot  = pd.read_csv(f"{resultsdir}/stats.rna_rot.tsv", sep="\t")
@@ -144,12 +144,14 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
     MARGIN = opts["ylabel_margin"]
     PLOT_H = panel_height
     PANEL_W = PLOT_H  # square panels
-    FIG_WIDTH = MARGIN + 2 * PANEL_W
-    fig, (ax_rppa, ax_rna) = plt.subplots(1, 2, figsize=(FIG_WIDTH, 4.5), sharey=True, gridspec_kw={"wspace": 0})
+    BASE_W, BASE_H = MARGIN + 2 * PANEL_W, PLOT_H
+    fig, (ax_rppa, ax_rna) = plt.subplots(1, 2, figsize=(BASE_W, BASE_H), sharey=True, gridspec_kw={"wspace": 0})
+    fig.subplots_adjust(left=MARGIN / BASE_W, right=1.0, top=1.0, bottom=0.0)
 
     print(f"\n### ROTATION VS FFNN: {metric.upper()} AT FIXED ANCHOR / TRAINING-SET SIZE ###")
     reported_rows = []
-    for ax, rot_mean, rot_se, nn_mean, nn_se, rot_nd_mean, rot_nd_se, nn_nd_mean, nn_nd_se, floor_val, baseline_val, baseline_se, rot_c, rot_c_se, nn_c, nn_c_se, direction, title in [
+    metric_label = "BA" if metric == "balanced_accuracy" else "RMSD" # Legend suffix, e.g. "Rotation (Mean BA)"
+    for ax,rot_mean, rot_se, nn_mean, nn_se, rot_nd_mean, rot_nd_se, nn_nd_mean, nn_nd_se, floor_val, baseline_val, baseline_se, rot_c, rot_c_se, nn_c, nn_c_se, direction, title in [
         (ax_rppa, rppa_rot_mean, rppa_rot_se, rppa_nn_mean, rppa_nn_se, rppa_rot_nd_mean, rppa_rot_nd_se, rppa_nn_nd_mean, rppa_nn_nd_se, rppa_floor, rppa_baseline, rppa_baseline_se, rppa_rot_corr_mean, rppa_rot_corr_se, rppa_nn_corr_mean, rppa_nn_corr_se, "rna_rppa", "RNA to RPPA"),
         (ax_rna,  rna_rot_mean,  rna_rot_se,  rna_nn_mean,  rna_nn_se,  rna_rot_nd_mean,  rna_rot_nd_se,  rna_nn_nd_mean,  rna_nn_nd_se,  rna_floor,  rna_baseline,  rna_baseline_se,  rna_rot_corr_mean,  rna_rot_corr_se,  rna_nn_corr_mean,  rna_nn_corr_se,  "rppa_rna", "RPPA to RNA")]:
 
@@ -177,28 +179,28 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
             reported_row[f"baseline_{metric}_se"] = baseline_se
         reported_rows.append(reported_row)
 
-        ax.plot(anchors, rot_mean.loc[anchors], color=color_rot, linewidth=1.5, zorder=5, label=f"Rotation")
+        ax.plot(anchors, rot_mean.loc[anchors], color=color_rot, linewidth=1.5, zorder=5, label=f"Rotation (Mean {metric_label})")
         ax.fill_between(anchors, (rot_mean - rot_se).loc[anchors], (rot_mean + rot_se).loc[anchors], color=color_rot, alpha=0.2, edgecolor="none", zorder=3)
 
         if nn_by_anchors:
-            ax.plot(anchors, nn_mean.loc[anchors], color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN")
+            ax.plot(anchors, nn_mean.loc[anchors], color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN (Mean {metric_label})")
             ax.fill_between(anchors, (nn_mean - nn_se).loc[anchors], (nn_mean + nn_se).loc[anchors], color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
         else:
-            ax.axhline(y=nn_mean, color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN")
+            ax.axhline(y=nn_mean, color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN (Mean {metric_label})")
             ax.axhspan(nn_mean - nn_se, nn_mean + nn_se, color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
 
-        ax.plot(anchors, rot_nd_mean.loc[anchors], color=color_rot, linewidth=1.5, linestyle=":", zorder=5, label="Rotation (No Decode)")
+        ax.plot(anchors, rot_nd_mean.loc[anchors], color=color_rot, linewidth=1.5, linestyle=":", zorder=5, label=f"Rotation, No Decode (Mean {metric_label})")
         ax.fill_between(anchors, (rot_nd_mean - rot_nd_se).loc[anchors], (rot_nd_mean + rot_nd_se).loc[anchors], color=color_rot, alpha=0.2, edgecolor="none", zorder=3)
 
         if nn_by_anchors:
-            ax.plot(anchors, nn_nd_mean.loc[anchors], color=color_nn, linewidth=1.5, linestyle=":", zorder=5, label="FFNN (No Decode)")
+            ax.plot(anchors, nn_nd_mean.loc[anchors], color=color_nn, linewidth=1.5, linestyle=":", zorder=5, label=f"FFNN, No Decode (Mean {metric_label})")
             ax.fill_between(anchors, (nn_nd_mean - nn_nd_se).loc[anchors], (nn_nd_mean + nn_nd_se).loc[anchors], color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
         else:
-            ax.axhline(y=nn_nd_mean, color=color_nn, linewidth=1.5, linestyle=":", zorder=5, label="FFNN (No Decode)")
+            ax.axhline(y=nn_nd_mean, color=color_nn, linewidth=1.5, linestyle=":", zorder=5, label=f"FFNN, No Decode (Mean {metric_label})")
             ax.axhspan(nn_nd_mean - nn_nd_se, nn_nd_mean + nn_nd_se, color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
 
         if floor_val is not None:
-            ax.axhline(y=floor_val, color=color_bm, linewidth=1.5, linestyle="--", alpha=0.5, zorder=1, label="Ceiling BA")
+            ax.axhline(y=floor_val, color=color_bm, linewidth=1.5, linestyle="--", alpha=0.5, zorder=1, label="Native Baseline (Mean BA)")
 
         if metric == "balanced_accuracy":
             nn_y = nn_mean.loc[anchors].values if nn_by_anchors else np.full(len(anchors), nn_mean)
@@ -223,40 +225,38 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
         ax.tick_params(axis="x", labelrotation=90)
         ax.set_xticks(range(0, 5001, 1000))
         ax.grid(axis="y", color="lightgrey", alpha=0.5)
-        ax.legend(fontsize=FS_LEGEND, loc="upper center", bbox_to_anchor=(0.5, -0.35), ncol=1, frameon=False)
 
     if savestats:
         os.makedirs("../results/reported_stats", exist_ok=True)
         pd.DataFrame(reported_rows).to_csv(f"../results/reported_stats/fig42_ffnn_comparison_reported_stats.{metric}.tsv", sep="\t", index=False)
 
-    fig.supxlabel("Anchors or Training Set Size", fontsize=FS_LABEL)
-    fig.tight_layout()
-    fig_w, fig_h = fig.get_size_inches()
-    pos = ax_rppa.get_position()
-    top_margin_in = (1 - pos.y1) * fig_h
-    bottom_margin_in = pos.y0 * fig_h
-    new_fig_h = top_margin_in + PLOT_H + bottom_margin_in
-    left = MARGIN / fig_w
-    right = left + 2 * PANEL_W / fig_w
-    top = 1 - top_margin_in / new_fig_h
-    bottom = bottom_margin_in / new_fig_h
-    fig.set_size_inches(fig_w, new_fig_h)
-    fig.subplots_adjust(left=left, right=right, top=top, bottom=bottom, wspace=0)
+    ax_rppa.yaxis.set_major_formatter(FormatStrFormatter("%.2f")) # Shared y (sharey), matches the 2-decimal ticks of the other figures
+    ax_rppa.set_xlabel("Anchors or Training Set Size", fontsize=FS_LABEL, x=1.0) # x=1.0 centers it under both panels (shared edge)
     set_ylabel_margin(ax_rppa, PANEL_W, side="left")
 
-    outfile_save(fig, outfile)
+    # Single shared legend below the x label (both panels have identical entries), anchored to ax_rppa so it survives pad_canvas_for_legend
+    fig.canvas.draw()
+    xlabel_bottom_px = ax_rppa.xaxis.label.get_window_extent(fig.canvas.get_renderer()).y0
+    legend_top = ax_rppa.transAxes.inverted().transform((0, xlabel_bottom_px))[1]
+    handles, labels = ax_rppa.get_legend_handles_labels()
+    order = [i for i, l in enumerate(labels) if not l.startswith("FFNN")] + [i for i, l in enumerate(labels) if l.startswith("FFNN")] # Column-major fill: Rotation (+ baseline) left, FFNN right
+    fig.legend([handles[i] for i in order], [labels[i] for i in order], loc="upper center", bbox_to_anchor=(1.0, legend_top),
+               bbox_transform=ax_rppa.transAxes, ncol=2, frameon=True, edgecolor="black", facecolor="white")
+    pad_canvas_for_legend(fig, BASE_W, BASE_H)
+
+    outfile_save(fig, outfile, bbox_inches=None)
     return fig
 
 def create_figure_42(resultsdir, outfile, rot_anchors=400, ffnn_anchors=4000, savestats=False, panel_height=1.85):
     if resultsdir is None:
         resultsdir = "../results/cross_modality/"
 
-    fig_ba = render_ffnn_comparison(resultsdir, "balanced_accuracy", "Subtype Recognition (Mean BA)", outfile, rot_anchors, ffnn_anchors, savestats, panel_height=panel_height)
+    fig_ba = render_ffnn_comparison(resultsdir, "balanced_accuracy", "Subtype Recognition (BA)", outfile, rot_anchors, ffnn_anchors, savestats, panel_height=panel_height)
     rmsd_outfile = outfile
     if outfile is not None:
         base, ext = os.path.splitext(outfile)
         rmsd_outfile = f"{base}_rmsd{ext}"
-    fig_rmsd = render_ffnn_comparison(resultsdir, "rmsd", "Transform Error (Mean RMSD)", rmsd_outfile, rot_anchors, ffnn_anchors, savestats, panel_height=panel_height)
+    fig_rmsd = render_ffnn_comparison(resultsdir, "rmsd", "Transform Error (RMSD)", rmsd_outfile, rot_anchors, ffnn_anchors, savestats, panel_height=panel_height)
 
     return fig_ba, fig_rmsd
 
