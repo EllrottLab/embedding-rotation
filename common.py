@@ -490,10 +490,11 @@ def calc_optimal_rmsd(jsonpath: str = "../results/gene_split/tcga_genesplit_alig
 
     return per_dim_rmsd
 
-def outfile_save(fig, outfile, dpi = 300, bbox_inches = "tight", scale = 1.0):
+def outfile_save(fig, outfile, dpi = 300, bbox_inches = "tight", scale = 1.0, transparent = False):
     '''For all figures, creates dir if necessary, then saves to outfile.svg if passed.
     scale shrinks/grows the saved SVG's declared width/height while leaving its viewBox
-    alone, uniformly rescaling everything (text, lines, geometry) at render time.'''
+    alone, uniformly rescaling everything (text, lines, geometry) at render time.
+    transparent drops the opaque white background rect matplotlib paints by default.'''
     if outfile is not None:
         if not outfile.endswith(".svg"):
             outfile += ".svg"
@@ -503,7 +504,7 @@ def outfile_save(fig, outfile, dpi = 300, bbox_inches = "tight", scale = 1.0):
             os.makedirs(save_dir, exist_ok=True)
 
         if hasattr(fig, 'savefig'):
-            fig.savefig(outfile, dpi=dpi, bbox_inches=bbox_inches, format="svg")
+            fig.savefig(outfile, dpi=dpi, bbox_inches=bbox_inches, format="svg", transparent=transparent)
         else:
             fig.write_image(outfile, format="svg")
 

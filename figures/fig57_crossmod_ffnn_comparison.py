@@ -143,7 +143,7 @@ def plot_comparison_vertical(pair, labels, outfile, plot_w=None, plot_h=None, sc
         end = y - 1.0
         native = lookup.loc[(sources[0], target), "native_ba"]
         ax.vlines(native, start - 0.5, end + 0.5, color="black", linewidth=1.5, linestyle="--", alpha=0.5, zorder=1)
-        ax.text(1.02, (start + end) / 2, f"To {labels[target]}", transform=ax.get_yaxis_transform(), rotation=270, rotation_mode="anchor", ha="center", va="bottom", fontsize=plt.rcParams["axes.titlesize"], color="dimgrey")
+        ax.text(1.02, (start + end) / 2, f"To {labels[target]}", transform=ax.get_yaxis_transform(), rotation=270, rotation_mode="anchor", ha="center", va="bottom", fontsize=8, color="dimgrey")
         group_edges.append(end + 0.5 + group_gap / 2)
         y += group_gap
 

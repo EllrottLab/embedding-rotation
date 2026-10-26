@@ -27,7 +27,7 @@ def main():
 
     labels = omics_labels(args.isect_dim) | f53.FIXED_LABELS | f52.LABELS
     norm = shared_norm(mat_omics, mat_bf)
-    plot_heatmap_row([(mat_bf, sd_bf), (mat_omics, sd_omics)], norm, labels, args.outfile, xtick_rotation=45)
+    plot_heatmap_row([(mat_omics, sd_omics), (mat_bf, sd_bf)], norm, labels, args.outfile, xtick_rotation=45)
 
 
 if __name__ == "__main__":
