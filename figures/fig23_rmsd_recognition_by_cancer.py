@@ -15,7 +15,7 @@ from matplotlib.cm import ScalarMappable
 from matplotlib.ticker import MaxNLocator
 from matplotlib import colormaps
 sys.path.append(os.path.abspath(".."))
-from common import load_tcga_types, json_to_df, outfile_save, get_plot_options, set_ylabel_margin
+from common import load_tcga_types, json_to_df, outfile_save, get_plot_options, set_ylabel_margin, fmt_num, fmt_p, print_header, print_table
 import matplotlib.pyplot as plt
 import urllib.request
 
@@ -33,7 +33,7 @@ def prepare_data_23(
         jsonbase:str = "tcga_genesplit",
         tsvbase:str = "tcga_genesplit_rmsd",
         savestats:bool = False,
-        rmsd_sort_col:str = "rmsd_2raw_1embrotdec",
+        rmsd_sort_col:str = "transform_rmsd",
         load_set2comp:bool = True,
         aggregate_seed:bool = True):
     '''
@@ -62,61 +62,59 @@ def prepare_data_23(
 
     def compute_delta(all_dfs_list):
         all_dfs_concat = pd.concat(all_dfs_list)
-        all_dfs_concat.rename(columns={"cancer": "tissue"}, inplace=True)
 
         test_cols = [c for c in all_dfs_concat.columns if "test_per_class_" in c and "transfer" not in c and c.endswith("_f1")]
         transfer_cols = [c for c in all_dfs_concat.columns if "transfer_test_per_class_" in c and c.endswith("_f1")]
 
+        # per_class_* columns are aggregated by tissue (common.tissue_aggregated_stats), so each row's only populated label is its own tissue
         test_long = all_dfs_concat.melt(
             id_vars=["seed", "fold", "dim", "tissue"],
             value_vars=test_cols,
-            var_name="subtype",
+            var_name="label_tissue",
             value_name="test")
 
         transfer_long = all_dfs_concat.melt(
             id_vars=["seed", "fold", "dim", "tissue"],
             value_vars=transfer_cols,
-            var_name="subtype",
-            value_name="trans")
+            var_name="label_tissue",
+            value_name="transfer")
 
-        test_long["subtype"] = test_long["subtype"].str.replace("test_per_class_", "").str.replace("_f1", "")
-        test_long = test_long[["seed", "fold", "dim", "tissue", "subtype", "test"]]
-        transfer_long["subtype"] = transfer_long["subtype"].str.replace("transfer_test_per_class_", "").str.replace("_f1", "")
-        transfer_long = transfer_long[["seed", "fold", "dim", "tissue", "subtype", "trans"]]
+        test_long["label_tissue"] = test_long["label_tissue"].str.replace("test_per_class_", "").str.replace("_f1", "")
+        test_long = test_long[test_long["label_tissue"] == test_long["tissue"]][["seed", "fold", "dim", "tissue", "test"]]
+        transfer_long["label_tissue"] = transfer_long["label_tissue"].str.replace("transfer_test_per_class_", "").str.replace("_f1", "")
+        transfer_long = transfer_long[transfer_long["label_tissue"] == transfer_long["tissue"]][["seed", "fold", "dim", "tissue", "transfer"]]
 
-        merged = test_long.merge(transfer_long, on=["seed", "fold", "dim", "tissue", "subtype"], how="inner")
-        merged["delta"] = merged["trans"] - merged["test"]
+        merged = test_long.merge(transfer_long, on=["seed", "fold", "dim", "tissue"], how="inner")
+        merged["delta"] = merged["transfer"] - merged["test"]
 
         if aggregate_seed:
-            return merged.groupby(["tissue", "seed", "dim"])[["test", "trans", "delta"]].mean().reset_index()
-        return merged[["tissue", "seed", "dim", "fold", "subtype", "test", "trans", "delta"]]
+            return merged.groupby(["tissue", "seed", "dim"])[["test", "transfer", "delta"]].mean().reset_index()
+        return merged[["tissue", "seed", "dim", "fold", "test", "transfer", "delta"]]
 
-    join_keys = ["tissue", "seed", "dim"] if aggregate_seed else ["tissue", "seed", "dim", "fold", "subtype"]
-    latentstats_long = compute_delta(all_dfs).rename(columns={"test": "test_standard", "trans": "trans_standard", "delta": "delta_standard"})
+    join_keys = ["tissue", "seed", "dim"] if aggregate_seed else ["tissue", "seed", "dim", "fold"]
+    latentstats_long = compute_delta(all_dfs).rename(columns={"test": "test_standard", "transfer": "transfer_standard", "delta": "delta_standard"})
 
     raw_concat = pd.concat(all_dfs)
-    raw_concat.rename(columns={"cancer": "tissue"}, inplace=True)
-    ba_cols = [c for c in ["test_balanced", "transfer_test_balanced"] if c in raw_concat.columns]
+    ba_cols = [c for c in ["test_ba", "transfer_test_ba"] if c in raw_concat.columns]
 
     if ba_cols:
         ba_keys = ["tissue", "seed", "dim"] if aggregate_seed else ["tissue", "seed", "dim", "fold"]
         ba_summary = raw_concat.groupby(ba_keys)[ba_cols].mean().reset_index() if aggregate_seed else raw_concat[ba_keys + ba_cols]
         latentstats_long = latentstats_long.merge(ba_summary, on=ba_keys, how="left")
-        latentstats_long["delta_ba"] = latentstats_long["transfer_test_balanced"] - latentstats_long["test_balanced"]
+        latentstats_long["delta_ba"] = latentstats_long["transfer_test_ba"] - latentstats_long["test_ba"]
 
     if load_set2comp:
         latentstats_set2comp = compute_delta(all_dfs_set2comp)[join_keys + ["delta"]].rename(columns={"delta": "delta_set2comp"})
         latentstats_long = latentstats_long.merge(latentstats_set2comp, on=join_keys, how="left")
 
         raw_concat_s2c = pd.concat(all_dfs_set2comp)
-        raw_concat_s2c.rename(columns={"cancer": "tissue"}, inplace=True)
-        ba_cols_s2c = [c for c in ["test_balanced", "transfer_test_balanced"] if c in raw_concat_s2c.columns]
+        ba_cols_s2c = [c for c in ["test_ba", "transfer_test_ba"] if c in raw_concat_s2c.columns]
         if ba_cols_s2c:
             ba_keys_s2c = ["tissue", "seed", "dim"] if aggregate_seed else ["tissue", "seed", "dim", "fold"]
             ba_summary_s2c = raw_concat_s2c.groupby(ba_keys_s2c)[ba_cols_s2c].mean().reset_index() if aggregate_seed else raw_concat_s2c[ba_keys_s2c + ba_cols_s2c]
             ba_summary_s2c = ba_summary_s2c.rename(columns={c: f"{c}_set2comp" for c in ba_cols_s2c})
             latentstats_long = latentstats_long.merge(ba_summary_s2c, on=ba_keys_s2c, how="left")
-            latentstats_long["delta_ba_set2comp"] = latentstats_long["transfer_test_balanced_set2comp"] - latentstats_long["test_balanced_set2comp"]
+            latentstats_long["delta_ba_set2comp"] = latentstats_long["transfer_test_ba_set2comp"] - latentstats_long["test_ba_set2comp"]
 
     rmsd_df = pd.concat(all_rmsd_dfs)
     rmsd_df.set_index("sample", inplace=True)
@@ -125,8 +123,8 @@ def prepare_data_23(
     rmsd_pancan = rmsd_df.loc[rmsd_df.index.isin(pancan_samples)]
     rmsd_pancan_with_tissue = rmsd_pancan.copy()
     rmsd_pancan_with_tissue["tissue"] = rmsd_pancan_with_tissue.index.map(tcga_types.map(lambda x: x.split("_")[0]))
-    rmsd_pancan_with_tissue["seed"] = rmsd_pancan_with_tissue["seed"].astype(str).str.replace("gene_split_", "")
-    rmsd_cols = [col for col in rmsd_pancan_with_tissue.columns if col.startswith('rmsd_')]
+    rmsd_pancan_with_tissue["seed"] = rmsd_pancan_with_tissue["seed"].astype(str)
+    rmsd_cols = [col for col in rmsd_pancan_with_tissue.columns if "rmsd" in col]
 
     if aggregate_seed:
         rmsd_pancan_with_tissue = rmsd_pancan_with_tissue.groupby(['tissue','seed','dim'])[rmsd_cols].agg(lambda x: np.sqrt((x.values ** 2).mean())).reset_index()
@@ -138,12 +136,13 @@ def prepare_data_23(
         if not os.path.exists("../benchmarking_stats"):
             os.makedirs("../benchmarking_stats")
         stats_long.to_csv("../benchmarking_stats/fig23_rmsd_recognition_by_cancer_stats.tsv", sep="\t", index=False)
+        print("Saved ../benchmarking_stats/fig23_rmsd_recognition_by_cancer_stats.tsv")
 
     return stats_long
 
 def test_23_global(stats_long: pd.DataFrame, savestats=False):
     '''Significance test per seed (not per tissue) as Procrustes rotation is computed once per (seed, fold). Tissue is not independent for rotation. df: stats_long from prepare_data_23'''
-    seed_overall = stats_long.groupby("seed")[["delta_ba", "delta_ba_set2comp", "test_balanced", "test_balanced_set2comp"]].mean()
+    seed_overall = stats_long.groupby("seed")[["delta_ba", "delta_ba_set2comp", "test_ba", "test_ba_set2comp", "recon_rmsd_target"]].mean()
     rot_diffs = seed_overall["delta_ba"] - seed_overall["delta_ba_set2comp"]
     t_rot, p_rot = stats.ttest_rel(seed_overall["delta_ba"], seed_overall["delta_ba_set2comp"])
     t_base, p_base = stats.ttest_1samp(seed_overall["delta_ba"], 0)
@@ -152,37 +151,64 @@ def test_23_global(stats_long: pd.DataFrame, savestats=False):
         "rotation_vs_reconstruction": {
             "delta_ba_mean": seed_overall["delta_ba"].mean(), "delta_ba_se": seed_overall["delta_ba"].sem(),
             "delta_ba_set2comp_mean": seed_overall["delta_ba_set2comp"].mean(), "delta_ba_set2comp_se": seed_overall["delta_ba_set2comp"].sem(),
-            "diff": rot_diffs.mean(), "t": t_rot, "p": p_rot,
+            "diff": rot_diffs.mean(), "diff_se": rot_diffs.sem(), "t": t_rot, "p": p_rot,
             "cohen_d": rot_diffs.mean() / rot_diffs.std(ddof=1), "n": len(seed_overall)},
         "transform_vs_baseline": {
             "delta_ba_mean": seed_overall["delta_ba"].mean(), "delta_ba_se": seed_overall["delta_ba"].sem(),
-            "diff": seed_overall["delta_ba"].mean(), "t": t_base, "p": p_base,
+            "diff": seed_overall["delta_ba"].mean(), "diff_se": seed_overall["delta_ba"].sem(), "t": t_base, "p": p_base,
             "cohen_d": seed_overall["delta_ba"].mean() / seed_overall["delta_ba"].std(ddof=1), "n": len(seed_overall)},
         "ceiling": {
-            "test_balanced_mean": seed_overall["test_balanced"].mean(), "test_balanced_se": seed_overall["test_balanced"].sem(),
-            "test_balanced_set2comp_mean": seed_overall["test_balanced_set2comp"].mean(), "test_balanced_set2comp_se": seed_overall["test_balanced_set2comp"].sem()}}
+            "test_ba_mean": seed_overall["test_ba"].mean(), "test_ba_se": seed_overall["test_ba"].sem(),
+            "test_ba_set2comp_mean": seed_overall["test_ba_set2comp"].mean(), "test_ba_set2comp_se": seed_overall["test_ba_set2comp"].sem()},
+        "baseline_rmsd": { # Reconstruction-error line in the figure (target set decoded vs raw)
+            "mean": seed_overall["recon_rmsd_target"].mean(), "se": seed_overall["recon_rmsd_target"].sem()}}
 
     test_keys = ["rotation_vs_reconstruction", "transform_vs_baseline"]
     _, p_corrected, _, _ = multipletests([results[k]["p"] for k in test_keys], method="holm")
     for k, p_adj in zip(test_keys, p_corrected):
         results[k]["p_holm"] = p_adj
 
-    print("\n### GLOBAL SIGNIFICANCE: TRANSFORM ΔBA VS RECONSTRUCTION AND VS ZERO ###")
-    print(f"(per-seed, n={len(seed_overall)} seeds)")
     c = results["ceiling"]
-    print(f"\tNative ceiling BA (full transform target): {c['test_balanced_mean']:.4f} ± {c['test_balanced_se']:.4f} (SE)")
-    print(f"\tNative ceiling BA (reconstruction target): {c['test_balanced_set2comp_mean']:.4f} ± {c['test_balanced_set2comp_se']:.4f} (SE)")
     r = results["rotation_vs_reconstruction"]
-    print(f"\tFull transform ΔBA: {r['delta_ba_mean']:+.4f} ± {r['delta_ba_se']:.4f} (SE)")
-    print(f"\tReconstruction-only ΔBA: {r['delta_ba_set2comp_mean']:+.4f} ± {r['delta_ba_set2comp_se']:.4f} (SE)")
-    print(f"\tRotation vs. reconstruction (paired t-test): t={r['t']:.3f}, p={r['p']:.2e}, p_holm={r['p_holm']:.2e}, Cohen's d={r['cohen_d']:.2f}")
-    r = results["transform_vs_baseline"]
-    print(f"\tTransform vs. zero baseline (one-sample t-test): t={r['t']:.3f}, p={r['p']:.2e}, p_holm={r['p_holm']:.2e}, Cohen's d={r['cohen_d']:.2f}\n")
+    ceiling = c["test_ba_mean"]
+    print_header("fig23  global significance, transform ΔBA", unit="genesplit seed", n=len(seed_overall), spread="SE", p_adj=f"holm({len(test_keys)})")
+    summary_rows = [["native ceiling BA", fmt_num(ceiling), fmt_num(c["test_ba_se"]), ""]]
+    if not np.isclose(ceiling, c["test_ba_set2comp_mean"]): # Same classifiers/test sets by construction, only shown if they diverge
+        summary_rows.append(["native ceiling BA, recon target", fmt_num(c["test_ba_set2comp_mean"]), fmt_num(c["test_ba_set2comp_se"]), ""])
+    summary_rows += [
+        ["full transform ΔBA", fmt_num(r["delta_ba_mean"], signed=True), fmt_num(r["delta_ba_se"]), f"{r['delta_ba_mean'] / ceiling * 100:+.1f}%"],
+        ["reconstruction-only ΔBA", fmt_num(r["delta_ba_set2comp_mean"], signed=True), fmt_num(r["delta_ba_set2comp_se"]), f"{r['delta_ba_set2comp_mean'] / ceiling * 100:+.1f}%"],
+        ["transform - reconstruction", fmt_num(r["diff"], signed=True), fmt_num(r["diff_se"]), f"{r['diff'] / ceiling * 100:+.1f}%"]]
+    print_table(["", "mean", "SE", "rel. to ceiling"], summary_rows)
+    tests = [("transform - reconstruction", "paired", results["rotation_vs_reconstruction"]),
+             ("transform - 0", "one-sample", results["transform_vs_baseline"])]
+    print_table(["contrast", "test", "diff", "SE", "t", "df", "p", "p_adj", "d"],
+                [[label, test, fmt_num(t["diff"], signed=True), fmt_num(t["diff_se"]), f"{t['t']:.2f}", t["n"] - 1,
+                  fmt_p(t["p"]), fmt_p(t["p_holm"]), f"{t['cohen_d']:.2f}"] for label, test, t in tests])
 
     if savestats:
-        results_df = pd.DataFrame([{"comparison": k, **v} for k, v in results.items()])
         os.makedirs("../results/reported_stats", exist_ok=True)
-        results_df.to_csv("../results/reported_stats/fig23_rmsd_recognition_by_cancer_global_test.tsv", sep="\t", index=False)
+        test_cols = ["n", "diff", "diff_se", "t", "p", "p_holm", "cohen_d"]
+        tests_df = pd.DataFrame([{"comparison": k, **{col: results[k][col] for col in test_cols}} for k in test_keys])
+        tests_df.to_csv("../results/reported_stats/fig23_rmsd_recognition_by_cancer_global_test.tsv", sep="\t", index=False)
+        print("Saved ../results/reported_stats/fig23_rmsd_recognition_by_cancer_global_test.tsv")
+        summary_df = pd.DataFrame([
+            {"quantity": "native_ceiling_ba", "mean": c["test_ba_mean"], "se": c["test_ba_se"]},
+            {"quantity": "native_ceiling_ba_set2comp", "mean": c["test_ba_set2comp_mean"], "se": c["test_ba_set2comp_se"]},
+            {"quantity": "transform_delta_ba", "mean": r["delta_ba_mean"], "se": r["delta_ba_se"]},
+            {"quantity": "reconstruction_delta_ba", "mean": r["delta_ba_set2comp_mean"], "se": r["delta_ba_set2comp_se"]},
+            {"quantity": "baseline_rmsd", "mean": results["baseline_rmsd"]["mean"], "se": results["baseline_rmsd"]["se"]}])
+        summary_df.to_csv("../results/reported_stats/fig23_rmsd_recognition_by_cancer_global_summary.tsv", sep="\t", index=False)
+        print("Saved ../results/reported_stats/fig23_rmsd_recognition_by_cancer_global_summary.tsv")
+
+        by_tissue = stats_long.groupby("tissue").agg( # Per-tissue mean +/- SD across seeds, as plotted in create_figure_23
+            n=("delta_ba", "size"),
+            delta_ba_mean=("delta_ba", "mean"), delta_ba_std=("delta_ba", "std"),
+            rmsd_mean=("transform_rmsd", "mean"), rmsd_std=("transform_rmsd", "std"),
+            test_ba_mean=("test_ba", "mean"), test_ba_std=("test_ba", "std"))
+        by_tissue = by_tissue.sort_values("test_ba_mean", ascending=False).reset_index()
+        by_tissue.to_csv("../results/reported_stats/fig23_rmsd_recognition_by_cancer_by_tissue.tsv", sep="\t", index=False)
+        print("Saved ../results/reported_stats/fig23_rmsd_recognition_by_cancer_by_tissue.tsv")
 
     return seed_overall, results
 
@@ -205,7 +231,7 @@ def create_figure_23(
     FIG_WIDTH = MARGIN + PLOT_W
     FIG_HEIGHT = PLOT_H
 
-    tissue_ba = df.groupby("tissue")["test_balanced"].mean()
+    tissue_ba = df.groupby("tissue")["test_ba"].mean()
     tissues = tissue_ba.sort_values(ascending=False).index
 
     x = np.arange(len(tissues))
@@ -232,10 +258,10 @@ def create_figure_23(
 
         dodge = 0.15
         for i, tissue in enumerate(tissues):
-            y = df[df["tissue"] == tissue]["rmsd_2raw_1embrotdec"]
+            y = df[df["tissue"] == tissue]["transform_rmsd"]
             ax1.errorbar(x[i], y.mean(), yerr=y.std(), fmt="o", color=color_a, markersize=3, capsize=2, linewidth=1.5, zorder=3)
 
-        baseline_rmsd = df["rmsd_2raw_2embdec"].mean()
+        baseline_rmsd = df["recon_rmsd_target"].mean()
         ax1.axhline(y=baseline_rmsd, color=color_a, linestyle="--", linewidth=1.5, alpha=0.8, zorder=1)
 
         for i, tissue in enumerate(tissues):

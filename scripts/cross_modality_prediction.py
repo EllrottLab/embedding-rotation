@@ -21,7 +21,7 @@ def get_args():
     parser.add_argument("-d", "--dim", type=int, default=512, help="Model Size to Load (Default:512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
     parser.add_argument("-t", "--transformation", type=str, default="meth_to_rppa", choices = ["meth_to_rppa", "rppa_to_meth", "both"] ,help="Cross cohort transformation (meth_to_rppa, rppa_to_meth, or both)")
-    parser.add_argument("-o", "--outfile", type=str, default="../results/cross_modality/transformation_cross_modality_prediction.csv", help="Path to CSV file to write output to with 'transformation' to be replaced with transformation direction.")
+    parser.add_argument("-o", "--outfile", type=str, default="../results/cross_modality/transformation_cross_modality_prediction.tsv", help="Path to TSV file to write output to with 'transformation' to be replaced with transformation direction.")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
     return parser.parse_args()
 
@@ -104,10 +104,10 @@ def generate_predictions(direction,
     xTestTransform = sourceDecoded.loc[isect]
     xTestRNA = rna.loc[isect]
 
-    pred_df = pd.DataFrame({"True": tcgaTypes[isect]})
-    pred_df["Source"] = ""
-    pred_df["Embedded"] = ""
-    pred_df["Decoded"] = ""
+    pred_df = pd.DataFrame({"true": tcgaTypes[isect]})
+    pred_df["source"] = ""
+    pred_df["nodecode"] = ""
+    pred_df["decoded"] = ""
 
     tissue_bas_source = []
     tissue_bas_benchmark = []
@@ -120,19 +120,19 @@ def generate_predictions(direction,
         clf_source.fit(sourceEmbDF.loc[tTrain], tcgaTypes[tTrain])
         source_test_preds = clf_source.predict(sourceEmbDF.loc[tTest])
         tissue_bas_source.append(float(balanced_accuracy_score(tcgaTypes[tTest], source_test_preds)))
-        pred_df.loc[tTest, "Source"] = source_test_preds
+        pred_df.loc[tTest, "source"] = source_test_preds
 
         clf = RandomForestClassifier(random_state=123)
         clf.fit(targetDF.loc[tTrain], tcgaTypes[tTrain])
         tissue_bas_benchmark.append(float(balanced_accuracy_score(
             tcgaTypes[tTest], clf.predict(targetDF.loc[tTest]))))
-        pred_df.loc[tTest, "Decoded"] = clf.predict(xTestTransform.loc[tTest])
+        pred_df.loc[tTest, "decoded"] = clf.predict(xTestTransform.loc[tTest])
 
         clfrna = RandomForestClassifier(random_state=123)
         clfrna.fit(rna_embedded.loc[tTrain], tcgaTypes[tTrain])
         tissue_bas_emb.append(float(balanced_accuracy_score(
             tcgaTypes[tTest], clfrna.predict(rna_embedded.loc[tTest]))))
-        pred_df.loc[tTest, "Embedded"] = clfrna.predict(xTestRNA.loc[tTest])
+        pred_df.loc[tTest, "nodecode"] = clfrna.predict(xTestRNA.loc[tTest])
 
     benchmark_ba_source = float(np.mean(tissue_bas_source))
     benchmark_ba = float(np.mean(tissue_bas_benchmark))
@@ -141,7 +141,7 @@ def generate_predictions(direction,
     stats: dict[str, object] = {
         "benchmark_ba_source": benchmark_ba_source,
         "benchmark_ba": benchmark_ba,
-        "benchmark_ba_emb": benchmark_ba_emb}
+        "benchmark_ba_nodecode": benchmark_ba_emb}
 
     embeddings = {
         "sourceRotated": xTestRNA,
@@ -171,14 +171,16 @@ def __main__():
         for direction in ["meth_to_rppa", "rppa_to_meth"]:
             pred_df, _, stats, _ = generate_predictions(direction, **kwargs)
             outpath = args.outfile.replace("transformation", direction)
-            pred_df.to_csv(outpath)
+            pred_df.to_csv(outpath, sep="\t")
+            print(f"Saved {outpath}")
 
             stats["direction"] = direction
             results.append(stats)
     else: # SIngle dir
         pred_df, _, stats, _ = generate_predictions(transformation, **kwargs)
         outpath = args.outfile.replace("transformation", transformation)
-        pred_df.to_csv(outpath)
+        pred_df.to_csv(outpath, sep="\t")
+        print(f"Saved {outpath}")
 
         stats["direction"] = transformation
         results.append(stats)
@@ -188,6 +190,7 @@ def __main__():
             os.makedirs("../benchmarking_stats")
         stats_df = pd.DataFrame(results)
         stats_df.to_csv("../benchmarking_stats/cross_modality_prediction_stats.tsv", sep="\t", index=False)
+        print("Saved ../benchmarking_stats/cross_modality_prediction_stats.tsv")
 
 if __name__ == "__main__":
     __main__()

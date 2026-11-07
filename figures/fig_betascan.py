@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 from matplotlib.transforms import blended_transform_factory
 from matplotlib.ticker import MultipleLocator, FormatStrFormatter
 sys.path.append(os.path.abspath(".."))
-from common import json_to_df, pad_canvas_for_legend, get_plot_options, set_ylabel_margin
+from common import json_to_df, pad_canvas_for_legend, get_plot_options, set_ylabel_margin, fmt_num, print_header, print_table, outfile_save
 
 def get_args():
     parser = argparse.ArgumentParser(description="Takes output from prepare_betascan_data.py, formats data, and creates betascan performance plot.")
@@ -26,7 +26,7 @@ def calc_active_units(dim=512, # Potential feature added after og betascan, only
     mu_path="../models/betascan/gene_split_{seed}.set1.{beta}.{dim}.model.latent_mu.tsv",
     var_thresh=1e-2):
     '''Calculates the mean percentage of active units (variance of mu > var_thresh) for each beta, averaged across the genesplit seeds.
-    Set1 only: set2's encoder health is already tracked via the reconstruction RMSD panel (rmsd_2raw_2embdec), so this isolates set1 (VAE1) posterior collapse, which has no other proxy in the figure.'''
+    Set1 only: set2's encoder health is already tracked via the reconstruction RMSD panel (recon_rmsd_target), so this isolates set1 (VAE1) posterior collapse, which has no other proxy in the figure.'''
     records = []
     for beta in betas:
         if type(beta) is not str:
@@ -48,15 +48,14 @@ def betascan_plot_prep(results_dir, mu_path = "../models/betascan/gene_split_{se
     dfs = {}
     for b in betas:
         df = json_to_df(os.path.join(results_dir, f"betascan_nodecode.{b}.json"))
-        agg = df.groupby("seed")[["transfer_test_balanced", "test_balanced"]].mean()
-        rmsd_df = pd.read_csv(os.path.join(results_dir, f"betascan_rmsd.{b}.tsv"), sep="\t")
-        rmsd_df["seed"] = rmsd_df["seed"].str.replace(r'^gene_split_', '', regex=True)
-        rmsd_cols = [col for col in rmsd_df.columns if col.startswith('rmsd_')]
+        agg = df.groupby("seed")[["transfer_test_ba", "test_ba"]].mean()
+        rmsd_df = pd.read_csv(os.path.join(results_dir, f"betascan_rmsd.{b}.tsv"), sep="\t", dtype={"seed": str}) # Bare seeds ("42"), matching json_to_df
+        rmsd_cols = [col for col in rmsd_df.columns if "rmsd" in col]
         rmsd_series = rmsd_df.groupby('seed')[rmsd_cols].agg(lambda x: np.sqrt((x.values ** 2).mean()))
         dfs[b] = agg.join(rmsd_series)
 
     combined = pd.concat(dfs, names=["beta", "seed"]).reset_index(level="beta")
-    means = combined.groupby("beta")[["transfer_test_balanced", "test_balanced"]].mean()
+    means = combined.groupby("beta")[["transfer_test_ba", "test_ba"]].mean()
     means = means.loc[betas]
 
     seeds = combined.index.unique().tolist()
@@ -84,42 +83,35 @@ def plot_betascan(
     pos_map = {b: i for i, b in enumerate(betas)}
     seeds = combined.index.unique()
 
-    rmsd_means = combined.groupby("beta")[["rmsd_2emb_1embrot", "rmsd_2raw_2embdec"]].mean().loc[betas]
-    rmsd_stds = combined.groupby("beta")[["rmsd_2emb_1embrot", "rmsd_2raw_2embdec"]].std().loc[betas]  # Across the 5 genesplit seeds (independent VAE retrains)
-    ba_stds = combined.groupby("beta")[["transfer_test_balanced", "test_balanced"]].std().loc[betas]
+    rmsd_means = combined.groupby("beta")[["alignment_rmsd", "recon_rmsd_target"]].mean().loc[betas]
+    rmsd_stds = combined.groupby("beta")[["alignment_rmsd", "recon_rmsd_target"]].std().loc[betas]  # Across the 5 genesplit seeds (independent VAE retrains)
+    ba_stds = combined.groupby("beta")[["transfer_test_ba", "test_ba"]].std().loc[betas]
 
-    print("\n### BETASCAN SUMMARY ###")
-    print("(mean ± std across genesplit seeds)")
-    cols = [("β", 8), ("AlnErr", 18), ("RecErr", 18), ("Transfer BA", 18), ("Ceiling BA", 18), ("Active Units", 18)]
-    header = "".join(f"{name:<{width}}" for name, width in cols)
-    print(header)
-    print("-" * len(header))
-    for b in betas:
-        row = [
-            b,
-            f"{rmsd_means.loc[b, 'rmsd_2emb_1embrot']:.4f} ± {rmsd_stds.loc[b, 'rmsd_2emb_1embrot']:.4f}",
-            f"{rmsd_means.loc[b, 'rmsd_2raw_2embdec']:.4f} ± {rmsd_stds.loc[b, 'rmsd_2raw_2embdec']:.4f}",
-            f"{means.loc[b, 'transfer_test_balanced']:.4f} ± {ba_stds.loc[b, 'transfer_test_balanced']:.4f}",
-            f"{means.loc[b, 'test_balanced']:.4f} ± {ba_stds.loc[b, 'test_balanced']:.4f}",
-            f"{means.loc[b, 'units_active']:.4f} ± {means.loc[b, 'units_active_std']:.4f}"]
-        print("".join(f"{val:<{width}}" for val, (_, width) in zip(row, cols)))
-    print()
+    print_header("fig_betascan  β sweep", unit="genesplit seed", n=len(seeds), spread="SD")
+    print_table(["β", "AlnErr", "SD", "RecErr", "SD", "TransferBA", "SD", "CeilingBA", "SD", "ActiveUnits", "SD"],
+                [[b,
+                  fmt_num(rmsd_means.loc[b, "alignment_rmsd"]), fmt_num(rmsd_stds.loc[b, "alignment_rmsd"]),
+                  fmt_num(rmsd_means.loc[b, "recon_rmsd_target"]), fmt_num(rmsd_stds.loc[b, "recon_rmsd_target"]),
+                  fmt_num(means.loc[b, "transfer_test_ba"]), fmt_num(ba_stds.loc[b, "transfer_test_ba"]),
+                  fmt_num(means.loc[b, "test_ba"]), fmt_num(ba_stds.loc[b, "test_ba"]),
+                  fmt_num(means.loc[b, "units_active"]), fmt_num(means.loc[b, "units_active_std"])] for b in betas])
 
     if savestats:
         os.makedirs("../benchmarking_stats", exist_ok=True)
         table = pd.DataFrame({
             "beta": betas,
-            "aln_err_mean": rmsd_means.loc[betas, "rmsd_2emb_1embrot"].values,
-            "aln_err_std": rmsd_stds.loc[betas, "rmsd_2emb_1embrot"].values,
-            "rec_err_mean": rmsd_means.loc[betas, "rmsd_2raw_2embdec"].values,
-            "rec_err_std": rmsd_stds.loc[betas, "rmsd_2raw_2embdec"].values,
-            "transfer_ba_mean": means.loc[betas, "transfer_test_balanced"].values,
-            "transfer_ba_std": ba_stds.loc[betas, "transfer_test_balanced"].values,
-            "ceiling_ba_mean": means.loc[betas, "test_balanced"].values,
-            "ceiling_ba_std": ba_stds.loc[betas, "test_balanced"].values,
+            "alignment_rmsd_mean": rmsd_means.loc[betas, "alignment_rmsd"].values,
+            "alignment_rmsd_std": rmsd_stds.loc[betas, "alignment_rmsd"].values,
+            "recon_rmsd_target_mean": rmsd_means.loc[betas, "recon_rmsd_target"].values,
+            "recon_rmsd_target_std": rmsd_stds.loc[betas, "recon_rmsd_target"].values,
+            "transfer_ba_mean": means.loc[betas, "transfer_test_ba"].values,
+            "transfer_ba_std": ba_stds.loc[betas, "transfer_test_ba"].values,
+            "ceiling_ba_mean": means.loc[betas, "test_ba"].values,
+            "ceiling_ba_std": ba_stds.loc[betas, "test_ba"].values,
             "active_units_mean": means.loc[betas, "units_active"].values,
             "active_units_std": means.loc[betas, "units_active_std"].values})
         table.to_csv("../benchmarking_stats/fig_betascan_summary.tsv", sep="\t", index=False)
+        print("Saved ../benchmarking_stats/fig_betascan_summary.tsv")
 
     fig, (ax1, ax3) = plt.subplots(2, 1, figsize=(BASE_W, BASE_H), sharex=True, gridspec_kw={"hspace": 0})
     ax2 = ax1.twinx()
@@ -140,34 +132,34 @@ def plot_betascan(
         seed_data = combined[combined.index == seed].set_index("beta")
         x = [pos_map[b] for b in betas if b in seed_data.index]
 
-        y_align = [seed_data.loc[b, "rmsd_2emb_1embrot"] for b in betas if b in seed_data.index]
+        y_align = [seed_data.loc[b, "alignment_rmsd"] for b in betas if b in seed_data.index]
         ax1.plot(x, y_align, color=color_a, alpha=0.1, linewidth=0.5, zorder=1)
         ax1.scatter(x, y_align, color=color_a, alpha=0.15, marker="o", s=10, zorder=1)
 
-        y_ba = [seed_data.loc[b, "transfer_test_balanced"] for b in betas if b in seed_data.index]
+        y_ba = [seed_data.loc[b, "transfer_test_ba"] for b in betas if b in seed_data.index]
         ax1.plot(x, y_ba, color=color_b, alpha=0.1, linewidth=0.5, transform=trans_ba, zorder=1)
         ax1.scatter(x, y_ba, color=color_b, alpha=0.15, marker="D", s=10, transform=trans_ba, zorder=1)
 
-        y_ba_ref = [seed_data.loc[b, "test_balanced"] for b in betas if b in seed_data.index]
+        y_ba_ref = [seed_data.loc[b, "test_ba"] for b in betas if b in seed_data.index]
         ax1.plot(x, y_ba_ref, color=color_b, alpha=0.1, linewidth=0.5, linestyle="--", transform=trans_ba, zorder=1)
         ax1.scatter(x, y_ba_ref, color=color_b, alpha=0.15, marker="D", s=10, transform=trans_ba, zorder=1)"""
 
-    ax1.plot(x_pos, means.loc[betas, "test_balanced"], color=color_b, linewidth=1.5, linestyle="--", alpha=0.8,
+    ax1.plot(x_pos, means.loc[betas, "test_ba"], color=color_b, linewidth=1.5, linestyle="--", alpha=0.8,
              marker="D", markersize=4, markerfacecolor="white", markeredgecolor=color_b, transform=trans_ba, zorder=4, label="Embedded Baseline (Mean BA)")
-    ax1.scatter(x_pos, means.loc[betas, "test_balanced"], facecolors="white", edgecolors=color_b, s=16, marker="D", transform=trans_ba, zorder=4.5)
-    ax1.errorbar(x_pos, means.loc[betas, "test_balanced"], yerr=ba_stds["test_balanced"],
+    ax1.scatter(x_pos, means.loc[betas, "test_ba"], facecolors="white", edgecolors=color_b, s=16, marker="D", transform=trans_ba, zorder=4.5)
+    ax1.errorbar(x_pos, means.loc[betas, "test_ba"], yerr=ba_stds["test_ba"],
                  fmt="none", ecolor=color_b, elinewidth=1.5, capsize=3, transform=trans_ba, zorder=4)
 
-    ax1.plot(x_pos, means.loc[betas, "transfer_test_balanced"], color=color_b, linewidth=1.5,
+    ax1.plot(x_pos, means.loc[betas, "transfer_test_ba"], color=color_b, linewidth=1.5,
              marker="D", markersize=4, transform=trans_ba, zorder=5, label="Mean BA")
-    ax1.scatter(x_pos, means.loc[betas, "transfer_test_balanced"], color=color_b, s=16, marker="D", transform=trans_ba, zorder=5)
-    ax1.errorbar(x_pos, means.loc[betas, "transfer_test_balanced"], yerr=ba_stds["transfer_test_balanced"],
+    ax1.scatter(x_pos, means.loc[betas, "transfer_test_ba"], color=color_b, s=16, marker="D", transform=trans_ba, zorder=5)
+    ax1.errorbar(x_pos, means.loc[betas, "transfer_test_ba"], yerr=ba_stds["transfer_test_ba"],
                  fmt="none", ecolor=color_b, elinewidth=1.5, capsize=3, transform=trans_ba, zorder=5)
 
-    ax1.plot(x_pos, rmsd_means["rmsd_2emb_1embrot"], color=color_a, linewidth=1.5,
+    ax1.plot(x_pos, rmsd_means["alignment_rmsd"], color=color_a, linewidth=1.5,
              marker="o", markersize=4, zorder=6, label="Mean RMSD (Align.)")
-    ax1.scatter(x_pos, rmsd_means["rmsd_2emb_1embrot"], color=color_a, s=16, marker="o", zorder=6)
-    ax1.errorbar(x_pos, rmsd_means["rmsd_2emb_1embrot"], yerr=rmsd_stds["rmsd_2emb_1embrot"],
+    ax1.scatter(x_pos, rmsd_means["alignment_rmsd"], color=color_a, s=16, marker="o", zorder=6)
+    ax1.errorbar(x_pos, rmsd_means["alignment_rmsd"], yerr=rmsd_stds["alignment_rmsd"],
                  fmt="none", ecolor=color_a, elinewidth=1.5, capsize=3, zorder=6)
 
     ax1.set_ylabel("  Alignment Error (RMSD)", color=color_a, size=plt.rcParams["xtick.labelsize"])
@@ -182,13 +174,13 @@ def plot_betascan(
     """for seed in seeds: # Code to plot each seeded run in the background
         seed_data = combined[combined.index == seed].set_index("beta")
         x = [pos_map[b] for b in betas if b in seed_data.index]
-        y_recon = [seed_data.loc[b, "rmsd_2raw_2embdec"] for b in betas if b in seed_data.index]
+        y_recon = [seed_data.loc[b, "recon_rmsd_target"] for b in betas if b in seed_data.index]
         ax3.plot(x, y_recon, color="black", alpha=0.1, linewidth=0.5, zorder=3)
         ax3.scatter(x, y_recon, color="black", alpha=0.15, marker="o", s=10, zorder=3)"""
 
-    ax3.plot(x_pos, rmsd_means["rmsd_2raw_2embdec"], color="black", linewidth=1.5, marker="o", markersize=4, zorder=5, label="Mean RMSD (Recon.)")
-    ax3.scatter(x_pos, rmsd_means["rmsd_2raw_2embdec"], color="black", s=16, marker="o", zorder=5)
-    ax3.errorbar(x_pos, rmsd_means["rmsd_2raw_2embdec"], yerr=rmsd_stds["rmsd_2raw_2embdec"], fmt="none", ecolor="black", elinewidth=1.5, capsize=3, zorder=5)
+    ax3.plot(x_pos, rmsd_means["recon_rmsd_target"], color="black", linewidth=1.5, marker="o", markersize=4, zorder=5, label="Mean RMSD (Recon.)")
+    ax3.scatter(x_pos, rmsd_means["recon_rmsd_target"], color="black", s=16, marker="o", zorder=5)
+    ax3.errorbar(x_pos, rmsd_means["recon_rmsd_target"], yerr=rmsd_stds["recon_rmsd_target"], fmt="none", ecolor="black", elinewidth=1.5, capsize=3, zorder=5)
     ax3.plot(x_pos, means.loc[betas, "units_active"], color=color_c, linewidth=1.5, marker="s", markersize=4, zorder=6, label="Mean Active Units", transform=trans_active)
     ax3.scatter(x_pos, means.loc[betas, "units_active"], color=color_c, s=16, marker="s", zorder=6, transform=trans_active)
     ax3.errorbar(x_pos, means.loc[betas, "units_active"], yerr=means.loc[betas, "units_active_std"],
@@ -219,8 +211,7 @@ def plot_betascan(
     pad_canvas_for_legend(fig, BASE_W, BASE_H)
 
     if outfile is not None:
-        fig.savefig(outfile, dpi=300, bbox_inches=None)
-        print(f"Saved betascan figure to {outfile}")
+        outfile_save(fig, outfile, dpi=300, bbox_inches=None)
 
     return fig
 

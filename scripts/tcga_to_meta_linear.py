@@ -95,7 +95,7 @@ def run_direction(direction, tcgaDF, mbDF, tcgaSubtypes, mbSubtypes, tcgaSamples
         ba = float(balanced_accuracy_score(sourceSubtypes[sourceSamples], clf.predict(decoded.loc[sourceSamples, keep])))
         return rmsd, ba
 
-    #print("Computing floor (all anchors) RMSD/BA...")
+    print("Computing floor (all anchors) RMSD/BA...")
     floor_rmsd, floor_ba = align_rmsd_ba(np.arange(pool_size))
     print(f"\tFloor RMSD: {floor_rmsd:.4f}, Floor BA: {floor_ba:.4f}")
 
@@ -109,8 +109,8 @@ def run_direction(direction, tcgaDF, mbDF, tcgaSubtypes, mbSubtypes, tcgaSamples
         rotation_rmsds.append(seed_rmsd)
         rotation_bas.append(seed_ba)
         print(f"\tSeed {seed}: RMSD {seed_rmsd:.4f}, BA {seed_ba:.4f}")
-    print(f"\tRotation (across {len(seeds)} seeds): RMSD = {np.mean(rotation_rmsds):.4f} ± {np.std(rotation_rmsds):.4f} (SD), "
-          f"BA = {np.mean(rotation_bas):.4f} ± {np.std(rotation_bas):.4f} (SD)")
+    print(f"\tRotation (across {len(seeds)} seeds): RMSD = {np.mean(rotation_rmsds):.4f} ± {np.std(rotation_rmsds, ddof=1):.4f} (SD), "
+          f"BA = {np.mean(rotation_bas):.4f} ± {np.std(rotation_bas, ddof=1):.4f} (SD)")
 
     del sourceModel, targetModel
     if torch.cuda.is_available():
@@ -124,12 +124,12 @@ def run_direction(direction, tcgaDF, mbDF, tcgaSubtypes, mbSubtypes, tcgaSamples
         "floor_ba": floor_ba,
         "rotation_rmsd": rotation_rmsds,
         "rotation_rmsd_mean": float(np.mean(rotation_rmsds)),
-        "rotation_rmsd_std": float(np.std(rotation_rmsds)),
+        "rotation_rmsd_std": float(np.std(rotation_rmsds, ddof=1)),
         "rotation_ba": rotation_bas,
         "rotation_ba_mean": float(np.mean(rotation_bas)),
-        "rotation_ba_std": float(np.std(rotation_bas)),
+        "rotation_ba_std": float(np.std(rotation_bas, ddof=1)),
         "seeds": list(seeds),
-        "anchors": anchors,
+        "num_anchors": anchors,
         "pool_size": pool_size}
 
 def report_qr_stats(results, savestats=False):
@@ -142,29 +142,32 @@ def report_qr_stats(results, savestats=False):
             rotation_mean = seed_vals.mean()
             rotation_std = seed_vals.std(ddof=1)
             t_stat, p_val = stats.ttest_1samp(seed_vals, quantile_val)
-            pct_increase = (quantile_val / rotation_mean - 1) * 100 if metric == "rmsd" else (rotation_mean / quantile_val - 1) * 100
             rows.append({
-                "direction": direction, "metric": metric.upper(),
+                "direction": direction, "metric": metric, "n": len(seed_vals),
                 "rotation_mean": rotation_mean, "rotation_std": rotation_std, "quantile": quantile_val,
-                "diff": rotation_mean - quantile_val, "pct_increase": pct_increase,
+                "diff": rotation_mean - quantile_val, "diff_se": seed_vals.sem(),
+                "rel_diff_pct": (rotation_mean - quantile_val) / quantile_val * 100, # Same sign as diff, relative to quantile rescale
                 "t": t_stat, "p": p_val,
-                "cohen_d": (rotation_mean - quantile_val) / rotation_std,
-                "n_seeds": len(seed_vals)})
+                "cohen_d": (rotation_mean - quantile_val) / rotation_std})
 
     sig_df = pd.DataFrame(rows)
-    for metric in ["RMSD", "BA"]:
+    for metric in ["rmsd", "ba"]:
         mask = sig_df["metric"] == metric
         sig_df.loc[mask, "p_holm"] = multipletests(sig_df.loc[mask, "p"], method="holm")[1]
 
-    print("\n### TCGA <-> METABRIC: PROCRUSTES ROTATION VS. QUANTILE RESCALE ###")
-    for _, r in sig_df.iterrows():
-        print(f"{r['direction']} {r['metric']} (n={int(r['n_seeds'])} seeds):")
-        print(f"\tRotation: {r['rotation_mean']:.4f} ± {r['rotation_std']:.4f} (SD), Quantile rescale: {r['quantile']:.4f}, Diff: {r['diff']:+.4f} ({r['pct_increase']:+.2f}%)")
-        print(f"\tOne-sample t-test (rotation seeds vs. quantile rescale): t={r['t']:.3f}, p={r['p']:.2e}, p_holm={r['p_holm']:.2e}, Cohen's d={r['cohen_d']:.2f}\n")
+    common.print_header("TCGA <-> METABRIC  Procrustes rotation vs quantile rescale", unit="rotation seed", spread="SD",
+                        contrast="rotation - quantile", test="one-sample t vs fixed quantile value", p_adj="holm(2) within metric")
+    common.print_table(["direction", "metric", "rotation", "SD", "quantile", "diff", "rel"],
+                       [[r["direction"], r["metric"], common.fmt_num(r["rotation_mean"]), common.fmt_num(r["rotation_std"]), common.fmt_num(r["quantile"]),
+                         common.fmt_num(r["diff"], signed=True), f"{r['rel_diff_pct']:+.1f}%"] for _, r in sig_df.iterrows()])
+    common.print_table(["direction", "metric", "n", "t", "df", "p", "p_adj", "d"],
+                       [[r["direction"], r["metric"], r["n"], f"{r['t']:.2f}", r["n"] - 1, common.fmt_p(r["p"]), common.fmt_p(r["p_holm"]), f"{r['cohen_d']:.2f}"]
+                        for _, r in sig_df.iterrows()])
 
     if savestats:
         os.makedirs("../results/reported_stats", exist_ok=True)
         sig_df.to_csv("../results/reported_stats/tcga_to_meta_linear_stats.tsv", sep="\t", index=False)
+        print("Saved ../results/reported_stats/tcga_to_meta_linear_stats.tsv")
 
     return sig_df
 
@@ -229,9 +232,9 @@ def __main__():
                 "data": results}
             with open(outpath, "w") as handle:
                 json.dump(doc, handle)
-            print(f"Saved results to {outpath}")
+            print(f"Saved {outpath}")
         except Exception as e:
-            print(f"Error writing checkpoint {outpath}: {e}")
+            print(f"Error writing {outpath}: {e}")
 
     report_qr_stats(results, savestats=args.savestats)
 

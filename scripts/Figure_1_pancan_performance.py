@@ -29,7 +29,7 @@ def get_args():
     parser.add_argument("-o", "--output_dir", type=str, default="../results/gene_split", help="Directory to save results (default: ../results).")
     return parser.parse_args()
 
-def scalar_k(X, Y, R):
+def lsq_k(X, Y, R):
     A = np.array(X) @ R
     return np.sum(A * np.array(Y)) / np.sum(A * A)
 
@@ -46,22 +46,22 @@ def main():
         if missing:
             raise FileNotFoundError(f"Expected files not found for {name}: {missing}")
 
-        mapping[name] = pathbase
+        mapping[str(seed)] = pathbase
 
     os.makedirs(BASEDIR / args.output_dir, exist_ok=True)
 
     transform_dim_results = {dim: {} for dim in dims}
     nodecode_dim_results = {dim: {} for dim in dims}
-    set1comp_dim_results = {dim: {} for dim in dims}
     set2comp_dim_results = {dim: {} for dim in dims}
-    nodecode_scalar_dim_results = {dim: {} for dim in dims}
-    transform_scalar_dim_results = {dim: {} for dim in dims}
+    nodecode_lsq_dim_results = {dim: {} for dim in dims}
+    transform_lsq_dim_results = {dim: {} for dim in dims}
 
     dim_rmsd_results = {dim: {} for dim in dims}
     dim_gene_recon_results = {dim: {} for dim in dims}
 
-    for name, pathbase in mapping.items():
-        rand_seed = int(name.replace("gene_split_", ""))
+    for snum, (name, pathbase) in enumerate(mapping.items()):
+        print(f"Running seed {name} ({snum+1}/{len(mapping)})")
+        rand_seed = int(name)
         np.random.seed(rand_seed)
 
         df1 = common.load_expminmax_df(pathbase[0]).rename(index=lambda x:x[:12])
@@ -93,7 +93,9 @@ def main():
                 train_pool_by_fold[fold_i] = train_pool_by_fold[fold_i].union(curSet[train])
                 test_pool_by_fold[fold_i] = test_pool_by_fold[fold_i].union(curSet[test])
 
-        for dim in dims:
+        for dnum, dim in enumerate(dims):
+            print(f"Running dim {dim} ({dnum+1}/{len(dims)})")
+            print("\tEncoding and aligning folds...")
             model1 = factory.load( (pathbase[0].parent / (pathbase[0].stem + f".{dim}.model")), device=device )
             model1._sampling = False # Deterministic. Should be set to False with eval (PR#62)
             model1.eval()
@@ -109,33 +111,33 @@ def main():
 
             # Per-fold df1 -> df2 rotation, anchors drawn only from that fold's training pool, never anchor when BA/RMSD is scored.
             df1_rotated_decoded_frames = []
-            df1_rotated_decoded_frames_scalar = []
+            df1_rotated_decoded_frames_lsq = []
             df1_rotated_frames = []
-            df1_rotated_frames_scalar = []
+            df1_rotated_frames_lsq = []
 
             for fold_i in range(n_splits):
                 anchor_samples = np.random.choice(train_pool_by_fold[fold_i], args.anchors, replace=False)
                 anchor_pos = full_pool.get_indexer(anchor_samples)
 
                 R_fold, k_fold, x_fold, y_fold, _ = procrustes_scale_centered(df1Embedded[anchor_pos].cpu().numpy(), df2Embedded[anchor_pos].cpu().numpy())
-                k_fold_scalar = scalar_k(df1Embedded[anchor_pos].cpu().numpy() - x_fold, df2Embedded[anchor_pos].cpu().numpy() - y_fold, R_fold) # Calculate the scalar k
+                k_fold_lsq = lsq_k(df1Embedded[anchor_pos].cpu().numpy() - x_fold, df2Embedded[anchor_pos].cpu().numpy() - y_fold, R_fold) # Calculate the least-squares k
                 x_fold = torch.tensor(x_fold, dtype=dtype).to(device)
                 y_fold = torch.tensor(y_fold, dtype=dtype).to(device)
                 rotated = (torch.matmul(df1Embedded - x_fold, torch.tensor(R_fold, dtype=dtype).to(device)) * torch.tensor(k_fold, dtype=dtype).to(device)) + y_fold
-                rotated_scalar = (torch.matmul(df1Embedded - x_fold, torch.tensor(R_fold, dtype=dtype).to(device)) * torch.tensor(k_fold_scalar, dtype=dtype).to(device)) + y_fold
+                rotated_lsq = (torch.matmul(df1Embedded - x_fold, torch.tensor(R_fold, dtype=dtype).to(device)) * torch.tensor(k_fold_lsq, dtype=dtype).to(device)) + y_fold
 
                 with torch.no_grad():
                     df1_rotated_decoded_frames.append(pd.DataFrame(model2.decoder(rotated).cpu().numpy(), index=df1.index, columns=df2.columns))
-                    df1_rotated_decoded_frames_scalar.append(pd.DataFrame(model2.decoder(rotated_scalar).cpu().numpy(), index = df1.index, columns = df2.columns))
+                    df1_rotated_decoded_frames_lsq.append(pd.DataFrame(model2.decoder(rotated_lsq).cpu().numpy(), index = df1.index, columns = df2.columns))
 
                 df1_rotated_frames.append(pd.DataFrame(rotated.cpu().numpy(), index=df1.index, columns=pc_cols))
-                df1_rotated_frames_scalar.append(pd.DataFrame(rotated_scalar.cpu().numpy(), index=df1.index, columns=pc_cols))
+                df1_rotated_frames_lsq.append(pd.DataFrame(rotated_lsq.cpu().numpy(), index=df1.index, columns=pc_cols))
 
             # Held-out RMSD inputs: no sample's RMSD is ever computed from a rotation that used it as an anchor.
             df1EmbeddedRotatedDecoded_heldout = pd.concat([df1_rotated_decoded_frames[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]).loc[df1.index]
-            df1EmbeddedRotatedDecodedScalar_heldout = pd.concat([df1_rotated_decoded_frames_scalar[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]).loc[df1.index]
+            df1EmbeddedRotatedDecodedLsq_heldout = pd.concat([df1_rotated_decoded_frames_lsq[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]).loc[df1.index]
             df1EmbeddedRotated_heldout = pd.concat([df1_rotated_frames[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]).loc[df1.index]
-            df1EmbeddedRotatedScalar_heldout = pd.concat([df1_rotated_frames_scalar[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]).loc[df1.index]
+            df1EmbeddedRotatedLsq_heldout = pd.concat([df1_rotated_frames_lsq[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]).loc[df1.index]
 
             with torch.no_grad(): # All Decoding
                 df1EmbeddedDecoded = pd.DataFrame(model1.decoder(df1Embedded).cpu().numpy(), index=df1.index, columns=df1.columns)
@@ -143,13 +145,13 @@ def main():
                 df1Embedded = pd.DataFrame(df1Embedded.cpu().numpy(), index=df1.index, columns=pc_cols)
                 df2Embedded = pd.DataFrame(df2Embedded.cpu().numpy(), index=df2.index, columns=pc_cols)
 
+            print("\tTraining classifiers...")
             common_kwargs = dict(tissues=tissues, tissueMap=tissueMap, tcgaTypes=tcgaTypes, folds_by_tissue=folds_by_tissue, rand_seed=rand_seed)
             transform_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2, transfer_frames=df1_rotated_decoded_frames, **common_kwargs)
             nodecode_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2Embedded, transfer_frames=df1_rotated_frames, **common_kwargs)
-            set1comp_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df1, transfer_frames=[df1EmbeddedDecoded] * n_splits, **common_kwargs) # DROP, This was exploratory and is now unused
             set2comp_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2, transfer_frames=[df2EmbeddedDecoded] * n_splits, **common_kwargs)
-            nodecode_scalar_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2Embedded, transfer_frames=df1_rotated_frames_scalar, **common_kwargs)
-            transform_scalar_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2, transfer_frames=df1_rotated_decoded_frames_scalar, **common_kwargs)
+            nodecode_lsq_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2Embedded, transfer_frames=df1_rotated_frames_lsq, **common_kwargs)
+            transform_lsq_dim_results[dim][name] = common.train_rfs_calc_ba(training_df=df2, transfer_frames=df1_rotated_decoded_frames_lsq, **common_kwargs)
             
             del model1, model2 # CLEAR MEM
             if torch.cuda.is_available():
@@ -161,23 +163,24 @@ def main():
             # rot: Procrustes Rotatde      #
             # dec: Decoded (Reconstructed) #
             ################################
-    
+
+            print("\tComputing RMSD...")
             rmsd_1raw_1embdec = [common.rmsd(df1.iloc[i].values, df1EmbeddedDecoded.iloc[i].values) for i in range(df1.shape[0])]
             rmsd_2raw_1embrotdec = [common.rmsd(df2.iloc[i].values, df1EmbeddedRotatedDecoded_heldout.iloc[i].values) for i in range(df2.shape[0])] # Standard
             rmsd_2emb_1embrot = [common.rmsd(df2Embedded.iloc[i].values, df1EmbeddedRotated_heldout.iloc[i].values) for i in range(df2.shape[0])] # Nodecode
             rmsd_2embdec_1embrotdec = [common.rmsd(df2EmbeddedDecoded.iloc[i].values, df1EmbeddedRotatedDecoded_heldout.iloc[i].values) for i in range(df2.shape[0])]
             rmsd_2raw_2embdec = [common.rmsd(df2.iloc[i].values, df2EmbeddedDecoded.iloc[i].values) for i in range(df2.shape[0])]
-            rmsd_2raw_1_embrotdec_scalar = [common.rmsd(df2.iloc[i].values, df1EmbeddedRotatedDecodedScalar_heldout.iloc[i].values) for i in range(df2.shape[0])] # Scalar Standard
-            rmsd_2emb_1embrot_scalar = [common.rmsd(df2Embedded.iloc[i].values, df1EmbeddedRotatedScalar_heldout.iloc[i].values) for i in range(df2.shape[0])] # Scalar NodeCode
+            rmsd_2raw_1embrotdec_lsq = [common.rmsd(df2.iloc[i].values, df1EmbeddedRotatedDecodedLsq_heldout.iloc[i].values) for i in range(df2.shape[0])] # Least-squares k Standard
+            rmsd_2emb_1embrot_lsq = [common.rmsd(df2Embedded.iloc[i].values, df1EmbeddedRotatedLsq_heldout.iloc[i].values) for i in range(df2.shape[0])] # Least-squares k NodeCode
 
             dim_rmsd_results[dim][name] = pd.DataFrame({
-                "rmsd_1raw_1embdec": rmsd_1raw_1embdec,
-                "rmsd_2raw_1embrotdec": rmsd_2raw_1embrotdec,
-                "rmsd_2emb_1embrot": rmsd_2emb_1embrot,
-                "rmsd_2embdec_1embrotdec": rmsd_2embdec_1embrotdec,
-                "rmsd_2raw_2embdec": rmsd_2raw_2embdec,
-                "rmsd_2raw_1_embrotdec_scalar":rmsd_2raw_1_embrotdec_scalar,
-                "rmsd_2emb_1embrot_scalar":rmsd_2emb_1embrot_scalar},
+                "recon_rmsd_source": rmsd_1raw_1embdec,
+                "transform_rmsd": rmsd_2raw_1embrotdec,
+                "alignment_rmsd": rmsd_2emb_1embrot,
+                "decoded_alignment_rmsd": rmsd_2embdec_1embrotdec,
+                "recon_rmsd_target": rmsd_2raw_2embdec,
+                "transform_rmsd_lsq": rmsd_2raw_1embrotdec_lsq,
+                "alignment_rmsd_lsq": rmsd_2emb_1embrot_lsq},
                 index=df2.index)
 
             dim_gene_recon_results[dim][name] = (df2 - df1EmbeddedRotatedDecoded_heldout).abs().mean(axis=0)
@@ -192,31 +195,33 @@ def main():
             all_rmsd_data.append(rmsd_df_copy)
 
     final_rmsd_df = pd.concat(all_rmsd_data, ignore_index=True)
-    final_rmsd_df = final_rmsd_df[['dim', 'seed', 'sample', 'rmsd_1raw_1embdec', 'rmsd_2raw_1embrotdec', 'rmsd_2emb_1embrot', 'rmsd_2embdec_1embrotdec', 'rmsd_2raw_2embdec', 'rmsd_2raw_1_embrotdec_scalar', 'rmsd_2emb_1embrot_scalar']]
+    final_rmsd_df = final_rmsd_df[['dim', 'seed', 'sample', 'recon_rmsd_source', 'transform_rmsd', 'alignment_rmsd', 'decoded_alignment_rmsd', 'recon_rmsd_target', 'transform_rmsd_lsq', 'alignment_rmsd_lsq']]
     
     for dim in dims: # RMSD
         dim_data = final_rmsd_df[final_rmsd_df['dim'] == dim]
-        dim_data.to_csv(BASEDIR / f"{args.output_dir}/tcga_genesplit_rmsd.{dim}.tsv", sep="\t", index=False) 
+        rmsd_path = BASEDIR / f"{args.output_dir}/tcga_genesplit_rmsd.{dim}.tsv"
+        dim_data.to_csv(rmsd_path, sep="\t", index=False)
+        print(f"Saved {rmsd_path}")
 
         mean_diff = pd.DataFrame(dim_gene_recon_results[dim]).mean(axis=1)
-        gene_recon_df = pd.DataFrame(
-            [mean_diff, mean_diff - mean_diff.mean()],
-            index=["mean_diff", "delta"])
-        gene_recon_df.to_csv(BASEDIR / f"{args.output_dir}/tcga_genesplit_gene_reconstruction.{dim}.tsv", sep="\t")
+        gene_recon_df = pd.DataFrame({"mean_diff": mean_diff, "delta": mean_diff - mean_diff.mean()})
+        gene_recon_df.index.name = "gene"
+        gene_recon_path = BASEDIR / f"{args.output_dir}/tcga_genesplit_gene_reconstruction.{dim}.tsv"
+        gene_recon_df.to_csv(gene_recon_path, sep="\t")
+        print(f"Saved {gene_recon_path}")
 
     for dim in dims:
-        with open(BASEDIR / f"{args.output_dir}/tcga_genesplit_nodecode.{dim}.json", "wt") as handle:
-            json.dump(nodecode_dim_results[dim], handle)
-        with open(BASEDIR / f"{args.output_dir}/tcga_genesplit_nodecode_scalar.{dim}.json", "wt") as handle:
-            json.dump(nodecode_scalar_dim_results[dim], handle)
-        with open(BASEDIR / f"{args.output_dir}/tcga_genesplit_set1comp.{dim}.json", "wt") as handle:
-            json.dump(set1comp_dim_results[dim], handle)
-        with open(BASEDIR / f"{args.output_dir}/tcga_genesplit_set2comp.{dim}.json", "wt") as handle:
-            json.dump(set2comp_dim_results[dim], handle)
-        with open(BASEDIR / f"{args.output_dir}/tcga_genesplit.{dim}.json", "wt") as handle:
-            json.dump(transform_dim_results[dim], handle)
-        with open(BASEDIR / f"{args.output_dir}/tcga_genesplit_scalar.{dim}.json", "wt") as handle:
-            json.dump(transform_scalar_dim_results[dim], handle)
+        json_outputs = {
+            "tcga_genesplit_nodecode": nodecode_dim_results,
+            "tcga_genesplit_nodecode_lsq": nodecode_lsq_dim_results,
+            "tcga_genesplit_set2comp": set2comp_dim_results,
+            "tcga_genesplit": transform_dim_results,
+            "tcga_genesplit_lsq": transform_lsq_dim_results}
+        for json_base, dim_results in json_outputs.items():
+            json_path = BASEDIR / f"{args.output_dir}/{json_base}.{dim}.json"
+            with open(json_path, "wt") as handle:
+                json.dump(dim_results[dim], handle)
+            print(f"Saved {json_path}")
 
 if __name__ == "__main__":
     main()

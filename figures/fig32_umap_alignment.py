@@ -155,9 +155,9 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
         os.makedirs("../benchmarking_stats", exist_ok=True)
         panels = [
             ("tcga_true", r_tcga_true, tcgaSubtypes[tcgaSamples].values),
-            ("tcga_rot", r_tcga_rot, pred_mt["Embedded"].values),
-            ("mb_true", r_mb_true, mbSubtypes[mbSamples].values),
-            ("mb_rot", r_mb_rot, pred_tm["Embedded"].values),
+            ("tcga_rot", r_tcga_rot, pred_mt["nodecode"].values),
+            ("meta_true", r_mb_true, mbSubtypes[mbSamples].values),
+            ("meta_rot", r_mb_rot, pred_tm["nodecode"].values),
             ("joint_raw", j_raw_coords, j_raw_labels),
             ("joint_tm", j_tm_coords, j_tm_labels),
             ("joint_mt", j_mt_coords, j_mt_labels)]
@@ -165,13 +165,20 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
             pd.DataFrame({"panel": name, "x": coords[:, 0], "y": coords[:, 1], "label": np.array(labels)})
             for name, coords, labels in panels], ignore_index=True)
         coords_df.to_csv("../benchmarking_stats/fig32_umap_alignment_coords.tsv", sep="\t", index=False)
+        print("Saved ../benchmarking_stats/fig32_umap_alignment_coords.tsv")
 
+        # n = samples in the panel's cohort (target for true/gene_ceiling, source for rot/decoded); the true and gene_ceiling BAs are scored on a 20% holdout of it
         ba_df = pd.DataFrame([
-            {"panel": "mb_true", "ba": stats_tm["benchmark_ba_emb"]},
-            {"panel": "mb_rot", "ba": stats_tm["row2_ba"]},
-            {"panel": "tcga_true", "ba": stats_mt["benchmark_ba_emb"]},
-            {"panel": "tcga_rot", "ba": stats_mt["row2_ba"]}])
+            {"panel": "meta_true", "ba": stats_tm["benchmark_ba_nodecode"], "n": stats_tm["n_target"]},
+            {"panel": "meta_rot", "ba": stats_tm["nodecode_ba"], "n": stats_tm["n_source"]},
+            {"panel": "meta_decoded", "ba": stats_tm["decoded_ba"], "n": stats_tm["n_source"]},
+            {"panel": "meta_gene_ceiling", "ba": stats_tm["benchmark_ba"], "n": stats_tm["n_target"]},
+            {"panel": "tcga_true", "ba": stats_mt["benchmark_ba_nodecode"], "n": stats_mt["n_target"]},
+            {"panel": "tcga_rot", "ba": stats_mt["nodecode_ba"], "n": stats_mt["n_source"]},
+            {"panel": "tcga_decoded", "ba": stats_mt["decoded_ba"], "n": stats_mt["n_source"]},
+            {"panel": "tcga_gene_ceiling", "ba": stats_mt["benchmark_ba"], "n": stats_mt["n_target"]}])
         ba_df.to_csv("../benchmarking_stats/fig32_umap_alignment_ba.tsv", sep="\t", index=False)
+        print("Saved ../benchmarking_stats/fig32_umap_alignment_ba.tsv")
 
     opts = get_plot_options()
     COL_GAP_IN = opts["thirdwidth_gap"]
@@ -207,11 +214,11 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
     ax_joint_mt  = add_ax(left_margin + side + COL_GAP_IN + half, efg_y0, half, joint_row_h)
     ax_legend    = add_ax(left_margin + 2 * side + 2 * COL_GAP_IN, efg_y0, side, joint_row_h)  # width shrunk to content below
 
-    umap_scatter(ax_mb_true, r_mb_true, mbSubtypes[mbSamples].values,"Metabric", mb_xlim, mb_ylim,ba=stats_tm["benchmark_ba_emb"])
-    umap_scatter(ax_mb_rot, r_mb_rot, pred_tm["Embedded"].values,"TCGA Aligned to Metabric", mb_xlim, mb_ylim,ba=stats_tm["row2_ba"])
+    umap_scatter(ax_mb_true, r_mb_true, mbSubtypes[mbSamples].values,"Metabric", mb_xlim, mb_ylim,ba=stats_tm["benchmark_ba_nodecode"])
+    umap_scatter(ax_mb_rot, r_mb_rot, pred_tm["nodecode"].values,"TCGA Aligned to Metabric", mb_xlim, mb_ylim,ba=stats_tm["nodecode_ba"])
 
-    umap_scatter(ax_tcga_true, r_tcga_true, tcgaSubtypes[tcgaSamples].values, "TCGA", tcga_xlim, tcga_ylim, ba=stats_mt["benchmark_ba_emb"])
-    umap_scatter(ax_tcga_rot, r_tcga_rot, pred_mt["Embedded"].values, "Metabric Aligned to TCGA", tcga_xlim, tcga_ylim, ba=stats_mt["row2_ba"])
+    umap_scatter(ax_tcga_true, r_tcga_true, tcgaSubtypes[tcgaSamples].values, "TCGA", tcga_xlim, tcga_ylim, ba=stats_mt["benchmark_ba_nodecode"])
+    umap_scatter(ax_tcga_rot, r_tcga_rot, pred_mt["nodecode"].values, "Metabric Aligned to TCGA", tcga_xlim, tcga_ylim, ba=stats_mt["nodecode_ba"])
 
     scatter_cohort(ax_joint_raw, j_raw_coords, j_raw_labels, "TCGA and Metabric Joint", alpha=1.0)
     scatter_cohort(ax_joint_tm, j_tm_coords, j_tm_labels, None, overlay_order=("METABRIC", "TCGA"))

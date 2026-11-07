@@ -15,9 +15,9 @@ STATS_FILES = [
     "stats.rppa_nn.tsv", "stats.rna_nn.tsv",
     "stats.rppa_rot.tsv", "stats.rna_rot.tsv",
     "stats.rppa_benchmark.tsv", "stats.rna_benchmark.tsv",
-    "stats.rppa_nn_embedded.tsv", "stats.rna_nn_embedded.tsv",
-    "stats.rppa_rot_embedded.tsv", "stats.rna_rot_embedded.tsv",
-    "stats.rppa_benchmark_embedded.tsv", "stats.rna_benchmark_embedded.tsv"]
+    "stats.rppa_nn_nodecode.tsv", "stats.rna_nn_nodecode.tsv",
+    "stats.rppa_rot_nodecode.tsv", "stats.rna_rot_nodecode.tsv",
+    "stats.rppa_benchmark_nodecode.tsv", "stats.rna_benchmark_nodecode.tsv"]
 
 def main():
     args = get_args()
@@ -26,10 +26,13 @@ def main():
     for fname in STATS_FILES: # "seed" is already a column in every file, so merging is a row concat
         per_seed = [pd.read_csv(os.path.join(resultsdir, f"seed_{s}", fname), sep="\t") for s in args.seeds]
         merged = pd.concat(per_seed, ignore_index=True).sort_values("f1") # Same ordering as Figure_4_crossmod_ffnn.py output
-        merged.to_csv(os.path.join(resultsdir, fname), sep="\t", index=False)
-        print(f"Merged {fname}: {len(merged)} rows from {len(per_seed)} seeds")
+        outpath = os.path.join(resultsdir, fname)
+        merged.to_csv(outpath, sep="\t", index=False)
+        print(f"Saved {outpath}")
 
-    shutil.copy(os.path.join(resultsdir, f"seed_{args.seeds[0]}", "stats.all_points_rmsd.tsv"), os.path.join(resultsdir, "stats.all_points_rmsd.tsv"))
+    outpath = os.path.join(resultsdir, "stats.all_points_rmsd.tsv")
+    shutil.copy(os.path.join(resultsdir, f"seed_{args.seeds[0]}", "stats.all_points_rmsd.tsv"), outpath)
+    print(f"Saved {outpath}")
 
 if __name__ == "__main__":
     main()

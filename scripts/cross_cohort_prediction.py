@@ -22,7 +22,7 @@ def get_args():
     parser.add_argument("-d", "--dim", type=int, default=512, help="Model Size to Load (Default:512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
     parser.add_argument("-t", "--transformation", type=str, choices=["tcga_to_meta", "meta_to_tcga", "both"], default="meta_to_tcga", help="Cross cohort transformation (tcga_to_meta, meta_to_tcga, or both)")
-    parser.add_argument("-o", "--outfile", type=str, default="../results/cross_cohort/transformation_cross_cohort_prediction.csv", help="Path to CSV file to write output to with 'transformation' to be replaced with transformation direction.")
+    parser.add_argument("-o", "--outfile", type=str, default="../results/cross_cohort/transformation_cross_cohort_prediction.tsv", help="Path to TSV file to write output to with 'transformation' to be replaced with transformation direction.")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
     parser.add_argument("--pancancer", action="store_true", help="Use pan-cancer TCGA model (tcga.rna_tumor) instead of BRCA-only (tcga.brca.rna_tumor, default).")
     return parser.parse_args()
@@ -87,12 +87,12 @@ def load_cohort_data(dim, models_dir, device=None, dtype=None, brca=True):
 def generate_predictions(direction, data, num_anchors=400):
     """Generate cross-cohort subtype predictions for a given rotation direction.
     Returns (pred_df, target_pred_df, stats, embeddings):
-      - pred_df: source samples, columns [True, Embedded, Decoded]
-          True = source true labels; Embedded = clfEmb(sourceRotated); Decoded = clf(sourceDecoded)
-      - target_pred_df: target samples, columns [True, Rotated]
-          True = target true labels; Rotated = clfSourceEmb(targetRotated) (target rotated into source, score by native source embedding cls)
-      - stats: benchmark_ba, benchmark_ba_emb, n_source, n_target,
-               source_counts, target_counts, row2_ba, row3_ba
+      - pred_df: source samples, columns [true, nodecode, decoded]
+          true = source true labels; nodecode = clfEmb(sourceRotated); decoded = clf(sourceDecoded)
+      - target_pred_df: target samples, columns [true, rotated]
+          true = target true labels; rotated = clfSourceEmb(targetRotated) (target rotated into source, score by native source embedding cls)
+      - stats: benchmark_ba, benchmark_ba_nodecode, n_source, n_target,
+               source_counts, target_counts, nodecode_ba, decoded_ba, target_rotated_ba
       - embeddings: {"sourceRotated": ..., "targetEncoded": ...}
     """
     device = data["device"]
@@ -137,7 +137,7 @@ def generate_predictions(direction, data, num_anchors=400):
         test_size=0.2, random_state=123)
     clfEmbBenchmark = RandomForestClassifier(random_state=123)
     clfEmbBenchmark.fit(xEmbTrain, yEmbTrain)
-    benchmark_ba_emb = float(balanced_accuracy_score(yEmbTest, clfEmbBenchmark.predict(xEmbTest)))
+    benchmark_ba_nodecode = float(balanced_accuracy_score(yEmbTest, clfEmbBenchmark.predict(xEmbTest)))
 
     clfEmb = RandomForestClassifier(random_state=123)
     clfEmb.fit(targetEncoded.loc[targetSamples], targetSubtypes[targetSamples])
@@ -163,27 +163,29 @@ def generate_predictions(direction, data, num_anchors=400):
     xTestDecoded = sourceDecoded.loc[sourceSamples]
     xTestEmbedded = sourceRotated.loc[sourceSamples]
 
-    pred_df = pd.DataFrame({"True": sourceSubtypes[sourceSamples]})
-    pred_df["Embedded"] = clfEmb.predict(xTestEmbedded)
-    pred_df["Decoded"] = clf.predict(xTestDecoded)
-    row2_ba = float(balanced_accuracy_score(pred_df["True"], pred_df["Embedded"]))
+    pred_df = pd.DataFrame({"true": sourceSubtypes[sourceSamples]})
+    pred_df["nodecode"] = clfEmb.predict(xTestEmbedded)
+    pred_df["decoded"] = clf.predict(xTestDecoded)
+    nodecode_ba = float(balanced_accuracy_score(pred_df["true"], pred_df["nodecode"]))
+    decoded_ba = float(balanced_accuracy_score(pred_df["true"], pred_df["decoded"]))
 
     targetRotPred = clfSourceEmb.predict(targetRotated.loc[targetSamples])
     target_pred_df = pd.DataFrame({
-        "True": targetSubtypes[targetSamples],
-        "Rotated": targetRotPred,
+        "true": targetSubtypes[targetSamples],
+        "rotated": targetRotPred,
     })
-    row3_ba = float(balanced_accuracy_score(target_pred_df["True"], target_pred_df["Rotated"]))
+    target_rotated_ba = float(balanced_accuracy_score(target_pred_df["true"], target_pred_df["rotated"]))
 
     stats = {
         "benchmark_ba": benchmark_ba,
-        "benchmark_ba_emb": benchmark_ba_emb,
+        "benchmark_ba_nodecode": benchmark_ba_nodecode,
         "n_source": len(sourceSamples),
         "n_target": len(targetSamples),
         "source_counts": sourceSubtypes[sourceSamples].value_counts().to_dict(),
         "target_counts": targetSubtypes[targetSamples].value_counts().to_dict(),
-        "row2_ba": row2_ba,
-        "row3_ba": row3_ba}
+        "nodecode_ba": nodecode_ba,
+        "decoded_ba": decoded_ba,
+        "target_rotated_ba": target_rotated_ba}
 
     embeddings = {
         "sourceRotated": sourceRotated.loc[sourceSamples],
@@ -205,17 +207,19 @@ def main():
     for direction in directions:
         pred_df, target_pred_df, stats, embeddings = generate_predictions(direction, data)
         outpath = args.outfile.replace("transformation", direction)
-        pred_df.to_csv(outpath)
-        target_outpath = outpath.replace(".csv", "_target.csv")
-        target_pred_df.to_csv(target_outpath)
+        pred_df.to_csv(outpath, sep="\t")
+        print(f"Saved {outpath}")
+        target_outpath = outpath.replace(".tsv", "_target.tsv")
+        target_pred_df.to_csv(target_outpath, sep="\t")
+        print(f"Saved {target_outpath}")
         stats["direction"] = direction
         results.append(stats)
 
     if args.savestats:
-        if not os.path.exists("../stats"):
-            os.makedirs("../stats")
+        os.makedirs("../results/reported_stats", exist_ok=True)
         stats_df = pd.DataFrame(results)
-        stats_df.to_csv("../stats/cross_cohort_prediction_stats.tsv", sep="\t", index=False)
+        stats_df.to_csv("../results/reported_stats/cross_cohort_prediction_stats.tsv", sep="\t", index=False)
+        print("Saved ../results/reported_stats/cross_cohort_prediction_stats.tsv")
 
 if __name__ == "__main__":
     main()

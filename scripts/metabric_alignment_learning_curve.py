@@ -23,7 +23,6 @@ def get_args():
     parser.add_argument("-m", "--models_dir", type=str, default="../models", help="Path to models/data directory")
     parser.add_argument("-rp", "--repeats", type=int, default=10, help="Number of repeats (anchor sampling).")
     parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 10)) + list(range(100, 1001, 100))), help="List of anchor counts to evaluate, log-scaled (Ex: 10, 20, ..., 100, 200, ..., 1000).")
-    parser.add_argument("-sr", "--save_rotation", type=bool, default=False, help="Whether to save the computed rotation matrices in the output JSON (Consumes Memory - Not Reccomended).")
     parser.add_argument("-se", "--seeds", nargs="+", type=int, default=[42, 123, 456, 789, 101112], help="Seeds to evaluate, seeding anchor sampling and classifiers (Ex: 123 456).")
     parser.add_argument("-o", "--outfile", type=str, default="../results/cross_cohort/transformation_alignment_learning_curve.json", help="Path to JSON file to write output to with 'transformation' to be replaced with transformation direction.")
     parser.add_argument("--pancancer", action="store_true", help="Use pan-cancer TCGA model (tcga.rna_tumor) instead of BRCA-only (tcga.brca.rna_tumor, default).")
@@ -68,7 +67,7 @@ def run_joint_anchor_experiment(dims,
     for snum, seed in enumerate(seeds):
         np.random.seed(int(seed))
 
-        print(f"Running Experiment for Seed {seed} ({snum+1}/{len(seeds)})")
+        print(f"Running seed {seed} ({snum+1}/{len(seeds)})")
         print("Training raw-expression classifiers with 10 stratified 80/20 splits...")
         tcga_cls_raw, tcga_benchmark_ba = fit_cv_classifiers(tcgaDF.loc[tcgaSamples], tcgaSubtypes[tcgaSamples], seed)
         meta_cls_raw, meta_benchmark_ba = fit_cv_classifiers(mbDF.loc[mbSamples], mbSubtypes[mbSamples], seed)
@@ -76,7 +75,8 @@ def run_joint_anchor_experiment(dims,
         seed_benchmark_ba["meta_to_tcga"][str(seed)] = tcga_benchmark_ba
 
         for dnum, dim in enumerate(dims):
-            print(f"Loading Models for {dim} Latent Dims ({dnum+1}/{len(dims)})")
+            print(f"Running dim {dim} ({dnum+1}/{len(dims)})")
+            print("Loading models and encoding...")
             tcgaModel = factory.load(f"{args.models_dir}/{tcga_model_prefix}.{dim}.model", device=device, dtype=dtype).eval()
             tcgaModel._sampling = False # should be redundant now...
             mbModel = factory.load(f"{args.models_dir}/metabric.rna_tumor.{dim}.model", device=device, dtype=dtype).eval()
@@ -89,7 +89,7 @@ def run_joint_anchor_experiment(dims,
 
             del tcgaTensor, mbTensor #cleanup
 
-            print(f"Training embedded classifiers for {dim} Latent Dims...")
+            print(f"Training embedded classifiers for {dim} latent dims...")
             tcga_cls_emb, tcga_benchmark_ba_emb = fit_cv_classifiers(tcgaEncoded.loc[tcgaSamples], tcgaSubtypes[tcgaSamples], seed)
             meta_cls_emb, meta_benchmark_ba_emb = fit_cv_classifiers(mbEncoded.loc[mbSamples], mbSubtypes[mbSamples], seed)
             for direction in ["tcga_to_meta", "meta_to_tcga"]:
@@ -128,7 +128,7 @@ def run_joint_anchor_experiment(dims,
                     print(f"Skipping anchor counts exceeding the available alignment pool ({len(sourceAlign)} pairs): {skipped_range}")
 
                 rows = []
-                print(f"Running anchor sweep for {direction} at {dim} dims (Seed {seed})...")
+                print(f"Running anchor sweep for {direction} at {dim} dims (seed {seed})...")
                 for count in tqdm(anchor_range):
                     for repeat_idx in range(args.repeats):
                         c = np.random.choice(len(sourceAlign), count, replace=False)
@@ -145,47 +145,59 @@ def run_joint_anchor_experiment(dims,
                             rows.append({
                                 "dim": dim,
                                 "seed": seed,
+                                "tissue": "BRCA",
                                 "num_anchors": count,
                                 "repeat": repeat_idx,
                                 "fold": clf_idx,
                                 "ba": float(balanced_accuracy_score(yTrue, yPredDecoded)),
-                                "ba_embedded": float(balanced_accuracy_score(yTrue, yPredEmbedded)),
-                                "rotation": R.tolist() if args.save_rotation else None})
+                                "ba_nodecode": float(balanced_accuracy_score(yTrue, yPredEmbedded))})
+                        rows.append({ # Transform Error once per repeat (classifier-independent), over all Spearman-matched pairs as in the All-Points Ceiling
+                            "dim": dim,
+                            "seed": seed,
+                            "tissue": None,
+                            "num_anchors": count,
+                            "repeat": repeat_idx,
+                            "fold": None,
+                            "ba": None,
+                            "ba_nodecode": None,
+                            "rmsd": float(common.rmsd(transform.loc[sourceAlign].values, targetDF.loc[targetAlign].values))})
                         del fromRotateTensor, transform
 
-                print(f"Running All-Points Ceiling for {direction}...")
+                print(f"Running all-points ceiling for {direction}...")
                 R, k, x, y, _ = procrustes_scale_centered(fromEncoded.loc[sourceAlign], toEncoded.loc[targetAlign])
                 fromRotateTensor = dataframe_tensor(((fromEncoded - x).dot(R)) * k + y, device=device, dtype=dtype)
                 transform = tensor_dataframe(targetModel.decoder(fromRotateTensor), index=sourceDF.index, columns=targetDF.columns)
                 rows.append({
                     "dim": dim,
                     "seed": seed,
+                    "tissue": None,
                     "num_anchors": "all",
                     "repeat": None,
                     "fold": None,
                     "ba": None,
-                    "ba_embedded": None,
-                    "rmsd": float(common.rmsd(transform.loc[sourceAlign].values, targetDF.loc[targetAlign].values))}) #"rotation": R.tolist() if args.save_rotation else None}) # Not used anywhere...
+                    "ba_nodecode": None,
+                    "rmsd": float(common.rmsd(transform.loc[sourceAlign].values, targetDF.loc[targetAlign].values))})
                 del fromRotateTensor, transform # Cleanup
                 results[direction].setdefault(str(dim), {})[str(seed)] = rows
-                print(f"Completed Dimension {dim} and Seed {seed} for {direction}, Saving Results...")
 
                 try:
                     doc = {
-                        "description": "Metabric alignment learning curves from increasing number of anchor points (10 stratified 80/20 split classifiers per seed, across seeds), scoring both the full decoded transform and the no-decode embedded transform.",
-                        "source": "metabric_alignment_learning_curve_joint",
+                        "description": "Metabric alignment learning curves from increasing number of anchor points (10 stratified 80/20 split classifiers per seed, across seeds), scoring both the full decoded transform and the no-decode embedded transform, with Transform Error recorded once per anchor repeat.",
+                        "source": "metabric_alignment_learning_curve",
                         "benchmark_ba": float(np.mean(list(seed_benchmark_ba[direction].values()))),
                         "seed_benchmark_ba": seed_benchmark_ba[direction],
-                        "benchmark_ba_embedded": {dim_str: float(np.mean(list(seed_ba.values()))) for dim_str, seed_ba in embedded_ceiling[direction].items()},
+                        "benchmark_ba_nodecode": {dim_str: float(np.mean(list(seed_ba.values()))) for dim_str, seed_ba in embedded_ceiling[direction].items()},
+                        "seed_benchmark_ba_nodecode": embedded_ceiling[direction],
                         "data": results[direction]}
                     docs[direction] = doc
                     with open(outpaths[direction], "w") as handle:
                         json.dump(doc, handle)
+                    print(f"Saved {outpaths[direction]}")
                 except Exception as e:
-                    print(f"Error writing output {outpaths[direction]}: {e}")
+                    print(f"Error writing {outpaths[direction]}: {e}")
 
     for direction in ["tcga_to_meta", "meta_to_tcga"]:
-        common.calc_optimal_rmsd(data=docs[direction])
+        common.calc_optimal_rmsd(data=docs[direction], title=f"{direction}  all-anchor alignment, every shared sample used as an anchor")
 
 def __main__():
     args = get_args()
@@ -193,7 +205,7 @@ def __main__():
     device = get_device()
     dtype = torch.float32
 
-    print("Loading Data and Computing Alignment...")
+    print("Loading data and computing alignment...")
     if args.pancancer:
         tcga_model_prefix = "tcga.rna_tumor"
         tcgaDF = common.load_tcga_rna()

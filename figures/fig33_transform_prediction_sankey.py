@@ -31,13 +31,13 @@ def create_sankey(df, color_map, outfile=None, font_size=None, height=None, widt
                    label_order=None, node_alpha=0.5, stage_labels=None,
                    margin=None, pad=None, thickness=None):
     cols = df.columns.tolist()
-    if "True" not in cols or len(cols) < 3:
-        raise ValueError("To create Sankey, df must contain a 'True' column and have at least 3 columns.")
-    true_idx = cols.index("True")
+    if "true" not in cols or len(cols) < 3:
+        raise ValueError("To create Sankey, df must contain a 'true' column and have at least 3 columns.")
+    true_idx = cols.index("true")
     if true_idx not in (0, len(cols) - 1):
-        raise ValueError("'True' column must be first or last in df.")
+        raise ValueError("'true' column must be first or last in df.")
 
-    labels = label_order if label_order is not None else df["True"].unique().tolist()
+    labels = label_order if label_order is not None else df["true"].unique().tolist()
     n = len(labels)
     stages = cols
     num_stages = len(stages)
@@ -70,7 +70,7 @@ def create_sankey(df, color_map, outfile=None, font_size=None, height=None, widt
             for j in range(n):
                 if cm[i, j] > 0:
                     subset = df[(df[stages[k]] == labels[i]) & (df[stages[k+1]] == labels[j])]
-                    true_counts = subset["True"].value_counts().reindex(labels, fill_value=0)
+                    true_counts = subset["true"].value_counts().reindex(labels, fill_value=0)
                     for t in labels:
                         if true_counts[t] > 0:
                             sources.append(k*n + i)
@@ -152,11 +152,11 @@ def create_sankey(df, color_map, outfile=None, font_size=None, height=None, widt
 
     for k in range(1, num_stages):
         if true_idx == 0:
-            # True is the source stage: every link shows the arriving stage's recall vs True.
-            recall = recall_score(df["True"], df[stages[k]], labels=labels, average=None)
-        elif stages[k] == "True":
-            # Final link into the True stage: show the preceding stage's recall vs True.
-            recall = recall_score(df["True"], df[stages[k-1]], labels=labels, average=None)
+            # true is the source stage: every link shows the arriving stage's recall vs true.
+            recall = recall_score(df["true"], df[stages[k]], labels=labels, average=None)
+        elif stages[k] == "true":
+            # Final link into the true stage: show the preceding stage's recall vs true.
+            recall = recall_score(df["true"], df[stages[k-1]], labels=labels, average=None)
         else:
             recall = recall_score(df[stages[k]], df[stages[k-1]], labels=labels, average=None)
         x_mid = (k - 0.5) / (num_stages - 1)
@@ -202,12 +202,13 @@ def create_figure_33(df, outfile=None, transformation: str = "meta_to_tcga", sav
     canvas_height = SANKEY_CORE_PX + margin["t"] + margin["b"]
     source_cohort = "TCGA" if transformation == "tcga_to_meta" else "Metabric"
     stage_labels = ["Aligned", "Full Transform", f"{source_cohort}"]
-    df = df[["Embedded", "Decoded", "True"]]
+    df = df[["nodecode", "decoded", "true"]]
 
     if savestats:
         if not os.path.exists("../benchmarking_stats"):
             os.makedirs("../benchmarking_stats")
         df.to_csv(f"../benchmarking_stats/fig33_{transformation}_predictions.tsv", sep="\t", index=True)
+        print(f"Saved ../benchmarking_stats/fig33_{transformation}_predictions.tsv")
 
     return create_sankey(df,
                         color_map=color_map,

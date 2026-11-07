@@ -82,6 +82,13 @@ def run_imputation_test(models_dir, seed, overlap, dim, anchors, tcgaTypes, devi
 
     model1ToDF2_heldout = pd.concat([rotated_decoded[fold_i].loc[test_pool_by_fold[fold_i]] for fold_i in range(n_splits)]).loc[df1.index]
 
+    naive_frames = [] # No-information reference: each imputed gene predicted by its mean over the fold's training pool
+    for fold_i in range(n_splits):
+        train_means = df2.loc[train_pool_by_fold[fold_i], imputed_genes].mean()
+        test_samples = test_pool_by_fold[fold_i]
+        naive_frames.append(pd.DataFrame([train_means.values] * len(test_samples), index=test_samples, columns=imputed_genes))
+    naive_heldout = pd.concat(naive_frames).loc[df1.index]
+
     del model1, model2 # CLEAR MEM
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
@@ -90,12 +97,13 @@ def run_imputation_test(models_dir, seed, overlap, dim, anchors, tcgaTypes, devi
         "seed": seed,
         "overlap": overlap,
         "dim": dim,
-        "anchors": anchors,
+        "num_anchors": anchors,
         "n_samples": len(full_pool),
-        "n_shared": len(shared_genes),
+        "n_overlap": len(shared_genes),
         "n_imputed": len(imputed_genes),
         "overlap_rmsd": float(common.rmsd(df2[shared_genes].values, model1ToDF2_heldout[shared_genes].values)),
-        "imputed_rmsd": float(common.rmsd(df2[imputed_genes].values, model1ToDF2_heldout[imputed_genes].values))}
+        "imputed_rmsd": float(common.rmsd(df2[imputed_genes].values, model1ToDF2_heldout[imputed_genes].values)),
+        "naive_imputed_rmsd": float(common.rmsd(df2[imputed_genes].values, naive_heldout[imputed_genes].values))}
 
 def report_imp_stats(rows, savestats=False):
     '''Per-overlap-level paired comparison of imputed (unique-gene) vs overlap (shared-gene)'''
@@ -106,37 +114,41 @@ def report_imp_stats(rows, savestats=False):
         diffs = g["imputed_rmsd"].values - g["overlap_rmsd"].values
         t_stat, p_val = stats.ttest_rel(g["imputed_rmsd"], g["overlap_rmsd"])
         results[overlap] = {
-            "n_shared": g["n_shared"].iloc[0],
+            "n_overlap": g["n_overlap"].iloc[0],
             "n_imputed": g["n_imputed"].iloc[0],
-            "shared_rmsd_mean": g["overlap_rmsd"].mean(),
-            "shared_rmsd_se": g["overlap_rmsd"].sem(),
+            "overlap_rmsd_mean": g["overlap_rmsd"].mean(),
+            "overlap_rmsd_se": g["overlap_rmsd"].sem(),
             "imputed_rmsd_mean": g["imputed_rmsd"].mean(),
             "imputed_rmsd_se": g["imputed_rmsd"].sem(),
+            "naive_imputed_rmsd_mean": g["naive_imputed_rmsd"].mean(),
+            "naive_imputed_rmsd_se": g["naive_imputed_rmsd"].sem(),
             "diff": diffs.mean(),
+            "diff_se": diffs.std(ddof=1) / np.sqrt(len(diffs)),
             "t": t_stat,
             "p": p_val,
             "cohen_d": diffs.mean() / diffs.std(ddof=1),
             "n": len(g)}
 
     _,p_holm,_,_ = multipletests([v["p"] for v in results.values()], method="holm")
-    for overlap, p_adj in zip(results.keys(), p_holm): 
+    for overlap, p_adj in zip(results.keys(), p_holm):
         results[overlap]["p_holm"] = p_adj
 
-    print("\n### GENE SPLIT IMPUTATION: SHARED (OVERLAP) VS IMPUTED GENE RMSD ###")
-    for overlap, r in results.items():
-        pct_increase = (r["imputed_rmsd_mean"] / r["shared_rmsd_mean"] - 1) * 100
-        print(f"Overlap {overlap}% (n_shared={r['n_shared']}, n_imputed={r['n_imputed']}):")
-        print(f"\tOverlap (shared genes) RMSD: {r['shared_rmsd_mean']:.4f} ± {r['shared_rmsd_se']:.4f} (SE, {r['n']} seeds)")
-        print(f"\tImputed (unique genes) RMSD: {r['imputed_rmsd_mean']:.4f} ± {r['imputed_rmsd_se']:.4f} (SE, {r['n']} seeds)")
-        print(f"\tDifference (imputed - overlap): {r['diff']:+.4f} ({pct_increase:+.2f}%)")
-        print(f"\tPaired t-test (imputed vs. overlap): t={r['t']:.3f}, p={r['p']:.2e}, p_holm={r['p_holm']:.2e}, Cohen's d={r['cohen_d']:.2f}\n")
+    common.print_header("gene split imputation  imputed vs shared gene RMSD", unit="seed", spread="SE",
+                        contrast="imputed - shared (paired)", p_adj=f"holm({len(results)})")
+    common.print_table(["overlap", "shared genes", "imputed genes", "shared RMSD", "SE", "imputed RMSD", "SE", "naive imputed RMSD", "SE"],
+                       [[f"{overlap}%", r["n_overlap"], r["n_imputed"], common.fmt_num(r["overlap_rmsd_mean"]), common.fmt_num(r["overlap_rmsd_se"]),
+                         common.fmt_num(r["imputed_rmsd_mean"]), common.fmt_num(r["imputed_rmsd_se"]),
+                         common.fmt_num(r["naive_imputed_rmsd_mean"]), common.fmt_num(r["naive_imputed_rmsd_se"])] for overlap, r in results.items()])
+    common.print_table(["overlap", "n", "diff", "SE", "rel", "t", "df", "p", "p_adj", "d"],
+                       [[f"{overlap}%", r["n"], common.fmt_num(r["diff"], signed=True), common.fmt_num(r["diff_se"]), f"{r['diff'] / r['overlap_rmsd_mean'] * 100:+.1f}%",
+                         f"{r['t']:.2f}", r["n"] - 1, common.fmt_p(r["p"]), common.fmt_p(r["p_holm"]), f"{r['cohen_d']:.2f}"] for overlap, r in results.items()])
 
-    overlap_table = pd.DataFrame(results).T
-    overlap_table.index.name = "overlap"
+    overlap_table = pd.DataFrame([{"overlap": k, **v} for k, v in results.items()]).set_index("overlap")
 
     if savestats:
         os.makedirs("../results/reported_stats", exist_ok=True)
         overlap_table.to_csv("../results/reported_stats/gene_split_impute_stats.tsv", sep="\t")
+        print("Saved ../results/reported_stats/gene_split_impute_stats.tsv")
 
     return overlap_table
 
@@ -150,12 +162,13 @@ def __main__():
     os.makedirs(os.path.dirname(outpath), exist_ok=True)
 
     rows = []
+    n_runs = len(args.overlaps) * len(args.seeds)
     for overlap in args.overlaps:
         for seed in args.seeds:
-            print(f"Running overlap={overlap}% seed={seed}...")
+            print(f"Running overlap {overlap}% seed {seed} ({len(rows) + 1}/{n_runs})")
             row = run_imputation_test(args.models_dir, seed, overlap, args.dim, args.anchors, tcgaTypes, device, dtype)
             rows.append(row)
-            print(f"\t Δ RMSD (imputed from overlap):{row['imputed_rmsd'] - row['overlap_rmsd']:.4f}\n\t % Increase RMSD (imputed from overlap):{(row['imputed_rmsd'] / row['overlap_rmsd'] -1) * 100 :.4f}")
+            print(f"\tΔ RMSD (imputed − overlap): {row['imputed_rmsd'] - row['overlap_rmsd']:.4f} ({(row['imputed_rmsd'] / row['overlap_rmsd'] - 1) * 100:+.1f}%)")
 
             try:
                 doc = {
@@ -164,8 +177,10 @@ def __main__():
                     "data": rows}
                 with open(outpath, "w") as handle: # Do we want json insteaf of tsv?
                     json.dump(doc, handle)
+                if len(rows) == n_runs: # Final write only; earlier writes are checkpoints
+                    print(f"Saved {outpath}")
             except Exception as e:
-                print(f"Error writing checkpoint {outpath}: {e}")
+                print(f"Error writing {outpath}: {e}")
 
     report_imp_stats(rows, savestats=args.savestats)
 

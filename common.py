@@ -8,7 +8,6 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
-from tqdm import tqdm
 from embkit.preprocessing import ExpMinMaxScaler, MinMaxScaler
 from embkit.files import H5Reader
 from embkit.preprocessing import get_dataset_nonzero_mask
@@ -22,7 +21,6 @@ def set_plot_style():
     # Helvetica everywhere, falling back to the closest available match
     plt.rcParams["font.family"] = "sans-serif"
     plt.rcParams["font.sans-serif"] = ["Helvetica", "Arial", "Nimbus Sans", "Liberation Sans", "DejaVu Sans"]
-
     plt.rcParams["axes.labelsize"] = 10
     plt.rcParams["axes.titlesize"] = 10
     plt.rcParams["xtick.labelsize"] = 8
@@ -31,7 +29,6 @@ def set_plot_style():
     plt.rcParams["axes.labelpad"] = 8
 
 set_plot_style()
-
 BASEDIR = os.path.dirname( __file__ ) + "/"
 
 def load_expminmax_df(path):
@@ -94,7 +91,7 @@ def load_tcga_brca_subtypes():
         "BRCA_3":"Basal",
         "BRCA_4":"Her2",
         #"BRCA_5":"Normal"
-    }
+        }
     tcgaTypes = pd.read_csv(BASEDIR + "data/gdan_labels.tsv", 
                             sep="\t", index_col=0, header=None, 
                             names=["type"])["type"]
@@ -199,7 +196,7 @@ def sample_train_transfer(X, y, samples, X_transfer, y_transfer, samples_transfe
     folds = list(kf.split(X.loc[samples], y[samples] ))
 
     scores = []
-    for fold_i, (train, test) in enumerate(tqdm(folds)):
+    for fold_i, (train, test) in enumerate(folds):
         mb_X = X.loc[samples[train]]
         mb_y = y[samples[train]]
         cls = RandomForestClassifier() #unseeded
@@ -220,11 +217,10 @@ def sample_train_transfer(X, y, samples, X_transfer, y_transfer, samples_transfe
         s_transfer_balanced = balanced_accuracy_score(labels_transfer, preds_transfer)
         s_transfer_f1 = f1_score(labels_transfer, preds_transfer, average="weighted")
         scores.append({
-            "test_balanced": s_test_balanced, "test_f1": s_test_f1, 
-            "train_balanced": s_train_balanced, "train_f1": s_train_f1, 
-            "full_balanced": s_full_balanced, "full_f1": s_full_f1, 
-            "transfer_balanced": s_transfer_balanced, "transfer_f1": s_transfer_f1
-        })
+            "test_ba": s_test_balanced, "test_f1": s_test_f1,
+            "train_ba": s_train_balanced, "train_f1": s_train_f1,
+            "full_ba": s_full_balanced, "full_f1": s_full_f1,
+            "transfer_test_ba": s_transfer_balanced, "transfer_f1": s_transfer_f1})
     return scores
 
 def sample_train_transfer_common(X, y, samples, X_transfer, seed):
@@ -237,7 +233,7 @@ def sample_train_transfer_common(X, y, samples, X_transfer, seed):
     folds = list(kf.split(X.loc[samples], y[samples] ))
 
     scores = []
-    for fold_i, (train, test) in enumerate(tqdm(folds)):
+    for fold_i, (train, test) in enumerate(folds):
         mb_X = X.loc[samples[train]]
         mb_y = y[samples[train]]
         cls = RandomForestClassifier(random_state= int(seed + fold_i))
@@ -268,11 +264,11 @@ def sample_train_transfer_common(X, y, samples, X_transfer, seed):
         s_transfer_train_f1 = f1_score(labels_train_transfer, preds_train_transfer, average="weighted")
 
         scores.append({
-            "test_balanced": s_test_balanced, "test_f1": s_test_f1, 
-            "train_balanced": s_train_balanced, "train_f1": s_train_f1, 
-            "full_balanced": s_full_balanced, "full_f1": s_full_f1, 
-            "transfer_test_balanced": s_transfer_test_balanced, "transfer_test_f1": s_transfer_test_f1,
-            "transfer_train_balanced": s_transfer_train_balanced, "transfer_train_f1": s_transfer_train_f1})
+            "test_ba": s_test_balanced, "test_f1": s_test_f1,
+            "train_ba": s_train_balanced, "train_f1": s_train_f1,
+            "full_ba": s_full_balanced, "full_f1": s_full_f1,
+            "transfer_test_ba": s_transfer_test_balanced, "transfer_test_f1": s_transfer_test_f1,
+            "transfer_train_ba": s_transfer_train_balanced, "transfer_train_f1": s_transfer_train_f1})
 
     return scores
 
@@ -287,7 +283,7 @@ def sample_train_transfer_common_pc(X, y, samples, folds, transfer_frames, seed)
     """
 
     scores = []
-    for fold_i, (train, test) in enumerate(tqdm(folds)):
+    for fold_i, (train, test) in enumerate(folds):
         mb_X = X.loc[samples[train]]
         mb_y = y[samples[train]]
         cls = RandomForestClassifier(random_state= int(seed + fold_i))
@@ -353,19 +349,30 @@ def sample_train_transfer_common_pc(X, y, samples, folds, transfer_frames, seed)
         transfer_test_per_class = tissue_aggregated_stats(labels_test_transfer, preds_test_transfer)
         transfer_train_per_class = tissue_aggregated_stats(labels_train_transfer, preds_train_transfer)
 
+        def confusion_dict(y_true, y_pred):
+            """Confusion matrix as nested dict true label -> predicted label -> count, over every label of this tissue."""
+            labels = sorted(np.unique(y[samples]))
+            cm = confusion_matrix(y_true, y_pred, labels=labels)
+            return {str(t): {str(p): int(cm[i, j]) for j, p in enumerate(labels)} for i, t in enumerate(labels)}
+
+        test_confusion = confusion_dict(test_labels, preds)
+        transfer_test_confusion = confusion_dict(labels_test_transfer, preds_test_transfer)
+
         scores.append({
-            "test_balanced": s_test_balanced,
+            "test_ba": s_test_balanced,
             "test_f1": s_test_f1,
             "test_per_class": test_per_class,
-            "train_balanced": s_train_balanced,
+            "test_confusion": test_confusion,
+            "train_ba": s_train_balanced,
             "train_f1": s_train_f1,
             "train_per_class": train_per_class,
-            "full_balanced": s_full_balanced,
+            "full_ba": s_full_balanced,
             "full_f1": s_full_f1,
-            "transfer_test_balanced": s_transfer_test_balanced,
+            "transfer_test_ba": s_transfer_test_balanced,
             "transfer_test_f1": s_transfer_test_f1,
             "transfer_test_per_class": transfer_test_per_class,
-            "transfer_train_balanced": s_transfer_train_balanced,
+            "transfer_test_confusion": transfer_test_confusion,
+            "transfer_train_ba": s_transfer_train_balanced,
             "transfer_train_f1": s_transfer_train_f1,
             "transfer_train_per_class": transfer_train_per_class})
 
@@ -386,22 +393,22 @@ def json_to_df(json_path: str):
         data = json.load(f)
 
     rows = []
-    for model, cancers in data.items():
-        seed = model.replace("gene_split_", "")
-        for cancer, folds in cancers.items():
+    for model, tissues in data.items():
+        seed = model
+        for tissue, folds in tissues.items():
             for fold_i, fold in enumerate(folds):
-                row = {"model": model, "seed": seed, "cancer": cancer, "fold": fold_i}
-                
+                row = {"model": model, "seed": seed, "tissue": tissue, "fold": fold_i}
+
                 # Overall Stats
-                row["test_balanced"] = fold.get("test_balanced")
+                row["test_ba"] = fold.get("test_ba")
                 row["test_f1"] = fold.get("test_f1")
-                row["train_balanced"] = fold.get("train_balanced")
+                row["train_ba"] = fold.get("train_ba")
                 row["train_f1"] = fold.get("train_f1")
-                row["full_balanced"] = fold.get("full_balanced")
+                row["full_ba"] = fold.get("full_ba")
                 row["full_f1"] = fold.get("full_f1")
-                row["transfer_test_balanced"] = fold.get("transfer_test_balanced")
+                row["transfer_test_ba"] = fold.get("transfer_test_ba")
                 row["transfer_test_f1"] = fold.get("transfer_test_f1")
-                row["transfer_train_balanced"] = fold.get("transfer_train_balanced")
+                row["transfer_train_ba"] = fold.get("transfer_train_ba")
                 row["transfer_train_f1"] = fold.get("transfer_train_f1")
                 
                 for metric in ["test_per_class", "train_per_class", "transfer_test_per_class", "transfer_train_per_class"]:
@@ -414,7 +421,7 @@ def json_to_df(json_path: str):
                 rows.append(row)
     
     final_df = pd.DataFrame(rows)
-    final_df["transfer_test_ratio"] = (final_df["transfer_test_balanced"] / final_df["test_balanced"])
+    final_df["transfer_test_ratio"] = (final_df["transfer_test_ba"] / final_df["test_ba"])
     return final_df
 
 def rmsd(P, Q): #From notebooks/calc_rmsd.ipynb
@@ -425,12 +432,14 @@ def rmsd(P, Q): #From notebooks/calc_rmsd.ipynb
     # Calculate the differences, Square the differences, calculate the mean of the squared differences across all elements, and take the square root of the mean
     return np.sqrt(np.mean((P - Q) ** 2))
 
-def calc_optimal_rmsd(jsonpath: str = "../results/gene_split/tcga_genesplit_alignment_learning_curve.json", data: dict = None, target_dim: int = None):
+def calc_optimal_rmsd(jsonpath: str = "../results/gene_split/tcga_genesplit_alignment_learning_curve.json", data: dict = None, target_dim: int = None,
+                      title: str = "all-anchor alignment  every shared sample used as an anchor"):
     '''Reports the best-case (all-points-as-anchors) RMSD ceiling per dim from an alignment learning curve doc.
         - jsonpath: path to a learning curve json (Ex: from genesplit_alignment_learning_curve.py or metabric_alignment_learning_curve.py). Ignored if data is passed.
         - data: already-loaded learning curve doc (Ex: the in-memory doc right after writing it out), skips the file read.
         - target_dim: if given and different from the globally RMSD-optimal dim, also reports the all-points RMSD and
-            cross-fold Subtype Recognition at this specific dim (Ex: the dim used elsewhere in a figure/paragraph).'''
+            cross-fold Subtype Recognition at this specific dim (Ex: the dim used elsewhere in a figure/paragraph).
+        - title: print_header title (Ex: to label the direction when called once per direction).'''
     if data is None:
         with open(jsonpath) as jsonfile:
             all_anchor_doc = json.load(jsonfile)
@@ -456,20 +465,71 @@ def calc_optimal_rmsd(jsonpath: str = "../results/gene_split/tcga_genesplit_alig
         for r in records if r["num_anchors"] == "all_holdout" and r["ba"] is not None]
     holdout_ba_df = pd.DataFrame(holdout_ba_rows)
 
-    def report_dim(dim, rmsd_desc):
-        rmsd_mean, rmsd_se = per_dim_rmsd.loc[dim, "mean"], per_dim_rmsd.loc[dim, "se"]
-        print(f"Given an alignment where all possible points have been mapped, {rmsd_desc} RMSD is {rmsd_mean:.4f} ± {rmsd_se:.4f} (SE, {dim} dims).")
+    def dim_row(dim, label):
+        row = [label, fmt_num(per_dim_rmsd.loc[dim, "mean"]), fmt_num(per_dim_rmsd.loc[dim, "se"]), "-", "-"]
         if not holdout_ba_df.empty and dim in holdout_ba_df["dim"].values:
             seed_ba = holdout_ba_df[holdout_ba_df["dim"] == dim].groupby("seed")["ba"].mean()
-            ba_se = seed_ba.std() / np.sqrt(len(seed_ba))
-            print(f"Cross-fold Subtype Recognition at that same alignment is {seed_ba.mean():.4f} ± {ba_se:.4f} (SE, {dim} dims).")
+            row[3:] = [fmt_num(seed_ba.mean()), fmt_num(seed_ba.std() / np.sqrt(len(seed_ba)))]
+        return row
 
     optimal_dim = per_dim_rmsd["mean"].idxmin()
-    report_dim(optimal_dim, "an optimal")
+    rows = [dim_row(optimal_dim, f"{optimal_dim} (min RMSD)")]
     if target_dim is not None and target_dim != optimal_dim:
-        report_dim(target_dim, "the")
+        rows.append(dim_row(target_dim, str(target_dim)))
+
+    print_header(title, unit="seed", n=int(per_dim_rmsd.loc[optimal_dim, "count"]), spread="SE")
+    print_table(["dim", "RMSD", "SE", "BA", "SE"], rows)
 
     return per_dim_rmsd
+
+RULE_WIDTH = 72
+
+def fmt_num(x, signed=False):
+    '''Metric value for console tables, "-" if missing.'''
+    if x is None or pd.isna(x):
+        return "-"
+    if x != 0 and abs(x) < 5e-5:
+        return f"{x:+.2e}" if signed else f"{x:.2e}"
+    return f"{x:+.4f}" if signed else f"{x:.4f}"
+
+def fmt_p(p):
+    '''p-value for console tables, "-" if missing.'''
+    if p is None or pd.isna(p):
+        return "-"
+    return f"{p:.3g}" if p >= 1e-3 else f"{p:.2e}"
+
+def print_header(title, **meta):
+    '''Block header: title, rule, then key=value metadata'''
+    print(f"\n{title}")
+    print("-" * RULE_WIDTH)
+    line = ""
+    for item in (f"{k}={v}" for k, v in meta.items()):
+        if line and len(line) + 2 + len(item) > RULE_WIDTH:
+            print(line)
+            line = item
+        else:
+            line = f"{line}  {item}" if line else item
+    if line:
+        print(line)
+    print()
+
+def print_table(header, rows, indent=2):
+    '''Fixed-width table of pre-formatted cells, widths fit to content. header=None skips the header row.'''
+    def is_number(v):
+        try:
+            float(v.rstrip("%"))
+            return True
+        except ValueError:
+            return False
+
+    body = [[str(v) for v in r] for r in rows]
+    lines = ([[str(v) for v in header]] if header is not None else []) + body
+    widths = [max(len(r[i]) for r in lines) for i in range(len(lines[0]))]
+    left = [i == 0 or not any(is_number(r[i]) for r in body) for i in range(len(widths))]
+    for r in lines:
+        cells = [f"{v:<{w}}" if l else f"{v:>{w}}" for v, w, l in zip(r, widths, left)]
+        print((" " * indent + "  ".join(cells)).rstrip())
+    print()
 
 def outfile_save(fig, outfile, dpi = 300, bbox_inches = "tight", fontmatch = False):
     '''For all figures, creates dir if necessary, then saves to outfile.svg if passed.
@@ -489,7 +549,7 @@ def outfile_save(fig, outfile, dpi = 300, bbox_inches = "tight", fontmatch = Fal
             if fontmatch: # plotly font matching: plotly writes live <text> the viewer re-fonts; paths lock in the Talapas font (Nimbus Sans) matplotlib uses
                 import cairosvg # Local import, only the figure env needs cairosvg
                 cairosvg.svg2svg(url=outfile, write_to=outfile)
-        print(f"Saved Figure as {outfile}")
+        print(f"Saved {outfile}")
 
 def pad_canvas_for_legend(fig, base_w, base_h, pad_in=0.05):
     '''Grows a fixed-size (base_w x base_h inch) figure to fully contain any extended items (legend), while keeping axes absolute size and position unchanged.'''

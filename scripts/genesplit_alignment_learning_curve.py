@@ -26,7 +26,6 @@ def get_args():
     parser.add_argument("-se", "--seeds", nargs="+", type=int, default=[42, 123, 456, 789, 101112], help="Seeds to evaluate (Ex: 123 456).")
     parser.add_argument("-rp", "--repeats", type=int, default=10, help="Number of repeats (anchor sampling).")
     parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 10)) + list(range(100, 1001, 100))), help="List of anchor counts to evaluate, log-scaled (Ex: 10, 20, ..., 100, 200, ..., 1000).")
-    parser.add_argument("-sr", "--save_rotation", type=bool, default=False, help="Whether to save the computed rotation matrices in the output JSON (Consumes Memory - Not Reccomended).")
     parser.add_argument("-o", "--outfile", type=str, default="../results/gene_split/tcga_genesplit_alignment_learning_curve.json", help="Path to JSON file to write output to.")
     return parser.parse_args()
 
@@ -44,13 +43,12 @@ def run_anchor_experiment(model1,
                           device,
                           dtype,
                           seed,
-                          dim,
-                          save_rotation: bool = False):
+                          dim):
 
     '''Run an anchor-based alignment experiment and evaluate classification performance per tissue.
     Anchors for a given fold are drawn only from that fold's own training samples (unioned across
     tissues), so the alignment used to score a fold's classifier never touches its held-out test set.'''
-    print("Running Anchor Experiment...")
+    print("Running anchor experiment...")
     rows = []
 
     with torch.no_grad():
@@ -101,13 +99,13 @@ def run_anchor_experiment(model1,
                     yTrue = tcgaSubtypes[testIndices]
 
                     yPred = clf.predict(xTest)
-                    with warnings.catch_warnings():
-                        warnings.filterwarnings("ignore", message="y_pred contains classes not in y_true")
+                    with warnings.catch_warnings(record=True) as caught:
+                        warnings.filterwarnings("always", message="y_pred contains classes not in y_true")
                         ba = float(balanced_accuracy_score(yTrue, yPred))
 
-                        if not warningPrinted:
-                            print(f"!!! Suppressed Warning: YPrediction contains class not in YTrue, likley due to fold stratification. This warning will only be printed once...")
-                            warningPrinted = True
+                    if not warningPrinted and any("y_pred contains classes not in y_true" in str(w.message) for w in caught):
+                        print("Warning: y_pred contains classes not in y_true, likely due to fold stratification. Further occurrences are suppressed.")
+                        warningPrinted = True
 
                     rows.append({
                         "dim": dim,
@@ -115,8 +113,7 @@ def run_anchor_experiment(model1,
                         "tissue": tissue,
                         "num_anchors": count,
                         "fold": clfIdx,
-                        "ba": ba,
-                        "rotation": R.tolist() if save_rotation else None})
+                        "ba": ba})
 
                 rows.append({
                     "dim": dim,
@@ -125,12 +122,11 @@ def run_anchor_experiment(model1,
                     "num_anchors": count,
                     "fold": clfIdx,
                     "ba": None,
-                    "rmsd": float(common.rmsd(df2.loc[test_pool_by_fold[clfIdx]].values, model1ToDF2.loc[test_pool_by_fold[clfIdx]].values)),
-                    "rotation": R.tolist() if save_rotation else None})
+                    "rmsd": float(common.rmsd(df2.loc[test_pool_by_fold[clfIdx]].values, model1ToDF2.loc[test_pool_by_fold[clfIdx]].values))})
 
                 del model1RotateTensor, model1ToDF2
 
-    print("Running All-Points Ceiling (every sample as anchor)...")
+    print("Running all-points ceiling (every sample as anchor)...")
     all_samples = df1.index
     R, k, x, y, _ = procrustes_scale_centered(model1Encoded.loc[all_samples], model2Encoded.loc[all_samples])
     model1RotateTensor = dataframe_tensor((((model1Encoded - x).dot(R)) * k) + y, device=device, dtype=dtype)
@@ -143,11 +139,10 @@ def run_anchor_experiment(model1,
         "num_anchors": "all",
         "fold": None,
         "ba": None,
-        "rmsd": float(common.rmsd(df2.loc[all_samples].values, model1ToDF2.loc[all_samples].values)),
-        "rotation": R.tolist() if save_rotation else None})
+        "rmsd": float(common.rmsd(df2.loc[all_samples].values, model1ToDF2.loc[all_samples].values))})
     del model1RotateTensor, model1ToDF2
 
-    print("Running Holdout Ceiling (per-fold training pool as anchors, scored on that fold's own test set)...")
+    print("Running holdout ceiling (per-fold training pool as anchors, scored on that fold's own test set)...")
     for clfIdx in range(n_folds):
         anchor_samples = train_pool_by_fold[clfIdx]
         R, k, x, y, _ = procrustes_scale_centered(
@@ -174,8 +169,7 @@ def run_anchor_experiment(model1,
                 "tissue": tissue,
                 "num_anchors": "all_holdout",
                 "fold": clfIdx,
-                "ba": ba,
-                "rotation": R.tolist() if save_rotation else None})
+                "ba": ba})
 
         rows.append({
             "dim": dim,
@@ -184,8 +178,7 @@ def run_anchor_experiment(model1,
             "num_anchors": "all_holdout",
             "fold": clfIdx,
             "ba": None,
-            "rmsd": float(common.rmsd(df2.loc[test_pool_by_fold[clfIdx]].values, model1ToDF2.loc[test_pool_by_fold[clfIdx]].values)),
-            "rotation": R.tolist() if save_rotation else None})
+            "rmsd": float(common.rmsd(df2.loc[test_pool_by_fold[clfIdx]].values, model1ToDF2.loc[test_pool_by_fold[clfIdx]].values))})
         del model1RotateTensor, model1ToDF2
 
     return pd.DataFrame(rows)
@@ -208,8 +201,8 @@ def __main__():
         randSeed = int(seed)
         np.random.seed(randSeed)
 
-        print(f"Running Experiment for Seed {seed} ({snum+1}/{len(seeds)})")
-        print("Loading Data and Computing Alignment...")
+        print(f"Running seed {seed} ({snum+1}/{len(seeds)})")
+        print("Loading data...")
         df1 = common.load_expminmax_df(f"{args.models_dir}/gene_split_{seed}.set1.tsv").rename(index=lambda x: x[:12])
         df2 = common.load_expminmax_df(f"{args.models_dir}/gene_split_{seed}.set2.tsv").rename(index=lambda x: x[:12])
 
@@ -222,7 +215,7 @@ def __main__():
         df1Samples = df1.loc[isect]
         df2Samples = df2.loc[isect]
 
-        print("Training Classifiers per tissue with 10 stratified 80/20 splits...")
+        print("Training classifiers per tissue with 10 stratified 80/20 splits...")
         clsDict = {}
         testIndicesDict = {}
         trainIndicesDict = {}
@@ -268,7 +261,8 @@ def __main__():
         seed_chance_ba[seed] = float(np.mean(holdout_chance_ba))
 
         for dnum, dim in enumerate(dims):
-            print(f"Loading Models for {dim} Latent Dims ({dnum+1}/{len(dims)})")
+            print(f"Running dim {dim} ({dnum+1}/{len(dims)})")
+            print("Loading models...")
             model1 = factory.load(f"{args.models_dir}/gene_split_{seed}.set1.{dim}.model", device=device, dtype=dtype).eval()
             model1._sampling = False
 
@@ -290,30 +284,29 @@ def __main__():
                 device=device,
                 dtype=dtype,
                 seed=seed,
-                dim=dim,
-                save_rotation=args.save_rotation)
+                dim=dim)
 
-            print(f"Completed Dimension {dim} and Seed {seed}. Saving Results...")
             anchorDFList.setdefault(str(dim), {})[str(seed)] = dfLong.to_dict(orient="records")
 
             try:
                 docPartial = {
                     "description": "Genesplit learning curves from increasing number of alignment points (per-tissue, 10-fold)",
                     "source": "genesplit_alignment_learning_curve",
-                    "benchmark_ba": max(seed_benchmark_ba.values()),
+                    "benchmark_ba": float(np.mean(list(seed_benchmark_ba.values()))),
                     "seed_benchmark_ba": seed_benchmark_ba,
                     "chance_ba": float(np.mean(list(seed_chance_ba.values()))),
                     "seed_chance_ba": seed_chance_ba,
                     "data": anchorDFList}
                 with open(outpath, "w") as handle:
                     json.dump(docPartial, handle)
+                print(f"Saved {outpath}")
             except Exception as e:
-                print(f"Error writing checkpoint {outpath}: {e}")
+                print(f"Error writing {outpath}: {e}")
 
     doc = {
         "description": "Genesplit learning curves from increasing number of alignment points (per-tissue, 10-fold)",
         "source": "genesplit_alignment_learning_curve",
-        "benchmark_ba": max(seed_benchmark_ba.values()),
+        "benchmark_ba": float(np.mean(list(seed_benchmark_ba.values()))),
         "seed_benchmark_ba": seed_benchmark_ba,
         "chance_ba": float(np.mean(list(seed_chance_ba.values()))),
         "seed_chance_ba": seed_chance_ba,
@@ -321,8 +314,9 @@ def __main__():
     try:
         with open(outpath, "w") as handle:
             json.dump(doc, handle)
+        print(f"Saved {outpath}")
     except Exception as e:
-        print(f"Error writing final results to {outpath}: {e}")
+        print(f"Error writing {outpath}: {e}")
 
     common.calc_optimal_rmsd(data=doc)
 

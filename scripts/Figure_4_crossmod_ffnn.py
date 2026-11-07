@@ -39,7 +39,7 @@ def eval_transfer(cls, T, y, samples):
     labels = y[samples]
     s = balanced_accuracy_score(labels, preds)
     f = f1_score(labels, preds, average="weighted")
-    return {"balanced_accuracy" : s, "f1":f, "correct" : sum(labels == preds), "total" : len(labels) }
+    return {"ba" : s, "f1":f, "n_correct" : sum(labels == preds), "n" : len(labels) }
 
 def verify_output_paths(outdir): # Touch every output path so we fail before computation
     output_files = [
@@ -47,9 +47,9 @@ def verify_output_paths(outdir): # Touch every output path so we fail before com
         "stats.rppa_nn.tsv", "stats.rna_nn.tsv",
         "stats.rppa_rot.tsv", "stats.rna_rot.tsv",
         "stats.rppa_benchmark.tsv", "stats.rna_benchmark.tsv",
-        "stats.rppa_nn_embedded.tsv", "stats.rna_nn_embedded.tsv",
-        "stats.rppa_rot_embedded.tsv", "stats.rna_rot_embedded.tsv",
-        "stats.rppa_benchmark_embedded.tsv", "stats.rna_benchmark_embedded.tsv"]
+        "stats.rppa_nn_nodecode.tsv", "stats.rna_nn_nodecode.tsv",
+        "stats.rppa_rot_nodecode.tsv", "stats.rna_rot_nodecode.tsv",
+        "stats.rppa_benchmark_nodecode.tsv", "stats.rna_benchmark_nodecode.tsv"]
     for fname in output_files:
         with open(f"{outdir}{fname}", "a"):
             pass
@@ -64,7 +64,7 @@ def main():
     dim = int(args.dim)
     models_dir = args.models_dir
 
-    print("Loading Data and Computing Alignment...")
+    print("Loading data and computing alignment...")
     rna_df_norm = common.load_tcga_rna()
     rppa_df_norm = common.load_tcga_rppa()
 
@@ -74,23 +74,20 @@ def main():
 
     rppa_layers = LayerList([
         Layer(5120),
-        Layer(1024),
-        Layer(rppa_df_norm.shape[1]) # RPPA Feature Count
-    ])
+        Layer(1024)
+    ]) # build() appends the output Linear (-> RPPA feature count)
 
     rna_layers = LayerList([
         Layer(5120),
-        Layer(1024),
-        Layer(rna_df_norm.shape[1]) # RNA Feature Count
-    ])
+        Layer(1024)
+    ]) # build() appends the output Linear (-> RNA feature count)
 
     embedded_layers = LayerList([
         Layer(5120),
-        Layer(1024),
-        Layer(dim) # Latent Dim (Embedded/ No Decode)
-    ])
+        Layer(1024)
+    ]) # build() appends the output Linear (-> latent dim, no decode)
 
-    print(f"Loading Models for {dim} Latent Dims...")
+    print(f"Loading models for {dim} latent dims...")
     rna_model = factory.load(f"{models_dir}/tcga.rna_tumor.{dim}.model", device=device, dtype=dtype)
     rna_model.to(device)
     rna_model.eval()
@@ -105,7 +102,7 @@ def main():
     rna_embedded_df = tensor_dataframe(rna_embedded, index=sample_isect) # Embedded-space classifier training targets (no decode)
     rppa_embedded_df = tensor_dataframe(rppa_embedded, index=sample_isect)
 
-    print("Computing Ceiling (every sample as anchor)...")
+    print("Computing ceiling (every sample as anchor)...")
     rna_rppa_R_all, rna_rppa_k_all, rna_rppa_x_all, rna_rppa_y_all, _ = procrustes_scale_centered(rna_embedded.cpu().numpy(), rppa_embedded.cpu().numpy())
     rppa_rna_R_all, rppa_rna_k_all, rppa_rna_x_all, rppa_rna_y_all, _ = procrustes_scale_centered(rppa_embedded.cpu().numpy(), rna_embedded.cpu().numpy())
     rna_rppa_x_all = torch.tensor(rna_rppa_x_all, dtype=dtype).to(device)
@@ -120,13 +117,14 @@ def main():
         rna_rot_all_out = pd.DataFrame(rna_model.decoder(rppa_rna_rot_all).cpu().numpy(), index=sample_isect, columns=rna_df_norm.columns)
 
     all_points_rmsd = pd.DataFrame({
-        "direction": ["rna_to_rppa", "rppa_to_rna", "rna_to_rppa_embedded", "rppa_to_rna_embedded"],
+        "direction": ["rna_to_rppa", "rppa_to_rna", "rna_to_rppa_nodecode", "rppa_to_rna_nodecode"],
         "rmsd": [
             common.rmsd(rppa_df_norm.loc[sample_isect].values, rppa_rot_all_out.values),
             common.rmsd(rna_df_norm.loc[sample_isect].values, rna_rot_all_out.values),
             common.rmsd(rppa_embedded_df.values, rna_rppa_rot_all.cpu().numpy()),
             common.rmsd(rna_embedded_df.values, rppa_rna_rot_all.cpu().numpy())]})
     all_points_rmsd.to_csv(f"{outdir}stats.all_points_rmsd.tsv", sep="\t", index=False)
+    print(f"Saved {outdir}stats.all_points_rmsd.tsv")
 
     rppa_rot_m = {}
     rna_rot_m = {}
@@ -145,7 +143,7 @@ def main():
     cancers = tcga_types.map(lambda x:x.split("_")[0]).unique()
 
     for snum, rand_seed in enumerate(args.seeds):
-        print(f"Running Experiment for Seed {rand_seed} ({snum+1}/{len(args.seeds)})") # Per Seed
+        print(f"Running seed {rand_seed} ({snum+1}/{len(args.seeds)})")
         np.random.seed(rand_seed)
         torch.manual_seed(rand_seed)
         torch.cuda.manual_seed_all(rand_seed)
@@ -156,9 +154,8 @@ def main():
         test_indices = {}
         train_indices = {}
 
-        print("Training Classifiers per tissue with 10-fold cross-validation...")
+        print("\tTraining classifiers per tissue with 10-fold cross-validation...")
         for c in cancers:
-            print(f"\tTraining classifiers for tissue: {c}")
             c_samples = sample_isect.intersection( tcga_types.index[ tcga_types.str.startswith(c) ] )
 
             rppa_cls_folds, rna_cls_folds, rppa_cls_embedded_folds, rna_cls_embedded_folds, test_idx_folds, train_idx_folds = [], [], [], [], [], []
@@ -198,10 +195,10 @@ def main():
 
         full_pool = min(len(pool) for pool in train_pool_by_fold) # Max anchors/samples the 10-fold split supports (equal across folds)
         anchor_range = [a for a in args.experiment_range if a < full_pool] + [full_pool]
-        print(f"Full per-fold training pool: {full_pool} samples (final anchor count)")
+        print(f"\tFull per-fold training pool: {full_pool} samples (final anchor count)")
 
-        print("Running Anchor Experiment...")
-        for anchors in anchor_range:
+        for a_num, anchors in enumerate(anchor_range):
+            print(f"\tRunning anchors {anchors} ({a_num+1}/{len(anchor_range)})")
             for repeat_idx in range(args.repeats): # Repeats, matching cross-cohort and gene_split
                 for fold_idx in range(10):
                     anchor_samples = np.random.choice(train_pool_by_fold[fold_idx], anchors, replace = False) # Save Anchors
@@ -227,25 +224,25 @@ def main():
                         test_idx = test_indices[c][fold_idx]
                         rppa_rot_tt = eval_transfer(rppa_cls[c][fold_idx], rppa_rot_out, tcga_types, test_idx)
                         rppa_rot_corr = rppa_rot_out.loc[test_idx].corrwith(rppa_df_norm.loc[test_idx], axis = 1).mean()
-                        rppa_rot_tt["correlation"] = rppa_rot_corr
+                        rppa_rot_tt["corr"] = rppa_rot_corr
                         rppa_rot_tt["rmsd"] = common.rmsd(rppa_df_norm.loc[test_idx].values, rppa_rot_out.loc[test_idx].values)
                         rppa_rot_m[c, anchors, repeat_idx, fold_idx, rand_seed] = rppa_rot_tt
 
                         rna_rot_tt = eval_transfer(rna_cls[c][fold_idx], rna_rot_out, tcga_types, test_idx)
                         rna_rot_corr = rna_rot_out.loc[test_idx].corrwith(rna_df_norm.loc[test_idx], axis = 1).mean()
-                        rna_rot_tt["correlation"] = rna_rot_corr
+                        rna_rot_tt["corr"] = rna_rot_corr
                         rna_rot_tt["rmsd"] = common.rmsd(rna_df_norm.loc[test_idx].values, rna_rot_out.loc[test_idx].values)
                         rna_rot_m[c, anchors, repeat_idx, fold_idx, rand_seed] = rna_rot_tt
 
                         rppa_rot_embedded_tt = eval_transfer(rppa_cls_embedded[c][fold_idx], rppa_rot_embedded_out, tcga_types, test_idx)
                         rppa_rot_embedded_corr = rppa_rot_embedded_out.loc[test_idx].corrwith(rppa_embedded_df.loc[test_idx], axis = 1).mean()
-                        rppa_rot_embedded_tt["correlation"] = rppa_rot_embedded_corr
+                        rppa_rot_embedded_tt["corr"] = rppa_rot_embedded_corr
                         rppa_rot_embedded_tt["rmsd"] = common.rmsd(rppa_embedded_df.loc[test_idx].values, rppa_rot_embedded_out.loc[test_idx].values)
                         rppa_rot_embedded_m[c, anchors, repeat_idx, fold_idx, rand_seed] = rppa_rot_embedded_tt
 
                         rna_rot_embedded_tt = eval_transfer(rna_cls_embedded[c][fold_idx], rna_rot_embedded_out, tcga_types, test_idx)
                         rna_rot_embedded_corr = rna_rot_embedded_out.loc[test_idx].corrwith(rna_embedded_df.loc[test_idx], axis = 1).mean()
-                        rna_rot_embedded_tt["correlation"] = rna_rot_embedded_corr
+                        rna_rot_embedded_tt["corr"] = rna_rot_embedded_corr
                         rna_rot_embedded_tt["rmsd"] = common.rmsd(rna_embedded_df.loc[test_idx].values, rna_rot_embedded_out.loc[test_idx].values)
                         rna_rot_embedded_m[c, anchors, repeat_idx, fold_idx, rand_seed] = rna_rot_embedded_tt
 
@@ -284,79 +281,74 @@ def main():
                         test_idx = test_indices[c][fold_idx]
                         rppa_nn_tt = eval_transfer(rppa_cls[c][fold_idx], rppa_pred, tcga_types, test_idx)
                         rppa_nn_cor = rppa_pred.loc[test_idx].corrwith(rppa_df_norm.loc[test_idx], axis=1).mean()
-                        rppa_nn_tt["correlation"] = rppa_nn_cor
+                        rppa_nn_tt["corr"] = rppa_nn_cor
                         rppa_nn_tt["rmsd"] = common.rmsd(rppa_df_norm.loc[test_idx].values, rppa_pred.loc[test_idx].values)
                         rppa_nn_m[c, anchors, repeat_idx, fold_idx, rand_seed] = rppa_nn_tt
 
                         rna_nn_tt = eval_transfer(rna_cls[c][fold_idx], rna_pred, tcga_types, test_idx)
                         rna_nn_cor = rna_pred.loc[test_idx].corrwith(rna_df_norm.loc[test_idx], axis=1).mean()
-                        rna_nn_tt["correlation"] = rna_nn_cor
+                        rna_nn_tt["corr"] = rna_nn_cor
                         rna_nn_tt["rmsd"] = common.rmsd(rna_df_norm.loc[test_idx].values, rna_pred.loc[test_idx].values)
                         rna_nn_m[c, anchors, repeat_idx, fold_idx, rand_seed] = rna_nn_tt
 
                         rppa_nn_embedded_tt = eval_transfer(rppa_cls_embedded[c][fold_idx], rppa_pred_embedded, tcga_types, test_idx)
                         rppa_nn_embedded_cor = rppa_pred_embedded.loc[test_idx].corrwith(rppa_embedded_df.loc[test_idx], axis=1).mean()
-                        rppa_nn_embedded_tt["correlation"] = rppa_nn_embedded_cor
+                        rppa_nn_embedded_tt["corr"] = rppa_nn_embedded_cor
                         rppa_nn_embedded_tt["rmsd"] = common.rmsd(rppa_embedded_df.loc[test_idx].values, rppa_pred_embedded.loc[test_idx].values)
                         rppa_nn_embedded_m[c, anchors, repeat_idx, fold_idx, rand_seed] = rppa_nn_embedded_tt
 
                         rna_nn_embedded_tt = eval_transfer(rna_cls_embedded[c][fold_idx], rna_pred_embedded, tcga_types, test_idx)
                         rna_nn_embedded_cor = rna_pred_embedded.loc[test_idx].corrwith(rna_embedded_df.loc[test_idx], axis=1).mean()
-                        rna_nn_embedded_tt["correlation"] = rna_nn_embedded_cor
+                        rna_nn_embedded_tt["corr"] = rna_nn_embedded_cor
                         rna_nn_embedded_tt["rmsd"] = common.rmsd(rna_embedded_df.loc[test_idx].values, rna_pred_embedded.loc[test_idx].values)
                         rna_nn_embedded_m[c, anchors, repeat_idx, fold_idx, rand_seed] = rna_nn_embedded_tt
 
-    print("Completed All Seeds. Saving Results...")
     rppa_rot_mdf = pd.DataFrame(rppa_rot_m).T
-    rppa_rot_mdf.index = rppa_rot_mdf.index.set_names(["cancer", "anchors", "repeat", "fold", "seed"])
+    rppa_rot_mdf.index = rppa_rot_mdf.index.set_names(["tissue", "num_anchors", "repeat", "fold", "seed"])
     rppa_rot_mdf = rppa_rot_mdf.sort_values("f1")
     rna_rot_mdf = pd.DataFrame(rna_rot_m).T
-    rna_rot_mdf.index = rna_rot_mdf.index.set_names(["cancer", "anchors", "repeat", "fold", "seed"])
+    rna_rot_mdf.index = rna_rot_mdf.index.set_names(["tissue", "num_anchors", "repeat", "fold", "seed"])
     rna_rot_mdf = rna_rot_mdf.sort_values("f1")
     rppa_nn_mdf = pd.DataFrame(rppa_nn_m).T
-    rppa_nn_mdf.index = rppa_nn_mdf.index.set_names(["cancer", "anchors", "repeat", "fold", "seed"])
+    rppa_nn_mdf.index = rppa_nn_mdf.index.set_names(["tissue", "num_anchors", "repeat", "fold", "seed"])
     rppa_nn_mdf = rppa_nn_mdf.sort_values("f1")
     rna_nn_mdf = pd.DataFrame(rna_nn_m).T
-    rna_nn_mdf.index = rna_nn_mdf.index.set_names(["cancer", "anchors", "repeat", "fold", "seed"])
+    rna_nn_mdf.index = rna_nn_mdf.index.set_names(["tissue", "num_anchors", "repeat", "fold", "seed"])
     rna_nn_mdf = rna_nn_mdf.sort_values("f1")
     rppa_benchmark_mdf = pd.DataFrame(rppa_benchmark_m).T
-    rppa_benchmark_mdf.index = rppa_benchmark_mdf.index.set_names(["cancer", "fold", "seed"])
+    rppa_benchmark_mdf.index = rppa_benchmark_mdf.index.set_names(["tissue", "fold", "seed"])
     rppa_benchmark_mdf = rppa_benchmark_mdf.sort_values("f1")
     rna_benchmark_mdf = pd.DataFrame(rna_benchmark_m).T
-    rna_benchmark_mdf.index = rna_benchmark_mdf.index.set_names(["cancer", "fold", "seed"])
+    rna_benchmark_mdf.index = rna_benchmark_mdf.index.set_names(["tissue", "fold", "seed"])
     rna_benchmark_mdf = rna_benchmark_mdf.sort_values("f1")
     rppa_rot_embedded_mdf = pd.DataFrame(rppa_rot_embedded_m).T
-    rppa_rot_embedded_mdf.index = rppa_rot_embedded_mdf.index.set_names(["cancer", "anchors", "repeat", "fold", "seed"])
+    rppa_rot_embedded_mdf.index = rppa_rot_embedded_mdf.index.set_names(["tissue", "num_anchors", "repeat", "fold", "seed"])
     rppa_rot_embedded_mdf = rppa_rot_embedded_mdf.sort_values("f1")
     rna_rot_embedded_mdf = pd.DataFrame(rna_rot_embedded_m).T
-    rna_rot_embedded_mdf.index = rna_rot_embedded_mdf.index.set_names(["cancer", "anchors", "repeat", "fold", "seed"])
+    rna_rot_embedded_mdf.index = rna_rot_embedded_mdf.index.set_names(["tissue", "num_anchors", "repeat", "fold", "seed"])
     rna_rot_embedded_mdf = rna_rot_embedded_mdf.sort_values("f1")
     rppa_nn_embedded_mdf = pd.DataFrame(rppa_nn_embedded_m).T
-    rppa_nn_embedded_mdf.index = rppa_nn_embedded_mdf.index.set_names(["cancer", "anchors", "repeat", "fold", "seed"])
+    rppa_nn_embedded_mdf.index = rppa_nn_embedded_mdf.index.set_names(["tissue", "num_anchors", "repeat", "fold", "seed"])
     rppa_nn_embedded_mdf = rppa_nn_embedded_mdf.sort_values("f1")
     rna_nn_embedded_mdf = pd.DataFrame(rna_nn_embedded_m).T
-    rna_nn_embedded_mdf.index = rna_nn_embedded_mdf.index.set_names(["cancer", "anchors", "repeat", "fold", "seed"])
+    rna_nn_embedded_mdf.index = rna_nn_embedded_mdf.index.set_names(["tissue", "num_anchors", "repeat", "fold", "seed"])
     rna_nn_embedded_mdf = rna_nn_embedded_mdf.sort_values("f1")
     rppa_benchmark_embedded_mdf = pd.DataFrame(rppa_benchmark_embedded_m).T
-    rppa_benchmark_embedded_mdf.index = rppa_benchmark_embedded_mdf.index.set_names(["cancer", "fold", "seed"])
+    rppa_benchmark_embedded_mdf.index = rppa_benchmark_embedded_mdf.index.set_names(["tissue", "fold", "seed"])
     rppa_benchmark_embedded_mdf = rppa_benchmark_embedded_mdf.sort_values("f1")
     rna_benchmark_embedded_mdf = pd.DataFrame(rna_benchmark_embedded_m).T
-    rna_benchmark_embedded_mdf.index = rna_benchmark_embedded_mdf.index.set_names(["cancer", "fold", "seed"])
+    rna_benchmark_embedded_mdf.index = rna_benchmark_embedded_mdf.index.set_names(["tissue", "fold", "seed"])
     rna_benchmark_embedded_mdf = rna_benchmark_embedded_mdf.sort_values("f1")
 
-    rppa_nn_mdf.to_csv(f"{outdir}stats.rppa_nn.tsv", sep = "\t")
-    rna_nn_mdf.to_csv(f"{outdir}stats.rna_nn.tsv", sep = "\t")
-    rppa_rot_mdf.to_csv(f"{outdir}stats.rppa_rot.tsv", sep = "\t")
-    rna_rot_mdf.to_csv(f"{outdir}stats.rna_rot.tsv", sep = "\t")
-    rppa_benchmark_mdf.to_csv(f"{outdir}stats.rppa_benchmark.tsv", sep = "\t")
-    rna_benchmark_mdf.to_csv(f"{outdir}stats.rna_benchmark.tsv", sep = "\t")
-
-    rppa_nn_embedded_mdf.to_csv(f"{outdir}stats.rppa_nn_embedded.tsv", sep = "\t")
-    rna_nn_embedded_mdf.to_csv(f"{outdir}stats.rna_nn_embedded.tsv", sep = "\t")
-    rppa_rot_embedded_mdf.to_csv(f"{outdir}stats.rppa_rot_embedded.tsv", sep = "\t")
-    rna_rot_embedded_mdf.to_csv(f"{outdir}stats.rna_rot_embedded.tsv", sep = "\t")
-    rppa_benchmark_embedded_mdf.to_csv(f"{outdir}stats.rppa_benchmark_embedded.tsv", sep = "\t")
-    rna_benchmark_embedded_mdf.to_csv(f"{outdir}stats.rna_benchmark_embedded.tsv", sep = "\t")
+    for mdf, fname in [
+            (rppa_nn_mdf, "stats.rppa_nn.tsv"), (rna_nn_mdf, "stats.rna_nn.tsv"),
+            (rppa_rot_mdf, "stats.rppa_rot.tsv"), (rna_rot_mdf, "stats.rna_rot.tsv"),
+            (rppa_benchmark_mdf, "stats.rppa_benchmark.tsv"), (rna_benchmark_mdf, "stats.rna_benchmark.tsv"),
+            (rppa_nn_embedded_mdf, "stats.rppa_nn_nodecode.tsv"), (rna_nn_embedded_mdf, "stats.rna_nn_nodecode.tsv"),
+            (rppa_rot_embedded_mdf, "stats.rppa_rot_nodecode.tsv"), (rna_rot_embedded_mdf, "stats.rna_rot_nodecode.tsv"),
+            (rppa_benchmark_embedded_mdf, "stats.rppa_benchmark_nodecode.tsv"), (rna_benchmark_embedded_mdf, "stats.rna_benchmark_nodecode.tsv")]:
+        mdf.to_csv(f"{outdir}{fname}", sep = "\t")
+        print(f"Saved {outdir}{fname}")
 
 if __name__ == "__main__":
     main()

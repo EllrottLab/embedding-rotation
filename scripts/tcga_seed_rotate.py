@@ -103,8 +103,8 @@ def main():
             print(f"\tFold {fold_i}: ba_base={ba_base:.4f}, ba_rotated={ba_rotated:.4f}")
 
     results_df = pd.DataFrame(rows)[["fold", "seed", "ba_base", "ba_rotated"]]
-    results_df.to_csv(out_dir / f"seed_alignment_ba.{dim}.csv", index=False) # Only save the final results
-    print(f"Saved results to {out_dir / f'seed_alignment_ba.{dim}.csv'}")
+    results_df.to_csv(out_dir / f"seed_alignment_ba.{dim}.tsv", sep="\t", index=False) # Only save the final results
+    print(f"Saved {out_dir / f'seed_alignment_ba.{dim}.tsv'}")
 
     ### Formatting and Printing Results ###
     base_rows = results_df[results_df["seed"] == args.base_seed]
@@ -121,18 +121,7 @@ def main():
         "ba_base_mean": base_rows["ba_base"].mean(), "ba_base_std": base_rows["ba_base"].std(),
         "ba_rotated_mean": seed_rows["ba_rotated"].mean(), "ba_rotated_std": seed_rows["ba_rotated"].std(),
         "diff_mean": seed_rows["diff"].mean(), "diff_std": seed_rows["diff"].std()}])
-
-    print("\n### SEED ALIGNMENT: BRCA SUBTYPE BA, ROTATED-SEED VS BASE-SEED ###")
-    print(f"Per-seed (rotated into seed {args.base_seed}'s space, across {args.folds} folds):")
-    for _, r in per_seed_stats.iterrows():
-        print(f"  seed {r['seed']}: ba_rotated = {r['ba_rotated_mean']:.4f} ± {r['ba_rotated_std']:.4f} (SD), "
-              f"diff vs. base = {r['diff_mean']:+.4f} ± {r['diff_std']:.4f} (SD)")
-
-    print("\nOverall:")
-    r = overall_stats.iloc[0]
-    print(f"  ba_base (seed {args.base_seed})  = {r['ba_base_mean']:.4f} ± {r['ba_base_std']:.4f} (SD)")
-    print(f"  ba_rotated (all seeds) = {r['ba_rotated_mean']:.4f} ± {r['ba_rotated_std']:.4f} (SD)")
-    print(f"  diff                   = {r['diff_mean']:+.4f} ± {r['diff_std']:.4f} (SD)")
+    combined_stats = pd.concat([per_seed_stats, overall_stats], ignore_index=True)
 
     # Seeds are the independent replicates, test the per-seed mean diffs
     test_result = ttest_1samp(per_seed_stats["diff_mean"], 0)
@@ -140,17 +129,28 @@ def main():
     ci_low, ci_high = test_result.confidence_interval(0.95)
     n_seeds = len(per_seed_stats)
     diff_se = per_seed_stats["diff_mean"].sem() # Tested difference, SEM across per-seed mean diffs
-    print(f"\nOne-sample t-test (per-seed mean diff vs. 0, n={n_seeds} seeds): t = {t_stat:.4f}, p = {p_value:.4g}, "
-          f"95% CI = [{ci_low:+.4f}, {ci_high:+.4f}], diff = {per_seed_stats['diff_mean'].mean():+.4f} ± {diff_se:.4f} (SEM)")
+
+    common.print_header(f"seed alignment  BRCA subtype BA, rotated seed vs base seed (dim {dim})", unit="seed", n=n_seeds, spread="SD",
+                        base_seed=args.base_seed, folds=args.folds)
+    common.print_table(["seed", "base", "SD", "rotated", "SD", "diff", "SD"],
+                       [[r["seed"], common.fmt_num(r["ba_base_mean"]), common.fmt_num(r["ba_base_std"]),
+                         common.fmt_num(r["ba_rotated_mean"]), common.fmt_num(r["ba_rotated_std"]),
+                         common.fmt_num(r["diff_mean"], signed=True), common.fmt_num(r["diff_std"])]
+                        for _, r in combined_stats.iterrows()])
+    common.print_table(["contrast", "test", "diff", "SE", "t", "df", "p", "95% CI"],
+                       [["rotated - base", "one-sample", common.fmt_num(per_seed_stats["diff_mean"].mean(), signed=True), common.fmt_num(diff_se),
+                         f"{t_stat:.2f}", n_seeds - 1, common.fmt_p(p_value),
+                         f"[{common.fmt_num(ci_low, signed=True)}, {common.fmt_num(ci_high, signed=True)}]"]])
 
     if args.savestats: # Save relevant stats
         os.makedirs(BASEDIR / "../results/reported_stats", exist_ok=True)
-        combined_stats = pd.concat([per_seed_stats, overall_stats], ignore_index=True)
         combined_stats.to_csv(BASEDIR / "../results/reported_stats/seed_alignment_ba_stats.tsv", sep="\t", index=False)
+        print(f"Saved {BASEDIR / '../results/reported_stats/seed_alignment_ba_stats.tsv'}")
 
         global_test = pd.DataFrame([{"comparison": "rotated_vs_base", "t": t_stat, "p": p_value, "n": n_seeds,
                                      "diff_mean": per_seed_stats["diff_mean"].mean(), "diff_se": diff_se, "ci_low": ci_low, "ci_high": ci_high}])
         global_test.to_csv(BASEDIR / "../results/reported_stats/seed_alignment_ba_global_test.tsv", sep="\t", index=False)
+        print(f"Saved {BASEDIR / '../results/reported_stats/seed_alignment_ba_global_test.tsv'}")
 
 if __name__ == "__main__":
     main()

@@ -45,20 +45,20 @@ def prepare_data_41(direction, resultsdir="../results/cross_modality/", proj_anc
     nn = pd.read_csv(f"{resultsdir}/stats.{nn_file}.tsv", sep="\t")
     bm = pd.read_csv(f"{resultsdir}/stats.{bm_file}.tsv", sep="\t")
 
-    proj = proj[proj["anchors"] == proj_anchors]
-    nn = nn[nn["anchors"] == nn_anchors]
+    proj = proj[proj["num_anchors"] == proj_anchors]
+    nn = nn[nn["num_anchors"] == nn_anchors]
     if proj.empty:
-        raise ValueError(f"No rows in stats.{proj_file}.tsv with anchors == {proj_anchors}.")
+        raise ValueError(f"No rows in stats.{proj_file}.tsv with num_anchors == {proj_anchors}.")
     if nn.empty:
-        raise ValueError(f"No rows in stats.{nn_file}.tsv with anchors == {nn_anchors}.")
+        raise ValueError(f"No rows in stats.{nn_file}.tsv with num_anchors == {nn_anchors}.")
 
-    baseline_ba = bm.groupby("cancer")["balanced_accuracy"].mean()
-    proj_seed = proj.groupby(["cancer", "seed"])["balanced_accuracy"].mean()
-    nn_seed = nn.groupby(["cancer", "seed"])["balanced_accuracy"].mean()
+    baseline_ba = bm.groupby("tissue")["ba"].mean()
+    proj_seed = proj.groupby(["tissue", "seed"])["ba"].mean()
+    nn_seed = nn.groupby(["tissue", "seed"])["ba"].mean()
 
-    proj_delta = proj_seed.sub(baseline_ba, level="cancer").rename("delta_ba").reset_index()
-    proj_delta["method"] = "projection"
-    nn_delta = nn_seed.sub(baseline_ba, level="cancer").rename("delta_ba").reset_index()
+    proj_delta = proj_seed.sub(baseline_ba, level="tissue").rename("delta_ba").reset_index()
+    proj_delta["method"] = "rotation"
+    nn_delta = nn_seed.sub(baseline_ba, level="tissue").rename("delta_ba").reset_index()
     nn_delta["method"] = "ffnn"
     delta_df = pd.concat([proj_delta, nn_delta], ignore_index=True)
 
@@ -66,7 +66,9 @@ def prepare_data_41(direction, resultsdir="../results/cross_modality/", proj_anc
         if not os.path.exists("../benchmarking_stats"):
             os.makedirs("../benchmarking_stats")
         delta_df.to_csv(f"../benchmarking_stats/fig41_f1_recognition_by_cancer_{direction}_stats.tsv", sep="\t", index=False)
+        print(f"Saved ../benchmarking_stats/fig41_f1_recognition_by_cancer_{direction}_stats.tsv")
         baseline_ba.rename("baseline_ba").to_csv(f"../benchmarking_stats/fig41_f1_recognition_by_cancer_{direction}_baseline.tsv", sep="\t")
+        print(f"Saved ../benchmarking_stats/fig41_f1_recognition_by_cancer_{direction}_baseline.tsv")
 
     return delta_df, baseline_ba, direction_label
 
@@ -95,11 +97,11 @@ def create_block(fig, delta_df, baseline_ba, direction_label, tissues, proj_anch
     ax_base = fig.add_axes([left, bottom_strip, width, height_strip], sharex=ax_delta)
 
     for i, tissue in enumerate(tissues):
-        y_proj = delta_df[(delta_df["cancer"] == tissue) & (delta_df["method"] == "projection")]["delta_ba"]
+        y_proj = delta_df[(delta_df["tissue"] == tissue) & (delta_df["method"] == "rotation")]["delta_ba"]
         if len(y_proj) > 0:
             ax_delta.errorbar(x[i] - dodge, y_proj.mean(), yerr=y_proj.std(), fmt="D", color=color_proj, markersize=3, capsize=2, linewidth=1.5, zorder=3)
 
-        y_nn = delta_df[(delta_df["cancer"] == tissue) & (delta_df["method"] == "ffnn")]["delta_ba"]
+        y_nn = delta_df[(delta_df["tissue"] == tissue) & (delta_df["method"] == "ffnn")]["delta_ba"]
         if len(y_nn) > 0:
             ax_delta.errorbar(x[i] + dodge, y_nn.mean(), yerr=y_nn.std(), fmt="^", color=color_nn, markersize=3, capsize=2, linewidth=1.5, zorder=3)
 

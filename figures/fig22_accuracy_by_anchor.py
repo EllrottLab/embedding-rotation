@@ -11,7 +11,7 @@ from matplotlib.lines import Line2D
 import seaborn as sns
 from scipy import stats
 sys.path.append(os.path.abspath(".."))
-from common import outfile_save, pad_canvas_for_legend, get_plot_options, set_ylabel_margin
+from common import outfile_save, pad_canvas_for_legend, get_plot_options, set_ylabel_margin, fmt_num, fmt_p, print_header, print_table
 
 def get_args():
     parser = argparse.ArgumentParser(description="Takes output from learning curve scripts, formats data, and creates alignment learning curve figure (for anchors in procrustes alignment)")
@@ -26,22 +26,36 @@ def get_args():
     return parser.parse_args()
 
 def load_learning_curve(jsonpath: str):
-    '''Load a learning curve JSON into DataFrame with the benchmark_ba / benchmark_ba_embedded / seed_benchmark_ba reference values (None if absent).
-    JSON: {"benchmark_ba": float, "benchmark_ba_embedded": {dim: float} (optional), "seed_benchmark_ba": {seed: float} (optional), "data": {dim: {seed or "no-seed": [records]}}}'''
+    '''Load a learning curve JSON into DataFrame with the benchmark_ba / benchmark_ba_nodecode / seed_benchmark_ba / seed_benchmark_ba_nodecode reference values (None if absent).
+    The JSON's chance_ba (gene split only, None if absent) is attached as df.attrs["chance_ba"].
+    JSON: {"benchmark_ba": float, "benchmark_ba_nodecode": {dim: float} (optional), "seed_benchmark_ba": {seed: float} (optional),
+    "seed_benchmark_ba_nodecode": {dim: {seed: float}} (optional), "chance_ba": float (optional), "data": {dim: {seed or "no-seed": [records]}}}'''
     with open(jsonpath) as f:
         doc = json.load(f)
     data = doc.get("data", doc)
     benchmark_ba = doc.get("benchmark_ba")
-    benchmark_ba_embedded = doc.get("benchmark_ba_embedded")
+    benchmark_ba_nodecode = doc.get("benchmark_ba_nodecode")
     seed_benchmark_ba = doc.get("seed_benchmark_ba")
+    seed_benchmark_ba_nodecode = doc.get("seed_benchmark_ba_nodecode")
     rows = []
     for dim_val in data.values():
         for records in dim_val.values():
             rows.extend(records)
     df = pd.DataFrame(rows)
-    if "rotation" in df.columns:
-        df = df.drop(columns=["rotation"])
-    return df, benchmark_ba, benchmark_ba_embedded, seed_benchmark_ba
+    df.attrs["chance_ba"] = doc.get("chance_ba")
+    return df, benchmark_ba, benchmark_ba_nodecode, seed_benchmark_ba, seed_benchmark_ba_nodecode
+
+def seed_values(seed_dict, seeds):
+    '''Per-seed reference values from a {seed: value} JSON dict (str keys), ordered to match seeds (int) for tests paired by seed.'''
+    return pd.Series({int(k): v for k, v in seed_dict.items()}).loc[seeds]
+
+def paired_test(comparison, label, vals, ref_vals, dim):
+    '''Paired t-test by seed (vals vs. ref_vals). Returns it as one row of the tests table (label = "A - B" contrast for printing).'''
+    diffs = vals - ref_vals
+    t_stat, p_val = stats.ttest_rel(vals, ref_vals)
+    cohen_d = diffs.mean() / diffs.std(ddof=1)
+    return {"comparison": comparison, "contrast": label, "dim": dim, "n": len(diffs), "mean": vals.mean(), "reference_mean": ref_vals.mean(),
+            "diff": diffs.mean(), "diff_se": diffs.sem(), "t": t_stat, "p": p_val, "cohen_d": cohen_d}
 
 def get_mean_se(df, value_col):
     if "seed" in df.columns:
@@ -56,22 +70,22 @@ def report_lcu_stats(
         anchors = (10, 400),
         savestats: bool = False,
         statpath = None,
-        source_ceiling: float = None,
-        source_ceiling_embedded: dict = None):
+        source_seed_benchmark_ba: dict = None,
+        source_seed_benchmark_ba_nodecode: dict = None):
     '''Reports BA (and RMSD, if present) at fixed anchor counts vs. ceiling baseline BA, one row per dim.
-    If the JSON also has a no-decode ("ba_embedded") metric, reports that curve and this file's own
+    If the JSON also has a no-decode ("ba_nodecode") metric, reports that curve and this file's own
     (dim-dependent) embedded ceiling alongside the full-transform ("ba") metric.
-            source_ceiling: optional source cohort native ceiling to test the top dim's BA@400 against.
-            source_ceiling_embedded: optional source cohort embedded ceiling, a dim-keyed dict (same shape
-                as benchmark_ba_embedded from the source direction's own JSON), to test No Decode BA@400 against.'''
+    Ceiling tests are paired by seed, as each seed's ceiling uses that seed's classifiers.
+            source_seed_benchmark_ba: optional source cohort per-seed native ceiling ({seed: ba}, seed_benchmark_ba
+                from the source direction's own JSON) to test the top dim's BA@400 against.
+            source_seed_benchmark_ba_nodecode: optional source cohort per-seed embedded ceiling ({dim: {seed: ba}},
+                seed_benchmark_ba_nodecode from the source direction's own JSON) to test No Decode BA@400 against.'''
 
-    df, benchmark_ba, benchmark_ba_embedded, seed_benchmark_ba = load_learning_curve(jsonpath)
-    mean_ceiling = np.mean(list(seed_benchmark_ba.values())) if seed_benchmark_ba else None
+    df, benchmark_ba, benchmark_ba_nodecode, seed_benchmark_ba, seed_benchmark_ba_nodecode = load_learning_curve(jsonpath) # benchmark_ba is stored as the mean across seeds
     mean_ceiling_se = np.std(list(seed_benchmark_ba.values()), ddof=1) / np.sqrt(len(seed_benchmark_ba)) if seed_benchmark_ba else None
-    if mean_ceiling is not None: # Ceiling is reported as the mean across seeds, not the max (avoids overstating the native benchmark off a lucky seed)
-        benchmark_ba = mean_ceiling
     has_rmsd = "tissue" in df.columns and "rmsd" in df.columns
-    has_embedded = "ba_embedded" in df.columns and df["ba_embedded"].notna().any()
+    has_nodecode = "ba_nodecode" in df.columns and df["ba_nodecode"].notna().any()
+    has_all_holdout = (df["num_anchors"] == "all_holdout").any()
     dims = [d for d in dims if d in df["dim"].unique()]
 
     direction_str = os.path.basename(jsonpath).split("_alignment_learning_curve")[0]
@@ -80,34 +94,30 @@ def report_lcu_stats(
     else:
         source_label, target_label = "Source", "Target"
 
-    print("\n### ALIGNMENT LEARNING CURVE: RMSD/BA BY ANCHOR COUNT, PER LATENT DIM ###")
-    print(f"{target_label} native ceiling (reference, not anchor-dependent): {benchmark_ba:.4f}")
-    if mean_ceiling is not None:
-        print(f"{target_label} native mean (across {len(seed_benchmark_ba)} seeds, reference, not anchor-dependent): {mean_ceiling:.4f} ± {mean_ceiling_se:.4f}")
-    print("(mean ± SE across seeds)")
-    cols = [("Dim", 8)]
+    metrics_str = "RMSD/BA" if has_rmsd else "BA"
+    print_header(f"{direction_str}  alignment learning curve, {metrics_str} by anchor count", unit="seed", n=len(seed_benchmark_ba), spread="SE")
+    print_table(["reference", "mean", "SE"], [[f"{target_label} native ceiling BA", fmt_num(benchmark_ba), fmt_num(mean_ceiling_se)]])
+    header = ["dim"]
     for a in anchors:
         if has_rmsd:
-            cols.append((f"RMSD@{a}", 18))
-        cols.append((f"BA@{a}", 18))
+            header += [f"RMSD@{a}", "SE"]
+        header += [f"BA@{a}", "SE"]
     if has_rmsd:
-        cols.append(("RMSD@All", 18))
-    header = "".join(f"{name:<{width}}" for name, width in cols)
-    print(header)
-    print("-" * len(header))
+        header += ["RMSD@all", "SE"]
 
     dim_tables = []
+    dim_rows = []
     for dim in dims:
         ba_df = df[pd.to_numeric(df["num_anchors"], errors="coerce").notna() & (df["dim"] == dim)]
         if has_rmsd:
             ba_df = ba_df[ba_df["tissue"].notna()]
         ba_ovr = get_mean_se(ba_df, "ba")
-        dim_table = ba_ovr.rename(columns={"mean": "ba_mean", "std": "ba_std", "count": "ba_count", "se": "ba_se"})
+        dim_table = ba_ovr.rename(columns={"mean": "ba_mean", "std": "ba_std", "count": "ba_n", "se": "ba_se"})
 
         if has_rmsd:
             rmsd_df = df[pd.to_numeric(df["num_anchors"], errors="coerce").notna() & df["tissue"].isna() & (df["dim"] == dim)]
             rmsd_ovr = get_mean_se(rmsd_df, "rmsd")
-            dim_table = dim_table.merge(rmsd_ovr.rename(columns={"mean": "rmsd_mean", "std": "rmsd_std", "count": "rmsd_count", "se": "rmsd_se"}), on="num_anchors")
+            dim_table = dim_table.merge(rmsd_ovr.rename(columns={"mean": "rmsd_mean", "std": "rmsd_std", "count": "rmsd_n", "se": "rmsd_se"}), on="num_anchors")
 
             rmsd_ceiling = df[(df["num_anchors"] == "all") & (df["dim"] == dim)].dropna(subset=["rmsd"])
             rmsd_ceiling_by_seed = rmsd_ceiling.groupby("seed")["rmsd"].mean()
@@ -116,22 +126,37 @@ def report_lcu_stats(
             dim_table["rmsd_ceiling_mean"] = rmsd_ceiling_mean
             dim_table["rmsd_ceiling_se"] = rmsd_ceiling_se
 
-        row = [str(dim)]
+        if has_nodecode: # No-decode curve and this file's own (dim-dependent) embedded ceiling, saved alongside the full transform
+            emb_ovr = get_mean_se(ba_df, "ba_nodecode")
+            dim_table = dim_table.merge(emb_ovr.rename(columns={"mean": "ba_nodecode_mean", "std": "ba_nodecode_std", "count": "ba_nodecode_n", "se": "ba_nodecode_se"}), on="num_anchors")
+            dim_table["ba_nodecode_ceiling"] = benchmark_ba_nodecode.get(str(dim)) if benchmark_ba_nodecode else None
+
+        if has_all_holdout: # Holdout ceiling: each fold's whole training pool as anchors, scored on that fold's test set
+            holdout_ba = df[(df["num_anchors"] == "all_holdout") & (df["dim"] == dim)].dropna(subset=["ba"])
+            holdout_ba_by_seed = holdout_ba.groupby("seed")["ba"].mean()
+            dim_table["ba_all_holdout_mean"] = holdout_ba_by_seed.mean()
+            dim_table["ba_all_holdout_se"] = holdout_ba_by_seed.std() / np.sqrt(len(holdout_ba_by_seed))
+
+        if df.attrs["chance_ba"] is not None:
+            dim_table["chance_ba"] = df.attrs["chance_ba"]
+
+        row = [dim]
         for a in anchors:
             r = dim_table[dim_table.num_anchors == a].iloc[0]
             if has_rmsd:
-                row.append(f"{r['rmsd_mean']:.4f} ± {r['rmsd_se']:.4f}")
-            row.append(f"{r['ba_mean']:.4f} ± {r['ba_se']:.4f}")
+                row += [fmt_num(r["rmsd_mean"]), fmt_num(r["rmsd_se"])]
+            row += [fmt_num(r["ba_mean"]), fmt_num(r["ba_se"])]
         if has_rmsd:
-            row.append(f"{rmsd_ceiling_mean:.4f} ± {rmsd_ceiling_se:.4f}")
-        print("".join(f"{val:<{width}}" for val, (_, width) in zip(row, cols)))
+            row += [fmt_num(rmsd_ceiling_mean), fmt_num(rmsd_ceiling_se)]
+        dim_rows.append(row)
 
         dim_table.insert(0, "dim", dim)
         dim_tables.append(dim_table)
-    print()
+    print_table(header, dim_rows)
 
     table = pd.concat(dim_tables, ignore_index=True)
 
+    test_rows = [] # One row per comparison, all paired by seed (each seed's ceiling uses that seed's classifiers)
     if 400 in table["num_anchors"].values: # 400 anchors
         a400_table = table[table["num_anchors"] == 400]
         best_dim = a400_table.loc[a400_table["ba_mean"].idxmax(), "dim"] # Use onlu the best dim mean BA
@@ -139,81 +164,73 @@ def report_lcu_stats(
         if has_rmsd:
             top_ba = top_ba[top_ba["tissue"].notna()]
         top_vals = top_ba.groupby("seed")["ba"].mean() if "seed" in top_ba.columns else top_ba["ba"]
-        diff_ba = top_vals.mean() - benchmark_ba
-        t_ceiling, p_ceiling = stats.ttest_1samp(top_vals, benchmark_ba) # One-sample t-test against the target's ceiling
-        print(f"{source_label} Full Transform BA@400 ({best_dim} dim) vs {target_label} native ceiling ({benchmark_ba:.4f}): diff={diff_ba:+.4f}, t={t_ceiling:.3f}, p={p_ceiling:.3g} (n={len(top_vals)})")
-        table.loc[table["dim"] == best_dim, "FullTransform@400_vs_TargetNative_diff"] = diff_ba
-        table.loc[table["dim"] == best_dim, "FullTransform@400_vs_TargetNative_t"] = t_ceiling
-        table.loc[table["dim"] == best_dim, "FullTransform@400_vs_TargetNative_p"] = p_ceiling
+        estimate_rows = [[f"{source_label} full transform BA", fmt_num(top_vals.mean()), fmt_num(top_vals.sem())]]
+        target_native = seed_values(seed_benchmark_ba, top_vals.index)
+        test_rows.append(paired_test("full_vs_target_native", f"{source_label} full transform - {target_label} native ceiling", top_vals, target_native, best_dim))
 
-        if mean_ceiling is not None: # Test against the mean (rather than max) across seeds
-            diff_ba_mean = top_vals.mean() - mean_ceiling
-            t_mean, p_mean = stats.ttest_1samp(top_vals, mean_ceiling)
-            print(f"{source_label} Full Transform BA@400 ({best_dim} dim) vs {target_label} native mean ({mean_ceiling:.4f}): diff={diff_ba_mean:+.4f}, t={t_mean:.3f}, p={p_mean:.3g} (n={len(top_vals)})")
-            table.loc[table["dim"] == best_dim, "FullTransform@400_vs_TargetNativeMean_diff"] = diff_ba_mean
-            table.loc[table["dim"] == best_dim, "FullTransform@400_vs_TargetNativeMean_t"] = t_mean
-            table.loc[table["dim"] == best_dim, "FullTransform@400_vs_TargetNativeMean_p"] = p_mean
+        if source_seed_benchmark_ba is not None: # Test against the source's own per-seed ceiling
+            source_native = seed_values(source_seed_benchmark_ba, top_vals.index)
+            test_rows.append(paired_test("full_vs_source_native", f"{source_label} full transform - {source_label} native ceiling", top_vals, source_native, best_dim))
 
-        if source_ceiling is not None: # Test against the source's own ceiling
-            diff_ba_s = top_vals.mean() - source_ceiling
-            t_ceiling_s, p_ceiling_s = stats.ttest_1samp(top_vals, source_ceiling)
-            print(f"{source_label} Full Transform BA@400 ({best_dim} dim) vs {source_label} native ceiling ({source_ceiling:.4f}): diff={diff_ba_s:+.4f}, t={t_ceiling_s:.3f}, p={p_ceiling_s:.3g} (n={len(top_vals)})")
-            table.loc[table["dim"] == best_dim, "FullTransform@400_vs_SourceNative_diff"] = diff_ba_s
-            table.loc[table["dim"] == best_dim, "FullTransform@400_vs_SourceNative_t"] = t_ceiling_s
-            table.loc[table["dim"] == best_dim, "FullTransform@400_vs_SourceNative_p"] = p_ceiling_s
+        if seed_benchmark_ba_nodecode is not None: # Full transform against the target's per-seed embedded ceiling
+            target_seed_emb_ceiling = seed_benchmark_ba_nodecode.get(str(best_dim))
+            if target_seed_emb_ceiling is not None:
+                target_emb_ceiling_vals = seed_values(target_seed_emb_ceiling, top_vals.index)
+                test_rows.append(paired_test("full_vs_target_nodecode", f"{source_label} full transform - {target_label} embedded ceiling", top_vals, target_emb_ceiling_vals, best_dim))
 
-        if has_embedded: # No-decode metric, same best_dim, reported alongside (not folded into the table above)
+        if source_seed_benchmark_ba_nodecode is not None: # Full transform against within-cohort per-seed embedded ceiling
+            source_seed_emb_ceiling = source_seed_benchmark_ba_nodecode.get(str(best_dim))
+            if source_seed_emb_ceiling is not None:
+                source_emb_ceiling = seed_values(source_seed_emb_ceiling, top_vals.index)
+                test_rows.append(paired_test("full_vs_source_nodecode", f"{source_label} full transform - {source_label} embedded ceiling", top_vals, source_emb_ceiling, best_dim))
+
+        if has_nodecode: # No-decode metric, same best_dim
             emb_pair_df = df[(df["num_anchors"] == 400) & (df["dim"] == best_dim)]
             if "seed" in emb_pair_df.columns:
-                emb_pair_df = emb_pair_df.groupby("seed")[["ba", "ba_embedded"]].mean()
-            top_emb_vals = emb_pair_df["ba_embedded"]
-            target_emb_ceiling = benchmark_ba_embedded.get(str(best_dim)) if benchmark_ba_embedded else None
-            target_emb_ceiling_str = f", {target_label} embedded ceiling: {target_emb_ceiling:.4f}" if target_emb_ceiling is not None else ""
-            print(f"{source_label} No Decode BA@400 ({best_dim} dim): {top_emb_vals.mean():.4f} ± {top_emb_vals.sem():.4f}{target_emb_ceiling_str}")
-            table.loc[table["dim"] == best_dim, "NoDecode@400_mean"] = top_emb_vals.mean()
-            table.loc[table["dim"] == best_dim, "NoDecode@400_se"] = top_emb_vals.sem()
+                emb_pair_df = emb_pair_df.groupby("seed")[["ba", "ba_nodecode"]].mean()
+            top_emb_vals = emb_pair_df["ba_nodecode"]
+            target_emb_ceiling = benchmark_ba_nodecode.get(str(best_dim)) if benchmark_ba_nodecode else None
+            estimate_rows.append([f"{source_label} no decode BA", fmt_num(top_emb_vals.mean()), fmt_num(top_emb_vals.sem())])
             if target_emb_ceiling is not None:
-                table.loc[table["dim"] == best_dim, "TargetEmbeddedCeiling"] = target_emb_ceiling
+                estimate_rows.append([f"{target_label} embedded ceiling BA", fmt_num(target_emb_ceiling), "-"])
+            test_rows.append(paired_test("nodecode_vs_full", f"{source_label} no decode - {source_label} full transform", emb_pair_df["ba_nodecode"], emb_pair_df["ba"], best_dim))
 
-            # No Decode vs Full Transform: paired by seed
-            diff_nodecode = (emb_pair_df["ba_embedded"] - emb_pair_df["ba"]).mean()
-            t_nodecode, p_nodecode = stats.ttest_rel(emb_pair_df["ba_embedded"], emb_pair_df["ba"])
-            print(f"{source_label} No Decode vs {source_label} Full Transform BA@400 ({best_dim} dim): diff={diff_nodecode:+.4f}, t={t_nodecode:.3f}, p={p_nodecode:.3g} (n={len(emb_pair_df)}, paired)")
-            table.loc[table["dim"] == best_dim, "NoDecode@400_vs_FullTransform_diff"] = diff_nodecode
-            table.loc[table["dim"] == best_dim, "NoDecode@400_vs_FullTransform_t"] = t_nodecode
-            table.loc[table["dim"] == best_dim, "NoDecode@400_vs_FullTransform_p"] = p_nodecode
+            target_native_emb = seed_values(seed_benchmark_ba, top_emb_vals.index)
+            test_rows.append(paired_test("nodecode_vs_target_native", f"{source_label} no decode - {target_label} native ceiling", top_emb_vals, target_native_emb, best_dim))
 
-            # No Decode vs native ceilings
-            diff_emb_ceiling = top_emb_vals.mean() - benchmark_ba
-            t_emb_ceiling, p_emb_ceiling = stats.ttest_1samp(top_emb_vals, benchmark_ba)
-            print(f"{source_label} No Decode BA@400 ({best_dim} dim) vs {target_label} native ceiling ({benchmark_ba:.4f}): diff={diff_emb_ceiling:+.4f}, t={t_emb_ceiling:.3f}, p={p_emb_ceiling:.3g} (n={len(top_emb_vals)})")
-            table.loc[table["dim"] == best_dim, "NoDecode@400_vs_TargetNative_diff"] = diff_emb_ceiling
-            table.loc[table["dim"] == best_dim, "NoDecode@400_vs_TargetNative_t"] = t_emb_ceiling
-            table.loc[table["dim"] == best_dim, "NoDecode@400_vs_TargetNative_p"] = p_emb_ceiling
+            if source_seed_benchmark_ba is not None:
+                source_native_emb = seed_values(source_seed_benchmark_ba, top_emb_vals.index)
+                test_rows.append(paired_test("nodecode_vs_source_native", f"{source_label} no decode - {source_label} native ceiling", top_emb_vals, source_native_emb, best_dim))
 
-            if source_ceiling is not None:
-                diff_emb_ceiling_s = top_emb_vals.mean() - source_ceiling
-                t_emb_ceiling_s, p_emb_ceiling_s = stats.ttest_1samp(top_emb_vals, source_ceiling)
-                print(f"{source_label} No Decode BA@400 ({best_dim} dim) vs {source_label} native ceiling ({source_ceiling:.4f}): diff={diff_emb_ceiling_s:+.4f}, t={t_emb_ceiling_s:.3f}, p={p_emb_ceiling_s:.3g} (n={len(top_emb_vals)})")
-                table.loc[table["dim"] == best_dim, "NoDecode@400_vs_SourceNative_diff"] = diff_emb_ceiling_s
-                table.loc[table["dim"] == best_dim, "NoDecode@400_vs_SourceNative_t"] = t_emb_ceiling_s
-                table.loc[table["dim"] == best_dim, "NoDecode@400_vs_SourceNative_p"] = p_emb_ceiling_s
+            if seed_benchmark_ba_nodecode is not None: # No Decode against the target's per-seed embedded ceiling
+                target_seed_emb_ceiling = seed_benchmark_ba_nodecode.get(str(best_dim))
+                if target_seed_emb_ceiling is not None:
+                    target_emb_ceiling_vals = seed_values(target_seed_emb_ceiling, top_emb_vals.index)
+                    test_rows.append(paired_test("nodecode_vs_target_nodecode", f"{source_label} no decode - {target_label} embedded ceiling", top_emb_vals, target_emb_ceiling_vals, best_dim))
 
-            if source_ceiling_embedded is not None: # No Decode against within-cohort embedded ceiling
-                source_emb_ceiling = source_ceiling_embedded.get(str(best_dim))
-                if source_emb_ceiling is not None:
-                    diff_emb_ceiling_se = top_emb_vals.mean() - source_emb_ceiling
-                    t_emb_ceiling_se, p_emb_ceiling_se = stats.ttest_1samp(top_emb_vals, source_emb_ceiling)
-                    print(f"{source_label} No Decode BA@400 ({best_dim} dim) vs {source_label} embedded ceiling ({source_emb_ceiling:.4f}): diff={diff_emb_ceiling_se:+.4f}, t={t_emb_ceiling_se:.3f}, p={p_emb_ceiling_se:.3g} (n={len(top_emb_vals)})")
-                    table.loc[table["dim"] == best_dim, "NoDecode@400_vs_SourceEmbedded_diff"] = diff_emb_ceiling_se
-                    table.loc[table["dim"] == best_dim, "NoDecode@400_vs_SourceEmbedded_t"] = t_emb_ceiling_se
-                    table.loc[table["dim"] == best_dim, "NoDecode@400_vs_SourceEmbedded_p"] = p_emb_ceiling_se
+            if source_seed_benchmark_ba_nodecode is not None: # No Decode against within-cohort per-seed embedded ceiling
+                source_seed_emb_ceiling = source_seed_benchmark_ba_nodecode.get(str(best_dim))
+                if source_seed_emb_ceiling is not None:
+                    source_emb_ceiling = seed_values(source_seed_emb_ceiling, top_emb_vals.index)
+                    test_rows.append(paired_test("nodecode_vs_source_nodecode", f"{source_label} no decode - {source_label} embedded ceiling", top_emb_vals, source_emb_ceiling, best_dim))
+
+        print_table([f"dim {best_dim}, 400 anchors", "mean", "SE"], estimate_rows)
+        print("tests: paired t by seed, uncorrected")
+        print_table(["contrast", "reference", "diff", "SE", "t", "df", "p", "d"],
+                    [[r["contrast"], fmt_num(r["reference_mean"]), fmt_num(r["diff"], signed=True), fmt_num(r["diff_se"]),
+                      f"{r['t']:.2f}", r["n"] - 1, fmt_p(r["p"]), f"{r['cohen_d']:.2f}"] for r in test_rows])
 
     if savestats:
+        stat_name = os.path.basename(jsonpath).removesuffix('.json')
         if statpath is None:
-            statpath = f"../results/reported_stats/{os.path.basename(jsonpath).removesuffix('.json')}_stats_by_anchor.tsv"
+            statpath = f"../results/reported_stats/{stat_name}_stats_by_anchor.tsv"
         os.makedirs(os.path.dirname(statpath), exist_ok=True)
         table.to_csv(statpath, sep="\t", index=False)
+        print(f"Saved {statpath}")
+        if test_rows:
+            tests_path = os.path.join(os.path.dirname(statpath), f"{stat_name}_tests.tsv")
+            pd.DataFrame(test_rows).to_csv(tests_path, sep="\t", index=False)
+            print(f"Saved {tests_path}")
     return table
 
 def prepare_data_22(
@@ -222,27 +239,27 @@ def prepare_data_22(
         statpath = None,
         report_dims = [64, 128, 256, 512, 768, 1024, 1280],
         report_anchors = (10, 400),
-        source_ceiling: float = None,
-        source_ceiling_embedded: dict = None):
+        source_seed_benchmark_ba: dict = None,
+        source_seed_benchmark_ba_nodecode: dict = None):
     '''Prepares data for alignment learning curve plots by creating a df containing the mean BA for each dim by number of anchors and a df containing the overall mean BA by number of anchors. Reports BA (and RMSD, if this JSON's schema has it), see report_lcu_stats().'''
-    acc_by_anchor, benchmark_ba, _, seed_benchmark_ba = load_learning_curve(jsonpath)
-    if seed_benchmark_ba: # Ceiling is reported as the mean across seeds, not the max (avoids overstating the native benchmark off a lucky seed)
-        benchmark_ba = np.mean(list(seed_benchmark_ba.values()))
+    acc_by_anchor, benchmark_ba, _, _, _ = load_learning_curve(jsonpath) # benchmark_ba is stored as the mean across seeds
     acc_by_anchor = acc_by_anchor[pd.to_numeric(acc_by_anchor['num_anchors'], errors="coerce").notna()]
 
     if 'seed' in acc_by_anchor.columns:
         acc_by_anchor = acc_by_anchor.groupby(['dim','num_anchors','seed'])['ba'].mean().reset_index()
 
     dim_mean_anchor = acc_by_anchor.groupby(['dim','num_anchors'])['ba'].agg(['mean','std','count']).reset_index()
-    dim_mean_anchor['se'] = dim_mean_anchor['std'] / np.sqrt(dim_mean_anchor['count'])
+    dim_mean_anchor = dim_mean_anchor.rename(columns={'mean': 'ba_mean', 'std': 'ba_std', 'count': 'ba_n'})
+    dim_mean_anchor['ba_se'] = dim_mean_anchor['ba_std'] / np.sqrt(dim_mean_anchor['ba_n'])
     ovr_mean_anchor = acc_by_anchor.groupby(['num_anchors'])['ba'].agg(['mean','std','count']).reset_index()
 
     if savestats:
         if statpath is None:
             statpath = f"../benchmarking_stats/{os.path.basename(jsonpath).removesuffix('.json')}_accuracy_by_anchor.tsv"
         dim_mean_anchor.to_csv(statpath, sep="\t", index=False)
+        print(f"Saved {statpath}")
 
-    report_lcu_stats(jsonpath, dims=report_dims, anchors=report_anchors, savestats=savestats, source_ceiling=source_ceiling, source_ceiling_embedded=source_ceiling_embedded)
+    report_lcu_stats(jsonpath, dims=report_dims, anchors=report_anchors, savestats=savestats, source_seed_benchmark_ba=source_seed_benchmark_ba, source_seed_benchmark_ba_nodecode=source_seed_benchmark_ba_nodecode)
 
     return dim_mean_anchor, ovr_mean_anchor, benchmark_ba
 
@@ -269,8 +286,8 @@ def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = Non
     for dimi, g in df.groupby('dim'):
         alpha = 0.7 if dim is None else (1.0 if dimi == dim else 0.4) # If dim is provided, we adjust alpha to highlight chosen model
         zorder = 4 if dimi == dim else 3 # Draw the highlighted dim on top of the others
-        line = ax.plot(g['num_anchors'], g['mean'], marker='o', markersize=4, linewidth=1, alpha=alpha, markeredgewidth=0, color=dim_colors[dimi], zorder=zorder)
-        ax.fill_between(g['num_anchors'], g['mean'] - g['se'], g['mean'] + g['se'], color=line[0].get_color(), alpha=alpha / 3, edgecolor='none', zorder=zorder)
+        line = ax.plot(g['num_anchors'], g['ba_mean'], marker='o', markersize=4, linewidth=1, alpha=alpha, markeredgewidth=0, color=dim_colors[dimi], zorder=zorder)
+        ax.fill_between(g['num_anchors'], g['ba_mean'] - g['ba_se'], g['ba_mean'] + g['ba_se'], color=line[0].get_color(), alpha=alpha / 3, edgecolor='none', zorder=zorder)
 
     ceiling_line = None
     if benchmark_ba is not None:
@@ -321,7 +338,7 @@ def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = Non
     renderer = fig.canvas.get_renderer()
     header_bbox = leg.legend_handles[0].get_window_extent(renderer)
     dim_col2_texts = leg.get_texts()[dim_col2_start:dim_col2_start + len(dim_handles[half:])]
-    dim_col2_text_x1 = max(t.get_window_extent(renderer).x1 for t in dim_col2_texts)
+    dim_col2_text_x1 = max((t.get_window_extent(renderer).x1 for t in dim_col2_texts), default=header_bbox.x1) # Single dim: no second column
     header_x = fig.transFigure.inverted().transform(((header_bbox.x0 + dim_col2_text_x1) / 2, 0))[0]
     header_y = fig.transFigure.inverted().transform((0, (header_bbox.y0 + header_bbox.y1) / 2))[1]
     fig.text(header_x, header_y, "Latent Dim", ha="center", va="center",
@@ -332,11 +349,11 @@ def create_figure(df, outfile = None, benchmark_ba: float = None, dim: int = Non
 
 def main():
     args = get_args()
-    source_ceiling = None
-    source_ceiling_embedded = None
+    source_seed_benchmark_ba = None
+    source_seed_benchmark_ba_nodecode = None
     if args.source_jsonpath is not None:
-        _, source_ceiling, source_ceiling_embedded, _ = load_learning_curve(args.source_jsonpath)
-    dim_mean_anchor, ovr_mean_anchor, benchmark_ba = prepare_data_22(jsonpath=args.jsonpath, savestats=args.savestats, source_ceiling=source_ceiling, source_ceiling_embedded=source_ceiling_embedded)
+        _, _, _, source_seed_benchmark_ba, source_seed_benchmark_ba_nodecode = load_learning_curve(args.source_jsonpath)
+    dim_mean_anchor, ovr_mean_anchor, benchmark_ba = prepare_data_22(jsonpath=args.jsonpath, savestats=args.savestats, source_seed_benchmark_ba=source_seed_benchmark_ba, source_seed_benchmark_ba_nodecode=source_seed_benchmark_ba_nodecode)
     df = dim_mean_anchor
     create_figure(df, outfile=args.outfile, benchmark_ba=benchmark_ba, dim=args.dim, anchors=args.anchors, ylim=args.ylim, title=args.title)
 

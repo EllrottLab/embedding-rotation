@@ -45,13 +45,15 @@ def main():
         if missing:
             raise FileNotFoundError(f"Expected files not found for {name}: {missing}")
 
-        mapping[name] = pathbase
+        mapping[str(seed)] = pathbase
 
     nodecode_beta_results = {beta: {} for beta in args.betas}
     beta_rmsd_results = {beta: {} for beta in args.betas}
 
-    for name, pathbase in mapping.items():
-        rand_seed = int(name.replace("gene_split_", ""))
+    for seed_i, (seed, pathbase) in enumerate(mapping.items(), 1):
+        print(f"Running seed {seed} ({seed_i}/{len(mapping)})")
+        name = f"gene_split_{seed}" # Model files keep the gene_split_ prefix
+        rand_seed = int(seed)
         np.random.seed(rand_seed)
 
         df1 = common.load_expminmax_df(pathbase[0]).rename(index=lambda x:x[:12])
@@ -81,7 +83,8 @@ def main():
                 train_pool_by_fold[fold_i] = train_pool_by_fold[fold_i].union(curSet[train])
                 test_pool_by_fold[fold_i] = test_pool_by_fold[fold_i].union(curSet[test])
 
-        for beta in args.betas:
+        for beta_i, beta in enumerate(args.betas, 1):
+            print(f"\tRunning beta {beta} ({beta_i}/{len(args.betas)})")
             model1 = factory.load( Path(args.models_dir) / f"{name}.set1.{beta}.{dim}.model", device=device )
             model1._sampling = False # Deterministic. Should be set to False with eval (PR#62)
             model1.eval()
@@ -125,29 +128,31 @@ def main():
                 curSet = tissueMap[tissueMap == t].index
                 r = common.sample_train_transfer_common_pc(df2EmbeddedDF, tcgaTypes, curSet, folds_by_tissue[t], df1_rotated_frames, rand_seed)
                 results[t] = r
-            nodecode_beta_results[beta][name] = results
+            nodecode_beta_results[beta][seed] = results
 
             del model1, model2 # CLEAR MEM
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
 
-            rmsd_1raw_1embdec = [common.rmsd(df1.iloc[i].values, df1EmbeddedDecoded.iloc[i].values) for i in range(df1.shape[0])]
-            rmsd_2raw_1embrotdec = [common.rmsd(df2.iloc[i].values, df1EmbeddedRotatedDecoded_heldout.iloc[i].values) for i in range(df2.shape[0])] # Standard
-            rmsd_2emb_1embrot = [common.rmsd(df2EmbeddedDF.iloc[i].values, df1EmbeddedRotatedDF_heldout.iloc[i].values) for i in range(df2.shape[0])] # Nodecode
-            rmsd_2embdec_1embrotdec = [common.rmsd(df2EmbeddedDecoded.iloc[i].values, df1EmbeddedRotatedDecoded_heldout.iloc[i].values) for i in range(df2.shape[0])]
-            rmsd_2raw_2embdec = [common.rmsd(df2.iloc[i].values, df2EmbeddedDecoded.iloc[i].values) for i in range(df2.shape[0])]
+            recon_rmsd_source = [common.rmsd(df1.iloc[i].values, df1EmbeddedDecoded.iloc[i].values) for i in range(df1.shape[0])]
+            transform_rmsd = [common.rmsd(df2.iloc[i].values, df1EmbeddedRotatedDecoded_heldout.iloc[i].values) for i in range(df2.shape[0])] # Standard
+            alignment_rmsd = [common.rmsd(df2EmbeddedDF.iloc[i].values, df1EmbeddedRotatedDF_heldout.iloc[i].values) for i in range(df2.shape[0])] # Nodecode
+            decoded_alignment_rmsd = [common.rmsd(df2EmbeddedDecoded.iloc[i].values, df1EmbeddedRotatedDecoded_heldout.iloc[i].values) for i in range(df2.shape[0])]
+            recon_rmsd_target = [common.rmsd(df2.iloc[i].values, df2EmbeddedDecoded.iloc[i].values) for i in range(df2.shape[0])]
 
-            beta_rmsd_results[beta][name] = pd.DataFrame({
-                "rmsd_1raw_1embdec": rmsd_1raw_1embdec,
-                "rmsd_2raw_1embrotdec": rmsd_2raw_1embrotdec,
-                "rmsd_2emb_1embrot": rmsd_2emb_1embrot,
-                "rmsd_2embdec_1embrotdec": rmsd_2embdec_1embrotdec,
-                "rmsd_2raw_2embdec": rmsd_2raw_2embdec},
+            beta_rmsd_results[beta][seed] = pd.DataFrame({
+                "recon_rmsd_source": recon_rmsd_source,
+                "transform_rmsd": transform_rmsd,
+                "alignment_rmsd": alignment_rmsd,
+                "decoded_alignment_rmsd": decoded_alignment_rmsd,
+                "recon_rmsd_target": recon_rmsd_target},
                 index=df2.index)
 
     for beta in args.betas:
-        with open(BASEDIR / f"{args.output_dir}/betascan_nodecode.{beta}.json", "wt") as handle:
+        json_path = BASEDIR / f"{args.output_dir}/betascan_nodecode.{beta}.json"
+        with open(json_path, "wt") as handle:
             json.dump(nodecode_beta_results[beta], handle)
+        print(f"Saved {json_path}")
 
         all_rmsd_data = []
         for seed_name, rmsd_df in beta_rmsd_results[beta].items():
@@ -158,8 +163,10 @@ def main():
             all_rmsd_data.append(rmsd_df_copy)
 
         final_rmsd_df = pd.concat(all_rmsd_data, ignore_index=True)
-        final_rmsd_df = final_rmsd_df[['beta', 'seed', 'sample', 'rmsd_1raw_1embdec', 'rmsd_2raw_1embrotdec', 'rmsd_2emb_1embrot', 'rmsd_2embdec_1embrotdec', 'rmsd_2raw_2embdec']]
-        final_rmsd_df.to_csv(BASEDIR / f"{args.output_dir}/betascan_rmsd.{beta}.tsv", sep="\t", index=False)
+        final_rmsd_df = final_rmsd_df[['beta', 'seed', 'sample', 'recon_rmsd_source', 'transform_rmsd', 'alignment_rmsd', 'decoded_alignment_rmsd', 'recon_rmsd_target']]
+        rmsd_path = BASEDIR / f"{args.output_dir}/betascan_rmsd.{beta}.tsv"
+        final_rmsd_df.to_csv(rmsd_path, sep="\t", index=False)
+        print(f"Saved {rmsd_path}")
 
 if __name__ == "__main__":
     main()

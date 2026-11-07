@@ -25,7 +25,7 @@ def prepare_data_24(dims: list = [64, 128, 256, 512, 768, 1024, 1280],
     for dim in dims:
         path = tsvpath.format(d=dim)
         df = pd.read_csv(path, sep="\t", index_col=0)
-        all_dims.append(df.loc["mean_diff"])
+        all_dims.append(df["mean_diff"])
 
     common_idx = all_dims[0].index
     for d in all_dims[1:]:
@@ -40,6 +40,7 @@ def prepare_data_24(dims: list = [64, 128, 256, 512, 768, 1024, 1280],
         if not os.path.exists("../benchmarking_stats"):
             os.makedirs("../benchmarking_stats")
         result.to_csv("../benchmarking_stats/fig24_reconstruction_performance_stats.tsv", sep="\t", index = True)
+        print("Saved ../benchmarking_stats/fig24_reconstruction_performance_stats.tsv")
 
     return result
 
