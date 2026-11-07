@@ -1,6 +1,6 @@
 #!/usr/bin/env nextflow
 
-splitScript = file("./prep/gene-split.py")
+splitScript = file("${projectDir}/prep/gene-split.py")
 
 include { trainVAE } from "./wflib/process.nf"
 
@@ -10,8 +10,8 @@ process geneSplit {
     input:
     val param_map
     output:
-    path "${param_map.output_prefix}.set1.tsv", emit: set1
-    path "${param_map.output_prefix}.set2.tsv", emit: set2
+    tuple val(param_map.seed), path("${param_map.output_prefix}.set1.tsv"), emit: set1
+    tuple val(param_map.seed), path("${param_map.output_prefix}.set2.tsv"), emit: set2
 
     script:
     """
@@ -28,7 +28,7 @@ workflow {
         .map { seed ->
             [
                 seed: seed,
-                input_file: file("./data/tcga.tumor.hugo.tsv"),
+                input_file: file("${projectDir}/data/tcga.tumor.hugo.tsv"),
                 output_prefix: "gene_split_${seed}"
             ]
         } | geneSplit
@@ -36,9 +36,10 @@ workflow {
     geneSplit.out.set1.concat(geneSplit.out.set2)
         .combine(Channel.from(dims))
         .combine(Channel.from(betas))
-        .map { splitFile, dim, beta ->
+        .map { seed, splitFile, dim, beta ->
             [
                 name: "${splitFile.baseName}.${beta}",
+                seed: seed, // split seed is also the training seed
                 input_file: splitFile,
                 latent_dim: dim,
                 decode_layers: "2048,5120",

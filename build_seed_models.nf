@@ -19,7 +19,7 @@ workflow trainRNA {
         }
         tcga = tcga_grid.map { item ->
             item + [
-                input_file: file("./data/tcga.tumor.hugo.brca.tsv"),// BRCA (TCGA) Only
+                input_file: file("${projectDir}/data/tcga.tumor.hugo.brca.tsv"),// BRCA (TCGA) Only
                 name: "tcga.brca.rna_tumor_${item.seed}", // matches genesplit naming: <base>_<seed>
                 sampling: false
             ]

@@ -29,7 +29,7 @@ for c in seqs:
     probes.extend( cprobes )
 
 # scan a datad data directory for files to be convered
-fileList = glob(os.path.join(dataDir, "*.tsv"))
+fileList = sorted(glob(os.path.join(dataDir, "*.tsv")))
 
 # load file name mappings (from gdc-scan.py)
 file_data = []

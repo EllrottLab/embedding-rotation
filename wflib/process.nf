@@ -36,6 +36,7 @@ process trainVAE {
         $group_arg \
         $seed_arg \
         --save-stats \
+        --save-latent \
         -o ${params_map.name}.${params_map.latent_dim}.model
 
     """

@@ -33,7 +33,7 @@ workflow trainRNA {
         grid = Channel.from(dims.collect { dim -> rna_base + [latent_dim: dim] })
         tcga = grid.map { item ->
             item + [
-                input_file: file("./data/tcga.tumor.hugo.tsv"),// Pan-Cancer (TCGA)
+                input_file: file("${projectDir}/data/tcga.tumor.hugo.tsv"),// Pan-Cancer (TCGA)
                 name: "tcga.rna_tumor",
                 sampling: false
             ]
@@ -47,7 +47,7 @@ workflow trainRPPA {
         Channel.from(dims.collect { dim -> rppa_base + [latent_dim: dim] })
             .map { item ->
                 item + [
-                    input_file: file("./data/rppa.tsv"),
+                    input_file: file("${projectDir}/data/rppa.tsv"),
                     name: "tcga.rppa_tumor",
                     sampling: false
                 ]
@@ -61,7 +61,7 @@ workflow trainHM450 {
         Channel.from(dims.collect { dim -> hm450_base + [latent_dim: dim] })
             .map { item ->
                 item + [
-                    input_file: file("./data/tcga_HM450.hdf5"),
+                    input_file: file("${projectDir}/data/tcga_HM450.hdf5"),
                     group: "hm450",
                     name: "tcga.hm450_tumor",
                     sampling: false

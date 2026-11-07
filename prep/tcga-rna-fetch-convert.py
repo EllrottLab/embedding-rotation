@@ -26,8 +26,6 @@ if not os.path.exists(os.path.join(basedir, "../data/hgnc_complete_set.txt")):
     print("Downloading HGNC complete set...")
     urlretrieve("https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/hgnc_complete_set.txt", os.path.join(basedir, "../data/hgnc_complete_set.txt"))
 
-print(projects)
-
 dfs = {}
 
 for p in tqdm(projects, position=0):

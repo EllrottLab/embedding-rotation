@@ -31,7 +31,7 @@ def get_file(file_id, path):
             failCount += 1
             if failCount >= 10:
                 raise
-            print("Connection Issue %s" % (e))
+            print(f"Connection Issue {e}")
             time.sleep(10)
     if not os.path.exists( os.path.dirname(path) ):
         os.makedirs(os.path.dirname(path))
@@ -71,7 +71,7 @@ def query_gdc(endpoint, params):
                 data = req.json()
                 
                 if 'data' not in data:
-                    print("Bad return %s" % (data))
+                    print(f"Bad return {data}")
                     failCount += 1
                     if failCount >= 10:
                         raise Exception("Too many failures")
@@ -94,7 +94,7 @@ def query_gdc(endpoint, params):
                     logging.warning(json.dumps(params))
                     raise
                 failCount += 1
-                print("Connection Issue %s" % (e))
+                print(f"Connection Issue {e}")
                 time.sleep(10)
 
 # The GDC API requires you to request that nested fields be expanded.
@@ -252,7 +252,6 @@ def scrapeExpression(outdir):
         if not os.path.exists(outPath):
             get_file(row['file_id'], outPath + ".tmp" )
             shutil.move(outPath + ".tmp", outPath)
-        #print(row)
 
 def scrapeRPPA(outdir):
     parameters = { "filters" : {
@@ -294,7 +293,6 @@ def scrapeRPPA(outdir):
         if not os.path.exists(outPath):
             get_file(row['file_id'], outPath + ".tmp" )
             shutil.move(outPath + ".tmp", outPath)
-        #print(row)
 
 def scrapeMethylation(outdir):
     parameters = { "filters" : {
@@ -365,7 +363,6 @@ def scrapeOpenMaf(outdir):
         if not os.path.exists(outPath):
             get_file(row['file_id'], outPath + ".tmp" )
             shutil.move(outPath + ".tmp", outPath)
-        #print(row)
 
 def scrapeControlledMaf(outdir):
     parameters = { "filters" : {
@@ -389,7 +386,6 @@ def scrapeControlledMaf(outdir):
         if not os.path.exists(outPath):
             get_file(row['file_id'], outPath + ".tmp" )
             shutil.move(outPath + ".tmp", outPath)
-        #print(row)
 
 
 

@@ -17,7 +17,7 @@ def get_args():
 args = get_args()
 
 out = {}
-for i in (glob(os.path.join(args.rppa_dir, "*.tsv"))):
+for i in sorted(glob(os.path.join(args.rppa_dir, "*.tsv"))):
     n = os.path.basename(i).replace(".tsv", "")
     d = pd.read_csv(i, sep="\t")
     out[n] = d[ ["peptide_target", "protein_expression"]].set_index("peptide_target")["protein_expression"]
