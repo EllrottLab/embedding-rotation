@@ -35,6 +35,7 @@ def get_args():
     parser.add_argument("--isect-dim", type=int, default=None, help="Use this shared dim for RNA/Meth/RPPA instead of the default (sweep all dims for RNA/Meth/RPPA pairs, closest-to-native for pairs with a fixed-dim modality).")
     parser.add_argument("--no-rotation", action="store_true", help="Baseline: score the unrotated (zero-padded) source directly, recorded as condition 'no_rotation'.")
     parser.add_argument("--ffnn", choices=["anchors", "full_pool"], default=None, help="Baseline: train a direct source->target FFNN per fold instead of Procrustes. Same architecture/optimizer as Figure_4_crossmod_ffnn.py's embedded-space FFNN (5120/1024 hidden, Adam lr=1e-3, 100 epochs). 'anchors' trains on the same --anchors-capped sample used for the Procrustes fit (condition 'ffnn'); 'full_pool' trains on the fold's entire training pool (condition 'ffnn_full_pool').")
+    parser.add_argument("--decoder-dir", type=str, default=None, help="If given and the target has a decoder (rna/meth/rppa), also decode the transform (FFNN prediction or Procrustes rotation) and the true target embedding through the target's VAE decoder, then train/evaluate a second RF classifier in that raw/decoded feature space. Written as a sibling condition '<condition>_decoded'. No-op for no_rotation or BulkFormer/GigaPath targets.")
     return parser.parse_args()
 
 
@@ -63,8 +64,14 @@ def fit_and_apply_ffnn(src, tgt, train_ids, seed):
 
 
 def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
-             tcgaTypes, tissueMap_all, master_cohort, master_folds, condition, output_dir, no_rotation=False, ffnn=None):
+             tcgaTypes, tissueMap_all, master_cohort, master_folds, condition, output_dir,
+             no_rotation=False, ffnn=None, decoder_dir=None):
     print(f"=== {source} (dim {source_dim}) -> {target} (dim {target_dim}), condition={condition} ===")
+
+    decoder = None
+    if decoder_dir is not None and not no_rotation and cc.has_decoder(target):
+        print(f"  loading {target} decoder from {decoder_dir}")
+        decoder = cc.load_decoder(target, target_dim, decoder_dir, device=FFNN_DEVICE, dtype=torch.float32)
     source_table = cc.load_modality_table(source, dim=source_dim, seed=seeds[0], fold=0)
     target_table = cc.load_modality_table(target, dim=target_dim, seed=seeds[0], fold=0)
 
@@ -111,6 +118,7 @@ def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
         return pd.DataFrame(np.pad(t.to_numpy(), ((0, 0), (0, base.shape[1] - t.shape[1]))), index=t.index)
 
     all_results = {}
+    all_results_decoded = {} if decoder is not None else None
     for seed in seeds:
         print(f"  seed {seed}")
         np.random.seed(seed)
@@ -127,6 +135,8 @@ def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
                 train_pool_by_fold[fold_i] = train_pool_by_fold[fold_i].union(curSet[train_pos])
 
         rotated_frames = []
+        decoded_rotated_frames = [] if decoder is not None else None
+        decoded_target_folds = [] if decoder is not None else None
         for fold_i in range(n_splits):
             if no_rotation:
                 rotated_frames.append(source_folds[fold_i])
@@ -141,12 +151,16 @@ def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
             if ffnn:
                 train_ids = anchor_ids if ffnn == "anchors" else pool
                 print(f"    fold {fold_i}: training FFNN on {len(train_ids)} {ffnn} samples")
-                rotated_frames.append(fit_and_apply_ffnn(src, tgt, train_ids, seed=seed * 1000 + fold_i))
-                continue
+                transferred = fit_and_apply_ffnn(src, tgt, train_ids, seed=seed * 1000 + fold_i)
+            else:
+                R, k, _ = procrustes_scale(src.loc[anchor_ids].to_numpy(), tgt.loc[anchor_ids].to_numpy())
+                transferred = pd.DataFrame(rotate(src.to_numpy(), R, k), index=src.index)
+            rotated_frames.append(transferred)
 
-            R, k, _ = procrustes_scale(src.loc[anchor_ids].to_numpy(), tgt.loc[anchor_ids].to_numpy())
-            rotated = rotate(src.to_numpy(), R, k)
-            rotated_frames.append(pd.DataFrame(rotated, index=src.index))
+            if decoder is not None:
+                print(f"    fold {fold_i}: decoding transform and native {target} through its VAE decoder")
+                decoded_rotated_frames.append(cc.decode_to_raw(decoder, transferred, device=FFNN_DEVICE, dtype=torch.float32))
+                decoded_target_folds.append(cc.decode_to_raw(decoder, tgt, device=FFNN_DEVICE, dtype=torch.float32))
 
         all_results[str(seed)] = common.train_rfs_calc_ba(
             training_df=target_folds,
@@ -157,20 +171,34 @@ def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
             folds_by_tissue=folds_by_tissue,
             rand_seed=seed)
 
+        if decoder is not None:
+            all_results_decoded[str(seed)] = common.train_rfs_calc_ba(
+                training_df=decoded_target_folds,
+                transfer_frames=decoded_rotated_frames,
+                tissues=tissues,
+                tissueMap=tissueMap_pair,
+                tcgaTypes=tcgaTypes_pair,
+                folds_by_tissue=folds_by_tissue,
+                rand_seed=seed)
+
     os.makedirs(output_dir, exist_ok=True)
-    tag = f"{source}_to_{target}.src{source_dim}.tgt{target_dim}.{condition}"
-    with open(Path(output_dir) / f"{tag}.json", "wt") as handle:
-        json.dump(all_results, handle)
 
-    df = cc.results_to_df(all_results, source=source, target=target,
-                           source_dim=source_dim, target_dim=target_dim,
-                           padded=padded, condition=condition)
+    def write_results(results, condition_name):
+        tag = f"{source}_to_{target}.src{source_dim}.tgt{target_dim}.{condition_name}"
+        with open(Path(output_dir) / f"{tag}.json", "wt") as handle:
+            json.dump(results, handle)
+        df = cc.results_to_df(results, source=source, target=target,
+                               source_dim=source_dim, target_dim=target_dim,
+                               padded=padded, condition=condition_name)
+        # One file per (pair, dims, condition) keeps concurrent SLURM array tasks
+        # from racing on a shared file; combine_crossmod_results.py merges them.
+        parquet_path = Path(output_dir) / f"{tag}.parquet"
+        df.to_parquet(parquet_path, index=False)
+        print(f"  wrote {len(df)} rows -> {parquet_path}")
 
-    # One file per (pair, dims, condition) keeps concurrent SLURM array tasks
-    # from racing on a shared file; combine_crossmod_results.py merges them.
-    parquet_path = Path(output_dir) / f"{tag}.parquet"
-    df.to_parquet(parquet_path, index=False)
-    print(f"  wrote {len(df)} rows -> {parquet_path}")
+    write_results(all_results, condition)
+    if decoder is not None:
+        write_results(all_results_decoded, f"{condition}_decoded")
 
 
 def main():
@@ -187,7 +215,8 @@ def main():
     for source_dim, target_dim in cc.resolve_dim_grid(args.source, args.target, args.isect_dim):
         run_pair(args.source, args.target, source_dim, target_dim, args.seeds,
                   args.anchors, args.n_splits, tcgaTypes, tissueMap_all,
-                  master_cohort, master_folds, condition, args.output_dir, args.no_rotation, args.ffnn)
+                  master_cohort, master_folds, condition, args.output_dir, args.no_rotation, args.ffnn,
+                  args.decoder_dir)
 
 
 if __name__ == "__main__":

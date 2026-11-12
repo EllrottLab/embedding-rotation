@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import torch
+from embkit import get_device
 from embkit.align import procrustes_scale_centered
 
 sys.path.append(os.path.abspath(".."))
@@ -15,6 +17,7 @@ import common
 import crossmod_common as cc
 
 BASEDIR = Path(__file__).parent
+DEVICE = get_device()
 
 
 def get_args():
@@ -27,6 +30,7 @@ def get_args():
     parser.add_argument("-o", "--output-dir", type=str, default="../results/crossmod_matrix", help="Directory for JSON + the shared results parquet.")
     parser.add_argument("--condition", type=str, default="procrustes_centered", help="Recorded in the output table.")
     parser.add_argument("--isect-dim", type=int, default=None, help="Use this shared dim for RNA/Meth/RPPA instead of the default (sweep all dims for RNA/Meth/RPPA pairs, closest-to-native for pairs with a fixed-dim modality).")
+    parser.add_argument("--decoder-dir", type=str, default=None, help="If given and the target has a decoder (rna/meth/rppa), also decode the rotated embedding and the true target embedding through the target's VAE decoder, then train/evaluate a second RF classifier in that raw/decoded feature space. Written as a sibling condition '<condition>_decoded'.")
     return parser.parse_args()
 
 
@@ -35,8 +39,13 @@ def rotate(source_vals, R, k, Xmean, Ymean):
 
 
 def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
-             tcgaTypes, tissueMap_all, master_cohort, master_folds, condition, output_dir):
+             tcgaTypes, tissueMap_all, master_cohort, master_folds, condition, output_dir, decoder_dir=None):
     print(f"=== {source} (dim {source_dim}) -> {target} (dim {target_dim}), condition={condition} ===")
+
+    decoder = None
+    if decoder_dir is not None and cc.has_decoder(target):
+        print(f"  loading {target} decoder from {decoder_dir}")
+        decoder = cc.load_decoder(target, target_dim, decoder_dir, device=DEVICE, dtype=torch.float32)
     source_table = cc.load_modality_table(source, dim=source_dim, seed=seeds[0], fold=0)
     target_table = cc.load_modality_table(target, dim=target_dim, seed=seeds[0], fold=0)
 
@@ -83,6 +92,7 @@ def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
         return pd.DataFrame(np.pad(t.to_numpy(), ((0, 0), (0, base.shape[1] - t.shape[1]))), index=t.index)
 
     all_results = {}
+    all_results_decoded = {} if decoder is not None else None
     for seed in seeds:
         print(f"  seed {seed}")
         np.random.seed(seed)
@@ -99,6 +109,8 @@ def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
                 train_pool_by_fold[fold_i] = train_pool_by_fold[fold_i].union(curSet[train_pos])
 
         rotated_frames = []
+        decoded_rotated_frames = [] if decoder is not None else None
+        decoded_target_folds = [] if decoder is not None else None
         for fold_i in range(n_splits):
             pool = train_pool_by_fold[fold_i]
             k_anchors = min(n_anchors, len(pool))
@@ -110,7 +122,13 @@ def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
             R, k, Xmean, Ymean, _S = procrustes_scale_centered(
                 src.loc[anchor_ids].to_numpy(), tgt.loc[anchor_ids].to_numpy())
             rotated = rotate(src.to_numpy(), R, k, Xmean, Ymean)
-            rotated_frames.append(pd.DataFrame(rotated, index=src.index))
+            transferred = pd.DataFrame(rotated, index=src.index)
+            rotated_frames.append(transferred)
+
+            if decoder is not None:
+                print(f"    fold {fold_i}: decoding rotation and native {target} through its VAE decoder")
+                decoded_rotated_frames.append(cc.decode_to_raw(decoder, transferred, device=DEVICE, dtype=torch.float32))
+                decoded_target_folds.append(cc.decode_to_raw(decoder, tgt, device=DEVICE, dtype=torch.float32))
 
         all_results[str(seed)] = common.train_rfs_calc_ba(
             training_df=target_folds,
@@ -121,20 +139,34 @@ def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
             folds_by_tissue=folds_by_tissue,
             rand_seed=seed)
 
+        if decoder is not None:
+            all_results_decoded[str(seed)] = common.train_rfs_calc_ba(
+                training_df=decoded_target_folds,
+                transfer_frames=decoded_rotated_frames,
+                tissues=tissues,
+                tissueMap=tissueMap_pair,
+                tcgaTypes=tcgaTypes_pair,
+                folds_by_tissue=folds_by_tissue,
+                rand_seed=seed)
+
     os.makedirs(output_dir, exist_ok=True)
-    tag = f"{source}_to_{target}.src{source_dim}.tgt{target_dim}.{condition}"
-    with open(Path(output_dir) / f"{tag}.json", "wt") as handle:
-        json.dump(all_results, handle)
 
-    df = cc.results_to_df(all_results, source=source, target=target,
-                           source_dim=source_dim, target_dim=target_dim,
-                           padded=padded, condition=condition)
+    def write_results(results, condition_name):
+        tag = f"{source}_to_{target}.src{source_dim}.tgt{target_dim}.{condition_name}"
+        with open(Path(output_dir) / f"{tag}.json", "wt") as handle:
+            json.dump(results, handle)
+        df = cc.results_to_df(results, source=source, target=target,
+                               source_dim=source_dim, target_dim=target_dim,
+                               padded=padded, condition=condition_name)
+        # One file per (pair, dims, condition) keeps concurrent SLURM array tasks
+        # from racing on a shared file; combine_crossmod_results.py merges them.
+        parquet_path = Path(output_dir) / f"{tag}.parquet"
+        df.to_parquet(parquet_path, index=False)
+        print(f"  wrote {len(df)} rows -> {parquet_path}")
 
-    # One file per (pair, dims, condition) keeps concurrent SLURM array tasks
-    # from racing on a shared file; combine_crossmod_results.py merges them.
-    parquet_path = Path(output_dir) / f"{tag}.parquet"
-    df.to_parquet(parquet_path, index=False)
-    print(f"  wrote {len(df)} rows -> {parquet_path}")
+    write_results(all_results, condition)
+    if decoder is not None:
+        write_results(all_results_decoded, f"{condition}_decoded")
 
 
 def main():
@@ -147,7 +179,7 @@ def main():
     for source_dim, target_dim in cc.resolve_dim_grid(args.source, args.target, args.isect_dim):
         run_pair(args.source, args.target, source_dim, target_dim, args.seeds,
                   args.anchors, args.n_splits, tcgaTypes, tissueMap_all,
-                  master_cohort, master_folds, args.condition, args.output_dir)
+                  master_cohort, master_folds, args.condition, args.output_dir, args.decoder_dir)
 
 
 if __name__ == "__main__":

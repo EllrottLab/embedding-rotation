@@ -26,6 +26,38 @@ MODALITY_SPECS = {
     "gigapath_attn": {"kind": "gigapath_attn", "dim": 768, "dir": "gigapath_attn"},
 }
 
+DECODABLE_MODALITIES = {"rna", "meth", "rppa"}  # the AE-isect family
+
+
+def has_decoder(name):
+    return name in DECODABLE_MODALITIES
+
+
+def decoder_path(modality, dim, models_dir):
+    """modality.upper() matches the shipped checkpoint names exactly (TCGA-RNA-AE-512.model, etc.)."""
+    return Path(models_dir) / f"TCGA-{modality.upper()}-AE-{dim}.model"
+
+
+def load_decoder(modality, dim, models_dir, device=None, dtype=None):
+    """Loads a modality's pretrained VAE (only the .decoder half is used, for the decode-and-classify
+    comparison in fig57). modality must be one with a decoder (see has_decoder/DECODABLE_MODALITIES)."""
+    import embkit.models.vae.vae  # noqa: F401 -- registers BaseVAE with embkit.factory's CLASS_REGISTRY
+    from embkit import factory
+    model = factory.load(str(decoder_path(modality, dim, models_dir)), device=device, dtype=dtype)
+    model.eval()
+    return model
+
+
+def decode_to_raw(model, df, device=None, dtype=None):
+    """Runs a modality's embedding table through its VAE decoder, returning a raw-feature-space
+    DataFrame with the same row index (and the decoder's own feature names as columns, if available)."""
+    import torch
+    from embkit import dataframe_tensor, tensor_dataframe
+    with torch.no_grad():
+        raw = model.decoder(dataframe_tensor(df, device=device, dtype=dtype))
+    columns = getattr(model, "features", None)
+    return tensor_dataframe(raw, index=df.index, columns=columns)
+
 
 def is_fixed_dim(name):
     return MODALITY_SPECS[name]["kind"] != "vae_isect"
