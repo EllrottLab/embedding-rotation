@@ -111,7 +111,7 @@ def get_plot_options():
         "halfwidth_ext": 2.75,
         "thirdwidth": 2.0,
         "thirdwidth_gap": 1/3,
-        "ylabel_margin": 0.5}
+        "ylabel_margin": 0.4}
 
 
 def set_ylabel_margin(ax, plot_width_in, margin_in=None, side="left"):

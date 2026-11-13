@@ -192,7 +192,9 @@ def report_lcu_stats(
             target_emb_ceiling = benchmark_ba_nodecode.get(str(best_dim)) if benchmark_ba_nodecode else None
             estimate_rows.append([f"{source_label} no decode BA", fmt_num(top_emb_vals.mean()), fmt_num(top_emb_vals.sem())])
             if target_emb_ceiling is not None:
-                estimate_rows.append([f"{target_label} embedded ceiling BA", fmt_num(target_emb_ceiling), "-"])
+                target_emb_seed_vals = list(seed_benchmark_ba_nodecode[str(best_dim)].values())
+                target_emb_ceiling_se = np.std(target_emb_seed_vals, ddof=1) / np.sqrt(len(target_emb_seed_vals))
+                estimate_rows.append([f"{target_label} embedded ceiling BA", fmt_num(target_emb_ceiling), fmt_num(target_emb_ceiling_se)])
             test_rows.append(paired_test("nodecode_vs_full", f"{source_label} no decode - {source_label} full transform", emb_pair_df["ba_nodecode"], emb_pair_df["ba"], best_dim))
 
             target_native_emb = seed_values(seed_benchmark_ba, top_emb_vals.index)

@@ -118,13 +118,16 @@ def plot_betascan(
     ax4 = ax3.twinx()
     ax1.grid(axis="y", color="lightgrey", alpha=0.5, zorder=1)
     trans_ba = blended_transform_factory(ax1.transData, ax2.transData)
-    ax2.set_ylim(0.39, 0.80)
-    ax1.set_ylim(-0.01, 0.24)
+    ba_ylim = (0.39, 0.81)  # 0.01 padding on both ends so the 0.40/0.80 tick labels stay within the panel
+    ax2.set_ylim(*ba_ylim)
+    ba_bottom_frac = (0.40 - ba_ylim[0]) / (ba_ylim[1] - ba_ylim[0])  # Height of BA's 0.40 line above the panel's bottom edge
+    ax1.set_ylim((ba_ylim[0] - 0.40) * 0.30 / 0.40, (ba_ylim[1] - 0.40) * 0.30 / 0.40)  # ax1's 0.00/0.30 lines up with BA's 0.40/0.80
     trans_active = blended_transform_factory(ax3.transData, ax4.transData)
-    recon_ylim = (-0.01, 0.29)  # ax3's fixed range, set below; referenced here so ax4's 0 line lines up with it
-    recon_zero_frac = -recon_ylim[0] / (recon_ylim[1] - recon_ylim[0])
     active_values = means["units_active"]
     active_top = active_values.max() + (active_values.max() - active_values.min()) * 0.05
+    recon_top = 0.30 * active_top / 1.0
+    recon_ylim = (-recon_top * ba_bottom_frac / (1 - ba_bottom_frac), recon_top)  # ax3's fixed range, set below; its 0.00/0.30 lines up with Active Units' 0.00/1.00, 0.00 padded to match ax1
+    recon_zero_frac = -recon_ylim[0] / (recon_ylim[1] - recon_ylim[0])
     active_bottom = recon_zero_frac * active_top / (recon_zero_frac - 1)
     ax4.set_ylim(active_bottom, active_top)
     
@@ -188,6 +191,7 @@ def plot_betascan(
 
     ax3.set_ylabel("Reconstruction Error (RMSD)", size=plt.rcParams["xtick.labelsize"])
     ax3.set_ylim(*recon_ylim)
+    ax3.yaxis.set_major_locator(MultipleLocator(0.05))
     ax4.set_ylabel("Proportion of Active Units", color=color_c, size=plt.rcParams["xtick.labelsize"])
     ax3.yaxis.set_major_formatter(FormatStrFormatter("%.2f"))
     ax4.yaxis.set_major_formatter(FormatStrFormatter("%.2f"))
