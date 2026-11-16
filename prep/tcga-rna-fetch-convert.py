@@ -56,10 +56,13 @@ hugoDF = hugoDF.drop(columns=hugoDF.columns[ hugoDF.columns.map( lambda x: x.sta
 
 hugoDF.round(5).to_csv(os.path.join(basedir, "../data/tcga.tumor.hugo.tsv"), sep="\t")
 
-tcgaTypes = pd.read_csv(os.path.join(basedir, "../data/gdan_labels.tsv"), sep="\t", index_col=0, header=None, names=["type"])["type"]
-brcaPatients = tcgaTypes[ tcgaTypes.str.startswith("BRCA") ].index
-brcaDF = hugoDF[ hugoDF.index.map(lambda x: x[:12]).isin(brcaPatients) ]
-brcaDF.round(5).to_csv(os.path.join(basedir, "../data/tcga.tumor.hugo.brca.tsv"), sep="\t")
+try:
+    tcgaTypes = pd.read_csv(os.path.join(basedir, "../data/gdan_labels.tsv"), sep="\t", index_col=0, header=None, names=["type"])["type"]
+    brcaPatients = tcgaTypes[ tcgaTypes.str.startswith("BRCA") ].index
+    brcaDF = hugoDF[ hugoDF.index.map(lambda x: x[:12]).isin(brcaPatients) ]
+    brcaDF.round(5).to_csv(os.path.join(basedir, "../data/tcga.tumor.hugo.brca.tsv"), sep="\t")
+except FileNotFoundError:
+    print("data/gdan_labels.tsv not available, did you complete the GDC download? Skipping tcga.tumor.hugo.brca.tsv...")
 
 q = G.V(projects[0]).out("cases").out("samples").as_("sample")
 #q = q.has(gripql.eq("$.gdc_attributes.sample_type", "Primary Tumor"))
