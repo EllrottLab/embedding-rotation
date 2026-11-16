@@ -9,8 +9,8 @@ import pandas as pd
 
 def get_args():
     parser = argparse.ArgumentParser(description="Build the TCGA RPPA matrix (samples x peptide targets) from per-file GDC RPPA TSVs. -h for help.")
-    parser.add_argument("-r", "--rppa_dir", type=str, default="../../data-orig/rppa", help="Directory of per-file RPPA TSVs (Default: ../../data-orig/rppa).")
-    parser.add_argument("-f", "--files_json", type=str, default="../../data-orig/files.json", help="GDC files JSON (one record per line) mapping file IDs to sample IDs (Default: ../../data-orig/files.json).")
+    parser.add_argument("-r", "--rppa_dir", type=str, default="../data/raw/rppa", help="Directory of per-file RPPA TSVs (Default: ../data/raw/rppa).")
+    parser.add_argument("-f", "--files_json", type=str, default="../data/raw/files.json", help="GDC files JSON (one record per line) mapping file IDs to sample IDs (Default: ../data/raw/files.json).")
     parser.add_argument("-o", "--output", type=str, default="../data/rppa.tsv", help="Output TSV path (Default: ../data/rppa.tsv).")
     return parser.parse_args()
 
