@@ -1,5 +1,7 @@
+params.max_forks = 1 // Trainings run at once per pipeline (Ex: --max_forks 3); size by GPU memory per model
+
 process trainVAE {
-    maxForks 1 // Only one instance of this process runs at a time
+    maxForks params.max_forks
     storeDir "${params.outdir}"
     
     input:
