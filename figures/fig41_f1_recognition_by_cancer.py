@@ -216,8 +216,8 @@ def create_figure_41(
             axes_delta.append(ax_delta)
 
         series_handles = [
-            Line2D([0], [0], color=color_proj, marker="D", markersize=5, linewidth=1.5, label=f"Rotation (Mean ΔBA, n={proj_anchors})"),
-            Line2D([0], [0], color=color_nn, marker="^", markersize=5, linewidth=1.5, label=f"FFNN (Mean ΔBA, n={nn_anchors})"),
+            Line2D([0], [0], color=color_proj, marker="D", markersize=5, linewidth=1.5, label=f"Rotation (Input, Mean ΔBA, n={proj_anchors})"),
+            Line2D([0], [0], color=color_nn, marker="^", markersize=5, linewidth=1.5, label=f"FFNN (Input, Mean ΔBA, n={nn_anchors})"),
             Line2D([0], [0], color="black", linestyle="--", linewidth=1.5, label="Native Baseline (Δ = 0)")]
 
         fig.legend(handles=series_handles, bbox_to_anchor=(left + width / 2, -0.15), loc="upper center",

@@ -199,24 +199,24 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
         reported_row[f"crossover_{metric}"] = crossing[1] if crossing is not None else np.nan
         reported_rows.append(reported_row)
 
-        ax.plot(anchors, rot_mean.loc[anchors], color=color_rot, linewidth=1.5, zorder=5, label=f"Rotation (Mean {metric_label})")
+        ax.plot(anchors, rot_mean.loc[anchors], color=color_rot, linewidth=1.5, zorder=5, label="Rotation (Input)")
         ax.fill_between(anchors, (rot_mean - rot_se).loc[anchors], (rot_mean + rot_se).loc[anchors], color=color_rot, alpha=0.2, edgecolor="none", zorder=3)
 
         if nn_by_anchors:
-            ax.plot(anchors, nn_mean.loc[anchors], color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN (Mean {metric_label})")
+            ax.plot(anchors, nn_mean.loc[anchors], color=color_nn, linewidth=1.5, zorder=5, label="FFNN (Input)")
             ax.fill_between(anchors, (nn_mean - nn_se).loc[anchors], (nn_mean + nn_se).loc[anchors], color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
         else:
-            ax.axhline(y=nn_mean, color=color_nn, linewidth=1.5, zorder=5, label=f"FFNN (Mean {metric_label})")
+            ax.axhline(y=nn_mean, color=color_nn, linewidth=1.5, zorder=5, label="FFNN (Input)")
             ax.axhspan(nn_mean - nn_se, nn_mean + nn_se, color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
 
-        ax.plot(anchors, rot_nd_mean.loc[anchors], color=color_rot, linewidth=1.5, linestyle=":", zorder=5, label=f"Rotation, No Decode (Mean {metric_label})")
+        ax.plot(anchors, rot_nd_mean.loc[anchors], color=color_rot, linewidth=1.5, linestyle=":", zorder=5, label="Rotation (Embedding)")
         ax.fill_between(anchors, (rot_nd_mean - rot_nd_se).loc[anchors], (rot_nd_mean + rot_nd_se).loc[anchors], color=color_rot, alpha=0.2, edgecolor="none", zorder=3)
 
         if nn_by_anchors:
-            ax.plot(anchors, nn_nd_mean.loc[anchors], color=color_nn, linewidth=1.5, linestyle=":", zorder=5, label=f"FFNN, No Decode (Mean {metric_label})")
+            ax.plot(anchors, nn_nd_mean.loc[anchors], color=color_nn, linewidth=1.5, linestyle=":", zorder=5, label="FFNN (Embedding)")
             ax.fill_between(anchors, (nn_nd_mean - nn_nd_se).loc[anchors], (nn_nd_mean + nn_nd_se).loc[anchors], color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
         else:
-            ax.axhline(y=nn_nd_mean, color=color_nn, linewidth=1.5, linestyle=":", zorder=5, label=f"FFNN, No Decode (Mean {metric_label})")
+            ax.axhline(y=nn_nd_mean, color=color_nn, linewidth=1.5, linestyle=":", zorder=5, label="FFNN (Embedding)")
             ax.axhspan(nn_nd_mean - nn_nd_se, nn_nd_mean + nn_nd_se, color=color_nn, alpha=0.2, edgecolor="none", zorder=3)
 
         if floor_val is not None:

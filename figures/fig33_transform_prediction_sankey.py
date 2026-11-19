@@ -201,7 +201,7 @@ def create_figure_33(df, outfile=None, transformation: str = "meta_to_tcga", sav
     canvas_width = SANKEY_CORE_PX + margin["l"] + margin["r"]
     canvas_height = SANKEY_CORE_PX + margin["t"] + margin["b"]
     source_cohort = "TCGA" if transformation == "tcga_to_meta" else "Metabric"
-    stage_labels = ["Aligned", "Full Transform", f"{source_cohort}"]
+    stage_labels = ["Aligned", "Decoded", f"{source_cohort}"]
     df = df[["nodecode", "decoded", "true"]]
 
     if savestats:

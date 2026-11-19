@@ -294,7 +294,7 @@ def create_figure_23(
         ax2.yaxis.set_major_locator(MaxNLocator(prune="upper"))
 
         series_handles = [
-            Line2D([0], [0], color=color_b, marker="D", markersize=5, linewidth=1.5, label="Transform (Mean ΔBA)"),
+            Line2D([0], [0], color=color_b, marker="D", markersize=5, linewidth=1.5, label="Input-Space Transform (Mean ΔBA)"),
             Line2D([0], [0], color=color_c, marker="^", markersize=5, linewidth=1.5, label="Reconstruction (Mean ΔBA)"),
             Line2D([0], [0], color=color_a, marker="o", markersize=5, linewidth=1.5, label="Mean RMSD"),
             Line2D([0], [0], color="black", linestyle="--", linewidth=1.5, label="Native Baseline (Δ = 0)"),

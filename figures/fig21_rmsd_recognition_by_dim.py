@@ -150,7 +150,7 @@ def create_figure_21(combined,
 
     if nodecode:
         ax1.set_ylabel("Alignment Error (RMSD)", color=color_a)
-        ax1.set_title(title if title is not None else "No Decode Transform")
+        ax1.set_title(title if title is not None else "Embedding-Space Transform")
         if outfile is not None:
             if not outfile.endswith(".svg"):
                 outfile += ".svg"
@@ -158,7 +158,7 @@ def create_figure_21(combined,
 
     else:
         ax1.set_ylabel("Transform Error (RMSD)", color=color_a)
-        ax1.set_title(title if title is not None else "Full Transform")
+        ax1.set_title(title if title is not None else "Input-Space Transform")
         ax1.plot(dims, floor_by_dim.loc[dims, "mean"], color=color_a, linewidth=1.5, linestyle="--", alpha=0.8,
                  marker="o", markersize=4, markerfacecolor="white", markeredgecolor=color_a, zorder=2, label="Reconstruction Error (Mean RMSD)")
         ax1.scatter(dims, floor_by_dim.loc[dims, "mean"], facecolors="white", edgecolors=color_a, s=16, marker="o", zorder=2.5)
