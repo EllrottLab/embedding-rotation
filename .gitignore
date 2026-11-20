@@ -10,3 +10,10 @@ results/
 *err.log
 *.svg
 .vscode/
+data/
+embeddings/
+benchmarking_stats/
+logs/
+figures/logs/
+.RData
+.Rhistory

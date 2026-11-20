@@ -1,0 +1,12 @@
+name: embedding-rotation
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.10
+  - nextflow=25.10.4
+  - cairo
+  - git
+  - pip
+  - pip:
+      - -r requirements.txt
