@@ -1,257 +1,199 @@
 
 
+<h1 align="center">Embedding Rotation</h1>
+<h3 align="center">Alignment of embedding spaces using linear transformation to enable multi-modal cancer data projection</h3>
 
-# Setup
+# Table of Contents
+- [Introduction](#introduction)
+- [Preprint](#preprint)
+- [Install](#install)
+- [Data Availability & Setup](#data-availability--setup)
+  - [GDC](#gdc)
+  - [BMEG](#bmeg)
+  - [Sample Intersection](#sample-intersection)
+  - [cBioPortal](#cbioportal)
+- [Model Availability](#model-availability)
+  - Download (**Currently Unavailable**)
+  - [Building Models](#building-models)
+- [Experiment Table](#experiment-table)
+- [License](#license)
+- [Maintainers](#maintainers)
 
-## Install embedding kit
-```
-pip install embkit
-```
 ---
-
-# Data Prep
-
-## Download TCGA RNASeq
-
-Go to https://bmeg.io and obtain a credentials file (under the Analyze -> Access menu)
-
-You'll get an example command command line that looks something like:
-
+# Introduction
+...
+## Preprint
+Visit BioRxiv for the preprint of this work (open access):
+# Install
+## Install Python Dependencies
+The [environment.yml](environment.yml) creates the `embedding-rotation` conda/mamba env with Python 3.10 and Nextflow, then installs [Embedding Kit v.0.5.](https://github.com/embedding-kit/embedding-kit/tree/v0.5) and the pinned Python packages in [requirements.txt](requirements.txt):
 ```bash
-echo '{"OauthEmail":"myemail@gmail.com","OauthAccessToken":"some_long_code","OauthExpires":1775794969} ' > bmeg_credentials.json
+mamba env create -f environment.yml   
+mamba activate embedding-rotation
+```
+> **Note:** `torch==2.11.0` installs the default CUDA 13.0 build. If your GPU driver doesn't support CUDA 13.0, install the matching [PyTorch build](https://pytorch.org/get-started/previous-versions/) after creating the env.
+
+## Install R Dependencies (MBatch)
+Required only for the [MBatch EBN+](https://github.com/MD-Anderson-Bioinformatics/BatchEffectsPackage/tree/2024-05-29-1000) baseline ([`tcga_to_meta_mbatch.py`](scripts/tcga_to_meta_mbatch.py)). Note this installs into the personal R library, not the conda/mamba env.
+```
+module load R/4.4.2
+Rscript requirements.R
 ```
 
-Run the RNA seq data fetching script:
+# Data Availability & Setup
+
+The steps below gather, process, and load all of the data used in [embedding-rotation.](https://github.com/EllrottLab/embedding-rotation) Run all commands from the repo root unless otherwise specified. All TCGA modalities (RNA, RPPA, HM450) are primary tumor samples only, one sample per patient. Script links point at the [main](https://github.com/EllrottLab/embedding-rotation/tree/main) branch. Data appears to be provided via GitLFS, however, this is currently unavailable. This may replace the fetching instructions below, but is not yet available.  
+
+> **Note:** The BMEG and GDC servers occasionally drop long-running connections. [`gdc-scan.py`](prep/gdc-scan.py) retries a dropped request up to 10 times in a row before exiting. Check that downloads have completed successfully and that dataset sizes are as expected before continuing. 
+
+## [GDC](https://gdc.cancer.gov/developers/gdc-application-programming-interface-api)
+
+TCGA RPPA, HM450 methylation (beta values), and file metadata are pulled from the [GDC API](https://gdc.cancer.gov/developers/gdc-application-programming-interface-api). Each fetch is filtered to TCGA primary tumor files, and the file metadata maps GDC file IDs to TCGA sample barcodes for both the RPPA and methylation builds. Raw downloads are kept in `data/raw/` (git-ignored).
+
+### HM450 Probe Manifest
+The GDC reference file [`HM450.hg38.manifest.gencode.v36.tsv.gz`](https://api.gdc.cancer.gov/v0/data/021a2330-951d-474f-af24-1acd77e7664f):
+
+(md5 `e163fc110043abb5a7ef623816383bb9`)
+```bash
+mkdir -p data/raw
+curl -sSf -o data/raw/HM450.hg38.manifest.gencode.v36.tsv.gz \
+    https://api.gdc.cancer.gov/v0/data/021a2330-951d-474f-af24-1acd77e7664f
+md5sum data/raw/HM450.hg38.manifest.gencode.v36.tsv.gz   
+# expect e163fc110043abb5a7ef623816383bb9
+```
+
+### RPPA and Methylation Fetch
+```bash
+./prep/gdc-scan.py files data/raw/files.json
+./prep/gdc-scan.py rppa data/raw/rppa
+./prep/gdc-scan.py methylation data/raw/hm450
+```
+
+### RPPA and Methylation Prep
+```bash
+./prep/rppa_prep.py -r data/raw/rppa -f data/raw/files.json -o data/rppa.tsv
+./prep/load_methylation.py data/raw/HM450.hg38.manifest.gencode.v36.tsv.gz data/raw/files.json data/raw/hm450 data/tcga_HM450.hdf5
+```
+
+### Cancer-Type Labels
+`gdan_labels.tsv` is downloaded manually from the [CCG-TMP-2022 publication page](https://gdc.cancer.gov/about-data/publications/CCG-TMP-2022) using the [GDC Data Transfer Tool](https://gdc.cancer.gov/access-data/gdc-data-transfer-tool). The file has 2 tab-separated columns and no header: 
+- A 12-character TCGA patient barcode 
+- A `<TISSUE>_<subtype>` label (e.g. `TCGA-RZ-AB0B	UVM_1`). 
+
+BRCA subtypes map as:
+-  `BRCA_1` = LumA, 
+- `BRCA_2` = LumB, 
+- `BRCA_3` = Basal, 
+- `BRCA_4` = Her2 
+- `BRCA_5`/Normal: **`EXCLUDED`**
+
+**Expected output** (`data/`): `rppa.tsv`, `tcga_HM450.hdf5`, `gdan_labels.tsv`
+
+## [BMEG](https://bmeg.io)
+Prior to pulling data from BMEG, ensure that the GDC setup steps are completed first. Files downloaded from GDC aid in subsetting TCGA to its BRCA subset. 
+
+TCGA RNA-seq is pulled from [BMEG](https://bmeg.io), which requires a credentials file available for request from the [BMEG Access Menu](https://bmeg.io/analyze/access). You'll receive a command resembling the following:
+```bash
+echo '{"OauthEmail":"myemail@gmail.com","OauthAccessToken":"some_long_code","OauthExpires":another_code} ' > bmeg_credentials.json
+```
+
+TCGA RNA-seq can be fetched & converted with:
 ```bash
 ./prep/tcga-rna-fetch-convert.py
 ```
----
 
-# Figure 1: Model and experiment outline
-## Panel 1: VAE model alignment example
-(no code associated with this, will probably be hand drawn)
+The script also writes the TCGA BRCA RNA-seq subset (`tcga.tumor.hugo.brca.tsv`) using the BRCA labels in `gdan_labels.tsv`. Ensure `gdan_labels.tsv` is downloaded first (see [GDC](#gdc)).
 
----
+**Expected output** (`data/`): `tcga.tumor.hugo.tsv`, `tcga.tumor.ensembl.tsv`, `tcga.normal.hugo.tsv`, `hgnc_complete_set.txt`, `tcga.tumor.hugo.brca.tsv`
 
-# Figures 2: Performance analysis : PanCancer Gene imputation
-### Gene split models
-The gene split and betascan models are used for Figure 2. To generate them:
+## Sample Intersection
+Once TCGA RNA, RPPA, and HM450 are built (see [GDC](#gdc) and [BMEG](#bmeg)), [`build_tcga_isect_index.py`](scripts/build_tcga_isect_index.py) caches the TCGA RNA ∩ RPPA ∩ HM450 sample IDs used by [`generate_embeddings.py`](scripts/generate_embeddings.py) `-i`. It loads all three full modalities (~96G memory, see [`run_embeddings.sh`](run_embeddings.sh)) and, like all `scripts/` files, runs from `scripts/`:
 ```bash
-nextflow build_gene_split_models.nf --outdir  models/genesplit/
-nextflow build_betascan_models.nf --outdir models/betascan/ --genesplit_dir data/genesplit/
+cd scripts && ./build_tcga_isect_index.py
 ```
 
-Generate performance statistics (for decode and nodecode) by running
-- [`Figure_1_pancan_performance.py`](scripts/Figure_1_pancan_performance.py)
-- [`genesplit_alignment_learning_curve.py`](scripts/genesplit_alignment_learning_curve.py)
-- [`prepare_betascan_data.py`](scripts/prepare_betascan_data.py)
+**Expected output** (`data/`): `tcga_isect_ids.txt`
 
-as shown below. Note this may take some time.
-```bash
-./scripts/Figure_1_pancan_performance.py \
-    -d 64 128 256 512 768 1024 1280 \ # dims (default)
-    -m ../models/genesplit \ # models dir (default)
-    -s 42 123 456 789 101112 \ # seeds (default)
-    -a 400 \ # anchors (default: 400)
-    -o ../results/gene_split \ # output directory (default)
-    --nodecode # Recommended: Also evaluate without decoding
-```
+
+## cBioPortal
+METABRIC is pulled from its [cBioPortal study](https://www.cbioportal.org/study/summary?id=brca_metabric). The script downloads the full study, which provides the clinical PAM50 subtypes and the Illumina microarray expression matrix. [`metabric_fix_rna.py`](prep/metabric_fix_rna.py) then converts the expression matrix to samples × probes and drops the 16 samples with missing values (1980 → 1964):
 
 ```bash
-./scripts/genesplit_alignment_learning_curve.py \
-    -d 64 128 256 512 768 1024 1280 \ # dims (default)
-    -m ../models/genesplit \ # models dir (default)
-    -se 42 123 456 789 101112 \ # seeds (default)
-    -rp 30 \ # anchor sampling repeats (default)
-    -rg range(10,100,5) + range(100,950,50) \ # anchor counts to evaluate (default)
-    -sr False \ # save rotation in JSON (default)
-    -o ../results/gene_split/tcga_genesplit_alignment_learning_curve.json # outfile (default)
+bash prep/metabric_download.sh
+tar -xzf data/brca_metabric.tar.gz -C data/
+./prep/metabric_fix_rna.py data/brca_metabric/data_mrna_illumina_microarray.txt data/metabric.hugo.tsv
 ```
+
+**Expected output** (`data/`): `brca_metabric.tar.gz`, `brca_metabric/`, `metabric.hugo.tsv`
+
+# Model Availability
+All constructed models are available for download at [LINK]() (In Progress). Models can also be built using their respective model_builder Nextflow script. Refer to [Building Models](#building-models) for instructions.
+
+### Model Names
+Format: `<Source>-[Subset]-<Modality>-<AE|VAE>-<Latent Dim>-[Seed]-[Variable]`, e.g. `TCGA-RNA-AE-512`.
+
+| Model | Experiment | Count | Model Builder |
+|-|-|-|-|
+| `TCGA-RNA-AE-<dim>` | Cross-modality | 7 | [build_models_tcga_pancancer.nf](build_models_tcga_pancancer.nf) |
+| `TCGA-RPPA-AE-<dim>` | Cross-modality | 7 | [build_models.nf](build_models.nf) |
+| `TCGA-METH-AE-<dim>` | Cross-modality | 7 | [build_models.nf](build_models.nf) |
+| `TCGA-BRCA-RNA-AE-<dim>` | Cross-cohort | 7 | [build_models.nf](build_models.nf) |
+| `META-RNA-AE-<dim>` | Cross-cohort | 7 | [build_models.nf](build_models.nf) |
+| `TCGA-BRCA-RNA-AE-<dim>-<seed>` | Seed rotation | 35 | [build_seed_models.nf](build_seed_models.nf) |
+| `TCGA-SET<A\|B>-RNA-AE-<dim>-<seed>` | Gene split | 70 | [build_gene_split_models.nf](build_gene_split_models.nf) |
+| `TCGA-SET<A\|B>-RNA-VAE-512-<seed>-B<β>` | Betascan | 80 | [build_betascan_models.nf](build_betascan_models.nf) |
+| `TCGA-SET<A\|B>-RNA-AE-512-<seed>-O<pct>` | Imputation | 250 | [build_impute_models.nf](build_impute_models.nf) |
+
+`META` = METABRIC, `METH` = HM450 methylation, `SET<A|B>` = gene-split half, `B<β>` = KL weight, `O<pct>` = gene overlap %.
+
+## Building Models
+Each Nextflow builder above can be run on its own. Intermediate information is saved, and completed models are skipped, so interrupted builds can be rerun safely. From the repo root, with the `embedding-rotation` env active:
 
 ```bash
-./scripts/prepare_betascan_data.py \
-    -s 42 123 456 789 101112 \ # seeds (default)
-    -b 0 1e-6 1e-5 1e-4 1e-3 1e-2 1e-1 1 \ # betas (default)
-    -d 512 \ # dim (default, must match nf)
-    -m ../models/betascan \ # models dir (default)
-    -g ../models/genesplit \ # gene split data dir (default)
-    -a 400 \ # anchors (default: 400)
-    -o ../results/beta_scan # output directory (default)
+nextflow run build_models.nf --outdir models/allmodels/ # RNA, RPPA, HM450
+nextflow run build_models_tcga_pancancer.nf --outdir models/allmodels/
+nextflow run build_seed_models.nf --outdir models/seed_models/
+nextflow run build_gene_split_models.nf --outdir models/genesplit/
+nextflow run build_betascan_models.nf --outdir models/betascan/
+nextflow run build_impute_models.nf --outdir models/imputation/
 ```
+> **Note:**  the builder scripts may need revision so as not to exceed available computational resources, particularly HM450 (`build_models.nf`), which requires ~30 GB of GPU memory and ~5-6.5 h per latent dim. By default, each builder trains one model at a time. This can be changed with `--max_forks <n>` (or `MAX_FORKS=<n>` with `build_all_models.sh`). Please review these settings prior to building models.
 
-## Panel 1: RMSD & subtype recognition (pan cancer) vs dimensions of VAE
-
-The necessary RMSD .tsv(s) and BA .json(s) are generated using [`Figure_1_pancan_performance.py`](scripts/Figure_1_pancan_performance.py). To create this figure, run cells in section 2.1 of [`benchmarking_figures.ipynb`](figures/benchmarking_figures.ipynb) or, identically:
-
-#### Regular (Raw vs Embedded, Rotated, Decoded):
-```bash
-./figures/fig21_rmsd_recognition_by_dim.py \
-    -d 64 128 256 512 768 1024 1280 \ # dims (default)
-    -j ../results/gene_split/tcga_genesplit.{d}.json \ # json (default)
-    -t ../results/gene_split/tcga_genesplit_rmsd.{d}.tsv \ #tsv (default)
-    -o ../figures/fig21_rmsd_recognition_by_dim.svg \ # output (default)
-    --savestats \ # Optional: save summary stats
-```
-#### Nodecode (Embedded vs Embedded, Rotated):
-```bash
-./figures/fig21_rmsd_recognition_by_dim.py \
-    -d 64 128 256 512 768 1024 1280 \ # dims (default)
-    -j ../results/gene_split/tcga_genesplit_nodecode.{d}.json \ # json (nodecode variant; not the default path, pass explicitly)
-    -t ../results/gene_split/tcga_genesplit_rmsd.{d}.tsv \ #tsv (default)
-    -o ../figures/fig21_rmsd_recognition_by_dim_nodecode.svg \ # output (default)
-    --nodecode \ # NO DECODE JSON PASSED
-    --savestats \ # Optional: save summary stats
-
-```
-
-## Panel 2: Accuracy vs # of anchors (samples) used for rotational alignment
-
-The necessary .json is generated using [`genesplit_alignment_learning_curve.py`](scripts/genesplit_alignment_learning_curve.py). To create this figure, run cells in section 2.2 of [`benchmarking_figures.ipynb`](figures/benchmarking_figures.ipynb) or, identically:
-
-```bash
-./figures/fig22_accuracy_by_anchor.py \
-    -j ../results/gene_split/tcga_genesplit_alignment_learning_curve.json \ # json (default)
-    -o ../figures/fig22_accuracy_by_anchor.svg \ # output path (default)
-    -d 512 \ # dim to highlight; all other dims drawn at lower alpha (default: None, no highlight)
-    -y 0.375 0.75 \ # y-axis limits, low high (default)
-    --savestats \ # Optional: save summary stats
-```
-## Panel 3: Demonstrate per cancer RMSD and molecular subtype recognition (using best dimension from previous panel)
-
-The necessary result files (RMSD TSVs, transfer/set1comp/nodecode JSONs) are generated using [`Figure_1_pancan_performance.py`](scripts/Figure_1_pancan_performance.py).  This figure also requires Table S4 (CSV format) at `../data/S4.csv`, reference Table S4 in [***Classification of non-TCGA cancer samples to TCGA molecular subtypes using compact feature sets***](https://doi.org/10.1016/j.ccell.2024.12.002). The script should automatically fetch this file. If this fails, run the following bash command to download directly:
-```bash
-wget -O ./data/S4.xlsx https://ars.els-cdn.com/content/image/1-s2.0-S153561082400477X-mmc5.xlsx
-```
-
-To create this figure, run cells in section 2.3 of [`benchmarking_figures.ipynb`](figures/benchmarking_figures.ipynb) or, identically:
-
-```bash
-./figures/fig23_rmsd_recognition_by_cancer.py \
-    -d 64 128 256 512 768 1024 1280 \ # dims (default)
-    -r ../results/gene_split/ \ # results dir containing json and tsv files (default)
-    -o ../figures/fig23_rmsd_recognition_by_cancer.svg \ # output (default)
-    -m f1 \ # metric (default: f1; choices: f1, recall)
-    -s ../data/S4.csv \ #Table S4 CSV path (default)
-    --savestats \ # Optional: save summary stats
-```
-
-## Panel 4: Per-gene reconstruction difference across model dimensions
-
-The necessary gene reconstruction TSVs are generated using [`Figure_1_pancan_performance.py`](scripts/Figure_1_pancan_performance.py). To create this figure, run cells in section 2.4 of [`benchmarking_figures.ipynb`](figures/benchmarking_figures.ipynb) or, identically:
-
-
-```bash
-./figures/fig24_reconstruction_performance.py \
-    -d 64 128 256 512 768 1024 1280 \ # dims (default)
-    -t ../results/gene_split/tcga_genesplit_gene_reconstruction.{d}.tsv \ # tsv template (default)
-    -o ../figures/fig24_reconstruction_performance.svg \ # output (default)
-```
-
-## Panel 5: Beta scan — subtype recognition and RMSD vs β (beta-VAE regularization)
-
-The necessary result files (nodecode JSON/RMSD TSVs per β) are generated using [`prepare_betascan_data.py`](scripts/prepare_betascan_data.py) (see command above). To create this figure, run cells in section 2.5 of [`benchmarking_figures.ipynb`](figures/benchmarking_figures.ipynb) or, identically:
-
-```bash
-./figures/fig_betascan.py \
-    -r ../results/beta_scan \ # results dir (default)
-    -m ../models/betascan/gene_split_42.set1.{beta}.{dim}.model.latent_mu.tsv \ # latent mu tsv template (default)
-    -o ../figures/fig_betascan.svg \ # output (matches notebook's save location; script's own default if -o is omitted is <results-dir>/fig_betascan.svg)
-```
+[`build_all_models.sh`](build_all_models.sh) combines these builders, running in turn, into a single script. However, we recommend submitting each builder as its own job. Running all six in sequence is time intensive, and models differ widely in their compute needs.
 
 ---
+# Experiment Table
 
-# Figure 3: Cross cohort transformation
+All experiments beyond the initial setup and model building, above, can be completed via [run_pipeline.sh](run_pipeline.sh) or via [Makefile](Makefile). Note that running individual scripts from the table below with unique configurations may alter seed consumption and produce different results than those reported. Many scripts listed below possess default arguments that differ from the reported configurations. See run_pipeline.sh or refer to the preprint for the exact arguments used.
 
-The necessary `<transformation>_alignment_learning_curve.json` files (used by Panel 1) are generated using [`metabric_alignment_learning_curve.py`](../scripts/metabric_alignment_learning_curve.py), as shown below. Note this may take some time.
-```bash
-./scripts/metabric_alignment_learning_curve.py \
-    -d 64 128 256 512 768 1024 1280 \ # dims (default)
-    -m ../models \ # models dir (default)
-    -t tcga>meta \ # transformation (tcga>meta(default), meta>tcga)
-    -rp 30 \ # anchor sampling repeats (default)
-    -rg range(10,100,5) + range(100,950,50) \ # anchor counts to evaluate (default)
-    -sr False \ # save rotation in JSON (default)
-    -se 42 \ # seed (default)
-    -o ../results/cross_cohort/transformation_alignment_learning_curve.json \ # outfile (default)
-    --brca \ # Optional: BRCA-only, needed for the BRCA-subset columns in Panel 1
-```
-
-## Panel 1: Accuracy vs # of anchors (samples) used for rotational alignment
-To create this figure, run cells in section 3.1 of [`cross_cohort_figures.ipynb`](figures/cross_cohort_figures.ipynb) or, identically:
-```bash
-./figures/fig22_accuracy_by_anchor.py \
-    --grid \ # produce the 3.1 2x2 grid (TCGA<->METABRIC x All/BRCA)
-    -r ../results/cross_cohort \ # results dir, expects <tcga>meta,meta>tcga>_alignment_learning_curve[_brca].json (default)
-    --dims 1024 1024 768 128 \ # per-panel highlight dims: tcga-meta, tcga-meta-brca, meta-tcga, meta-tcga-brca (default)
-    -y 0.4 0.84 \ # y-axis limits (default with --grid)
-    -o ./fig31.svg \ # output (default with --grid)
-    --savestats \ # Optional: save summary stats (all four panels)
-```
-## Panel 2: UMAP of TCGA BRCA vs MetaBric UMAP before and after rotation
-To create this figure, run cells in section 3.2 of [`cross_cohort_figures.ipynb`](figures/cross_cohort_figures.ipynb) or, identically:
-```bash
-./figures/fig32_umap_alignment.py \
-    -d 512 \ # dim (default)
-    -m ../models/allmodels \ # models dir (default)
-    -c None \ # anchor count (default: None -> All)
-    -o ./fig32_umap_alignment.svg \ # output (default)
-```
-## Panel 3: Sankey (TCGA true value, Embedding based prediction, Decoded based prediction)
-The necessary cross-cohort predictions are generated using [`cross_cohort_prediction.py`](../scripts/cross_cohort_prediction.py). To create this figure, run cells in section 3.3 of [`cross_cohort_figures.ipynb`](figures/cross_cohort_figures.ipynb) or, identically:
-```bash
-./figures/fig33_transform_prediction_sankey.py \
-    -a 100 \ # anchors for rotation (default)
-    -d 512 \ # dim (default)
-    -m ../models/allmodels \ # models dir (default)
-    -t meta>tcga \ # transformation (tcga>meta, meta>tcga(default))
-    -o ./fig33_transform_prediction_sankey.svg \ # output (default)
-    --brca \ # Optional: BRCA-only TCGA model + normalization (matches the notebook's 3.3 call)
-    --savestats \ # Optional: save summary stats
-```
-
----
-
-# Figure 4: Cross data modailty transformation
-#### **Note:** Cross modality transformation scripts are resource intensive, largely due to large HM450 file size (40+ GB). Ensure sufficeint VRAM when running [`Figure_4_crossmod_performance.py`](../scripts/Figure_4_crossmod_performance.py), [`Figure_4_crossmod_ffnn.py`](../scripts/Figure_4_crossmod_ffnn.py), and [`cross_modality_prediction.py`](../scripts/cross_modality_prediction.py). While the code to generate the figures exists in [`cross_modality_figures.ipynb`](figures/cross_modality_figures.ipynb), it is reccomended that the scripts to generate the figures, specifically 4.3, are allocated sufficient VRAM and ran via CLI.
-
-## Panel 1: RMSD vs Class recognition across classes
-The necessary files are generated using  [`Figure_4_crossmod_performance.py`](../scripts/Figure_4_crossmod_performance.py). To create this figure, please run cells in section 4.1 of [`cross_modality_figures.ipynb`](figures/cross_modality_figures.ipynb) or, identically:
-```bash
-./figures/fig41_cross_modality.py \
-    -d 64 128 256 512 768 1024 1280 \ # dims (default)
-    -t None \ # transform dim (default: None -> choose best BA per transformation)
-    -r ../results_crossmodality \ # results dir (default)
-    -o ./fig41_cross_modality.svg \ # output (default)
-    --savestats \ # Optional: save summary stats
-```
-## Panel 2: RNA -> RPPA Train FNN vs rotation matrix across cancer types and training set sizes
-The necessary files are generated using [`Figure_4_crossmod_ffnn.py`](../scripts/Figure_4_crossmod_ffnn.py). This takes a while. To create this figure, please run cells in section 4.2 of [`cross_modality_figures.ipynb`](figures/cross_modality_figures.ipynb) or, identically:
-```bash
-./figures/fig42_ffnn_comparison.py \
-    -r ../results/cross_modality/ \ # results dir (default)
-    -o ./fig42_ffnn_comparison.svg \ # output (default)
-    --savestats \ #Optional: save summary stats
-```
-
-## Panel 3: Sankey Methylation -> RNA -> RPPA
-To create this figure, run cells in section 4.3 of [`cross_cohort_figures.ipynb`](figures/cross_cohort_figures.ipynb) or, preferably:
-```bash
-./figures/fig43_transform_modality_sankey.py \
-    -a 400 \ # anchors (default)
-    -d 512 \ # dim (default)
-    -m ../models/allmodels \ # models dir (default)
-    -t both \ # transformation (meth>rppa, rppa>meth, both(default))
-    -o "./fig43_sankey_{t}.svg" \ # default output ({t} replaced by transformation)
-    --savestats \ #Optional: save summary stats
-```
+| Exp Name                       |Analysis Script(s)|Figure(s)/ Stats|
+|----------------------------|-|-|
+| gene_split_rotate_betascan |[gene_split_betascan.py](scripts/gene_split_betascan.py)|[fig_betascan.py](figures/fig_betascan.py) (2.5)|
+| gene_split_rotate_impute   |[gene_split_impute.py](scripts/gene_split_impute.py)|**N/A**|
+| tcga_seed_rotate           |[tcga_seed_rotate.py](scripts/tcga_seed_rotate.py)|**N/A**|
+| gene_split_rotate_curve    |[gene_split_curve.py](scripts/gene_split_curve.py)|[fig22_accuracy_by_anchor.py](figures/fig22_accuracy_by_anchor.py) (2.2)|
+| gene_split_rotate          |[gene_split_transform.py](scripts/gene_split_transform.py)|[fig21_rmsd_recognition_by_dim.py](figures/fig21_rmsd_recognition_by_dim.py) (2.1), [fig23_rmsd_recognition_by_cancer.py](figures/fig23_rmsd_recognition_by_cancer.py) (2.3), [fig24_reconstruction_performance.py](figures/fig24_reconstruction_performance.py) (2.4)|
+| tcga_to_meta_rotate_curve  |[cross_cohort_curve.py](scripts/cross_cohort_curve.py)|[fig22_accuracy_by_anchor.py](figures/fig22_accuracy_by_anchor.py), reused (3.1)|
+| tcga_to_meta_linear        |[cross_cohort_transform_linear.py](scripts/cross_cohort_transform_linear.py)|**N/A**|
+| tcga_to_meta_mbatch        |[tcga_to_meta_mbatch.py](scripts/tcga_to_meta_mbatch.py)|**N/A**|
+| tcga_to_meta_rotate        |[cross_cohort_transform.py](scripts/cross_cohort_transform.py)|[fig32_umap_alignment.py](figures/fig32_umap_alignment.py) (3.2), [fig33_transform_prediction_sankey.py](figures/fig33_transform_prediction_sankey.py) (3.3)|
+| rna_to_rppa_rotate         |     |     |
+| meth_to_rna_rotate         |     |     |
+| meth_to_rppa_rotate        |     |     |
+| rna_to_rppa_rotate_curve   |[cross_modality_curve.py](scripts/cross_modality_curve.py)|[fig41_f1_recognition_by_cancer.py](figures/fig41_f1_recognition_by_cancer.py) (4.1, projection side), [fig42_ffnn_comparison.py](figures/fig42_ffnn_comparison.py) (4.2, rotation side)|
+| rna_to_rppa_ffnn_curve     |[cross_modality_curve.py](scripts/cross_modality_curve.py)|[fig41_f1_recognition_by_cancer.py](figures/fig41_f1_recognition_by_cancer.py) (4.1, ffnn side), [fig42_ffnn_comparison.py](figures/fig42_ffnn_comparison.py) (4.2, ffnn side)|
 
 
-# Other notes
+> **Note:** Some experiments, particularly cross-modal and FFNN training, are computationally expensive. We reccomend allocating approximately 65 GB of GPU memory to provide a comfortable ceiling for HM450 (methylation) FFNN training and RNA ↔ RPPA learning curves.
 
-## Build all models
+> **Note:** GPU nondeterminism may prevent bit-exact reproducibility across runs, even with seeds fixed elsewhere in the pipeline. If this is problematic, consider adding `torch.manual_seed(123)` and `torch.use_deterministic_algorithms(True)`.
+ 
+ ### Extra/ Reference Script(s)
+[generate_embeddings.py](scripts/generate_embeddings.py) is not part of any experiment above. It encodes a dataset with a trained model and writes the embeddings (samples × latent dims) to a TSV. Run `./scripts/generate_embeddings.py -h` for more information. 
 
-Note this is several sub-workflows that handle each of the data-types seperately.
+# License
+...
 
-```
-nextflow build_models.nf --outdir models
-```
+# Maintainers
+Current Maintainers:
+- Kaden Coulter (GitHub kbcoulter)

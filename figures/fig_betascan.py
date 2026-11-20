@@ -13,7 +13,7 @@ sys.path.append(os.path.abspath(".."))
 from common import json_to_df, pad_canvas_for_legend, get_plot_options, set_ylabel_margin, fmt_num, print_header, print_table, outfile_save
 
 def get_args():
-    parser = argparse.ArgumentParser(description="Takes output from prepare_betascan_data.py, formats data, and creates betascan performance plot.")
+    parser = argparse.ArgumentParser(description="Takes output from gene_split_betascan.py, formats data, and creates betascan performance plot.")
     parser.add_argument("-r", "--results-dir", type=str, default="../results/beta_scan", help="Directory containing betascan JSON and TSV files.")
     parser.add_argument("-m", "--mu-path", type=str, default="../models/betascan/gene_split_{seed}.set1.{beta}.{dim}.model.latent_mu.tsv", help="Path template for latent mu TSV files (default: ../models/betascan/gene_split_{seed}.set1.{beta}.{dim}.model.latent_mu.tsv).")
     parser.add_argument("-o", "--outfile", type=str, default=None, help="Path to save the figure (default: ../figures/svgs/fig_betascan.svg).")

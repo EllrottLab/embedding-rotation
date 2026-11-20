@@ -55,7 +55,7 @@ def run_imputation_test(models_dir, seed, overlap, dim, anchors, tcgaTypes, devi
         df1Embedded = model1.encode(df1Tensor)
         df2Embedded = model2.encode(df2Tensor)
 
-    # 5-fold, mirroring Figure_1_pancan_performance.py
+    # 5-fold, mirroring gene_split_transform.py
     np.random.seed(seed)
     n_splits = 5
     train_pool_by_fold = [pd.Index([]) for _ in range(n_splits)]
@@ -172,7 +172,7 @@ def __main__():
 
             try:
                 doc = {
-                    "description": "Imputation RMSD: overlapping (shared) genes vs imputed (unique) genes, gene-split overlap experiment. Held-out per-fold rotation (5-fold, tissue-stratified), mirroring Figure_1_pancan_performance.py.",
+                    "description": "Imputation RMSD: overlapping (shared) genes vs imputed (unique) genes, gene-split overlap experiment. Held-out per-fold rotation (5-fold, tissue-stratified), mirroring gene_split_transform.py.",
                     "source": "gene_split_impute",
                     "data": rows}
                 with open(outpath, "w") as handle: # Do we want json insteaf of tsv?

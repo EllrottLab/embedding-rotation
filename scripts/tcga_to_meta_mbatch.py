@@ -30,7 +30,7 @@ def get_args():
     parser.add_argument("-a", "--anchors", type=int, default=400, help="Number of anchors per seed, shared by Procrustes and EBN+ (EBN+ pseudo-replicates).")
     parser.add_argument("-se", "--seeds", nargs="+", type=int, default=list(range(20)), help="Seeds for anchor-subset draws. Each draw is used by both methods (paired comparison).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models directory")
-    parser.add_argument("-q", "--quantile_range", nargs=2, type=float, default=[0.10, 0.90], help="Quantile range for the gene filter (same filter as tcga_to_meta_linear.py, so the gene set matches).")
+    parser.add_argument("-q", "--quantile_range", nargs=2, type=float, default=[0.10, 0.90], help="Quantile range for the gene filter (same filter as cross_cohort_transform_linear.py, so the gene set matches).")
     parser.add_argument("-o", "--outfile", type=str, default="../results/cross_cohort/tcga_metabric_rotation_vs_mbatch_rmsd.json", help="Path to JSON file to write output to.")
     parser.add_argument("--savestats", action="store_true", help="Save the rotation-vs-EBN+ significance stats as TSV to ../results/reported_stats (flag).")
     return parser.parse_args()
@@ -209,7 +209,7 @@ def __main__():
     outpath = args.outfile
     q_lower, q_upper = args.quantile_range
     os.makedirs(os.path.dirname(outpath), exist_ok=True)
-    eps = 0.001 # Same gene filter as tcga_to_meta_linear.py, so both comparisons use the same gene set.
+    eps = 0.001 # Same gene filter as cross_cohort_transform_linear.py, so both comparisons use the same gene set.
     workdir = tempfile.mkdtemp(prefix="mbatch_", dir=os.environ.get("TMPDIR"))
 
     print("Loading data...")

@@ -8,7 +8,7 @@ np.random.seed(123)
 sys.path.append(os.path.abspath(".."))
 sys.path.append(os.path.abspath("../.."))
 from common import outfile_save, get_brca_subtype_colors, get_brca_subtype_order, get_plot_options
-import scripts.cross_cohort_prediction as cross_cohort_prediction
+import scripts.cross_cohort_transform as cross_cohort_transform
 from sklearn.preprocessing import StandardScaler
 import argparse
 import matplotlib.pyplot as plt
@@ -84,9 +84,9 @@ def scatter_cohort(ax, coords, cohort_labels, title, overlay_order=('TCGA', 'MET
 
 def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, count=None, outfile="./svgs/fig32_umap_alignment.svg", savestats=False):
     """Creates a 3x2 UMAP figure for cross cohort transformations"""
-    data_mt = cross_cohort_prediction.load_cohort_data(dim=dim_mt, models_dir=models_dir, brca=True)
-    data_tm = cross_cohort_prediction.load_cohort_data(dim=dim_tm, models_dir=models_dir, brca=True)
-    data_joint = cross_cohort_prediction.load_cohort_data(dim=dim_joint, models_dir=models_dir, brca=True)
+    data_mt = cross_cohort_transform.load_cohort_data(dim=dim_mt, models_dir=models_dir, brca=True)
+    data_tm = cross_cohort_transform.load_cohort_data(dim=dim_tm, models_dir=models_dir, brca=True)
+    data_joint = cross_cohort_transform.load_cohort_data(dim=dim_joint, models_dir=models_dir, brca=True)
     mbSamples = data_tm["mbSamples"]
     tcgaSamples = data_mt["tcgaSamples"]
     mbEncoded = data_tm["mbEncoded"]
@@ -102,10 +102,10 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
     except (ValueError, TypeError):
         raise TypeError("Count (-c) must be an integer or None.")
 
-    pred_mt, target_mt, stats_mt, emb_mt = cross_cohort_prediction.generate_predictions("meta_to_tcga", data_mt, num_anchors=count)
-    pred_tm, target_tm, stats_tm, emb_tm = cross_cohort_prediction.generate_predictions("tcga_to_meta", data_tm, num_anchors=count)
-    _, _, _, emb_mt_joint = cross_cohort_prediction.generate_predictions("meta_to_tcga", data_joint, num_anchors=count)
-    _, _, _, emb_tm_joint = cross_cohort_prediction.generate_predictions("tcga_to_meta", data_joint, num_anchors=count)
+    pred_mt, target_mt, stats_mt, emb_mt = cross_cohort_transform.generate_predictions("meta_to_tcga", data_mt, num_anchors=count)
+    pred_tm, target_tm, stats_tm, emb_tm = cross_cohort_transform.generate_predictions("tcga_to_meta", data_tm, num_anchors=count)
+    _, _, _, emb_mt_joint = cross_cohort_transform.generate_predictions("meta_to_tcga", data_joint, num_anchors=count)
+    _, _, _, emb_tm_joint = cross_cohort_transform.generate_predictions("tcga_to_meta", data_joint, num_anchors=count)
 
     mb_arr   = np.array(mbEncoded.loc[mbSamples])
     tcga_arr = np.array(tcgaEncoded.loc[tcgaSamples])

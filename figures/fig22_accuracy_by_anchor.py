@@ -15,7 +15,7 @@ from common import outfile_save, pad_canvas_for_legend, get_plot_options, set_yl
 
 def get_args():
     parser = argparse.ArgumentParser(description="Takes output from learning curve scripts, formats data, and creates alignment learning curve figure (for anchors in procrustes alignment)")
-    parser.add_argument("-j", "--jsonpath", type=str, default="../results/gene_split/tcga_genesplit_alignment_learning_curve.json", help="Path to the json files output from genesplit_alignment_learning_curve.py (Ex: ../results/tcga_genesplit_alignment_learning_curve.json).")
+    parser.add_argument("-j", "--jsonpath", type=str, default="../results/gene_split/tcga_genesplit_alignment_learning_curve.json", help="Path to the json files output from gene_split_curve.py (Ex: ../results/tcga_genesplit_alignment_learning_curve.json).")
     parser.add_argument("-o", "--outfile", type=str, default="../figures/svgs/fig22_accuracy_by_anchor.svg", help="Path to save the figure or None to skip. (Ex: ../figures/svgs/fig22_accuracy_by_anchor.svg).")
     parser.add_argument("-d", "--dim", type=int, default=None, help="Latent dimension to focus plot on (default: None, no highlight).")
     parser.add_argument("-a", "--anchors", type=int, default=None, help="Anchor count to label on the focused dim's curve (requires --dim; default: None, no label).")

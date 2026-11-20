@@ -21,7 +21,7 @@ device = get_device()
 dtype = torch.float32
 
 def get_args():
-    parser = argparse.ArgumentParser(description="Beta-VAE regularization scan: nodecode subtype recognition and RMSD vs beta, reusing Figure_1_pancan_performance.py's methodology.")
+    parser = argparse.ArgumentParser(description="Beta-VAE regularization scan: nodecode subtype recognition and RMSD vs beta, reusing gene_split_transform.py's methodology.")
     parser.add_argument("-b", "--betas", nargs="+", type=str, default=["0", "1e-6", "1e-5", "1e-4", "1e-3", "1e-2", "1e-1", "1"], help="Beta values to evaluate (Ex: 0 1e-6 1e-5).")
     parser.add_argument("-d", "--dim", type=int, default=512, help="Latent dimension of the beta-scan models (default: 512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/betascan", help="Path to beta-scan model directory")

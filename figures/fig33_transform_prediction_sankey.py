@@ -11,7 +11,7 @@ sys.path.append(os.path.abspath(".."))
 sys.path.append(os.path.abspath("../.."))
 from common import outfile_save, get_plot_options
 from fig32_umap_alignment import TITLE_GAP_IN, BOTTOM_MARGIN_IN, TEXT_COLOR
-import scripts.cross_cohort_prediction as cross_cohort_prediction
+import scripts.cross_cohort_transform as cross_cohort_transform
 
 _resolved_font_path = fm.findfont(fm.FontProperties(family=plt.rcParams["font.sans-serif"])) # Not stnd
 FONT_FAMILY = f"{fm.FontProperties(fname=_resolved_font_path).get_name()}, sans-serif"
@@ -223,8 +223,8 @@ def create_figure_33(df, outfile=None, transformation: str = "meta_to_tcga", sav
 
 def main():
     args = get_args()
-    data = cross_cohort_prediction.load_cohort_data(dim=args.dim, models_dir=args.models_dir, brca=not args.pancancer)
-    pred_df, _, _, _ = cross_cohort_prediction.generate_predictions(
+    data = cross_cohort_transform.load_cohort_data(dim=args.dim, models_dir=args.models_dir, brca=not args.pancancer)
+    pred_df, _, _, _ = cross_cohort_transform.generate_predictions(
         direction=args.transformation, data=data, num_anchors=args.anchors)
     create_figure_33(df=pred_df, outfile=args.outfile, transformation=args.transformation, savestats=args.savestats)
 

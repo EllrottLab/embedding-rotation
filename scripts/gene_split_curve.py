@@ -291,7 +291,7 @@ def __main__():
             try:
                 docPartial = {
                     "description": "Genesplit learning curves from increasing number of alignment points (per-tissue, 10-fold)",
-                    "source": "genesplit_alignment_learning_curve",
+                    "source": "gene_split_curve",
                     "benchmark_ba": float(np.mean(list(seed_benchmark_ba.values()))),
                     "seed_benchmark_ba": seed_benchmark_ba,
                     "chance_ba": float(np.mean(list(seed_chance_ba.values()))),
@@ -305,7 +305,7 @@ def __main__():
 
     doc = {
         "description": "Genesplit learning curves from increasing number of alignment points (per-tissue, 10-fold)",
-        "source": "genesplit_alignment_learning_curve",
+        "source": "gene_split_curve",
         "benchmark_ba": float(np.mean(list(seed_benchmark_ba.values()))),
         "seed_benchmark_ba": seed_benchmark_ba,
         "chance_ba": float(np.mean(list(seed_chance_ba.values()))),

@@ -20,7 +20,7 @@ import matplotlib.pyplot as plt
 import urllib.request
 
 def get_args():
-    parser = argparse.ArgumentParser(description="Takes output from Figure_1_pancan_performance.py, formats data, and creates transform RMSD and BA relative to baseline by cancer type plot.")
+    parser = argparse.ArgumentParser(description="Takes output from gene_split_transform.py, formats data, and creates transform RMSD and BA relative to baseline by cancer type plot.")
     parser.add_argument("-d", "--dim", type=int, default=512, help="Latent dimension to evaluate, matching benchmarking_figures.ipynb's best_dim (Ex: 1024).")
     parser.add_argument("-r", "--resultsdir", type=str, default="../results/gene_split/", help="Directory containing json and tsv result files (Ex: ../results).")
     parser.add_argument("-o", "--outfile", type=str, default="../figures/svgs/fig23_rmsd_recognition_by_cancer.svg", help="Path to save the figure (default: None -> No Save).")
@@ -38,7 +38,7 @@ def prepare_data_23(
         aggregate_seed:bool = True):
     '''
     Prepares data for transform RMSD and BA relative to baseline by cancer type plot. Returns a DataFrame of per-tissue delta metric and RMSD across dim.
-        - resultsdir: Directory containing JSON and TSV outputs from Figure_1_pancan_performance.py
+        - resultsdir: Directory containing JSON and TSV outputs from gene_split_transform.py
         - savestats: Save stats DataFrame as TSV (default: False)
         - aggregate_seed: Collapse F1 and RMSD down to one row per tissue, seed, dim before merging (default: True). 
             When False, both keep their raw rows and are stacked rather than joined (different natural units and row-joining them would cross-product).

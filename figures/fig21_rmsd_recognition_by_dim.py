@@ -13,10 +13,10 @@ from scipy import stats
 from statsmodels.stats.multitest import multipletests
 
 def get_args():
-    parser = argparse.ArgumentParser(description="Takes output from Figure_1_pancan_performance.py, formats data, and creates figure for gene split RMSD and BA by model latent dim plot")
+    parser = argparse.ArgumentParser(description="Takes output from gene_split_transform.py, formats data, and creates figure for gene split RMSD and BA by model latent dim plot")
     parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512, 768, 1024, 1280).")
-    parser.add_argument("-j", "--jsonpath", type=str, default="../results/gene_split/tcga_genesplit.{d}.json", help="Path to the json files output from Figure_1_pancan_performance.py (Ex: ../results/gene_split/tcga_genesplit.{d}.json).")
-    parser.add_argument("-t", "--tsvpath", type=str, default="../results/gene_split/tcga_genesplit_rmsd.{d}.tsv", help="Path to the tsv files output from Figure_1_pancan_performance.py (Ex: ../results/gene_split/tcga_genesplit_rmsd.{d}.tsv).")
+    parser.add_argument("-j", "--jsonpath", type=str, default="../results/gene_split/tcga_genesplit.{d}.json", help="Path to the json files output from gene_split_transform.py (Ex: ../results/gene_split/tcga_genesplit.{d}.json).")
+    parser.add_argument("-t", "--tsvpath", type=str, default="../results/gene_split/tcga_genesplit_rmsd.{d}.tsv", help="Path to the tsv files output from gene_split_transform.py (Ex: ../results/gene_split/tcga_genesplit_rmsd.{d}.tsv).")
     parser.add_argument("-o", "--outfile", type=str, default="../figures/svgs/fig21_rmsd_recognition_by_dim.svg", help="Path to save the figure (Ex: ../figures/svgs/fig21_rmsd_recognition_by_dim.svg).")
     parser.add_argument("--nodecode", action="store_true", help="Flag to indicate if the json files passed to the jsonpath argument are from the nodecode experiment. Othersie, assumes regular (with reconstruction).")
     parser.add_argument("--title", type=str, default=None, help="Plot title (default: None, uses the automatic nodecode/full-transform title).")
@@ -25,7 +25,7 @@ def get_args():
     return parser.parse_args()
 
 def create_joined_df(json_path:str, tsv_path:str):
-        '''Creates df containing the RMSD and the BA for each seed using the tcga_genesplit outputs from the Figure_1_pancan_performance.py'''
+        '''Creates df containing the RMSD and the BA for each seed using the tcga_genesplit outputs from the gene_split_transform.py'''
         df = json_to_df(json_path)
         counts = df.groupby("seed").size().to_frame("n")
         agg = df.groupby("seed")[["transfer_test_ba", "test_ba"]].mean()
@@ -42,7 +42,7 @@ def prepare_data_21(dims = [64, 128, 256, 512, 768, 1024, 1280],
                  tsvpath = "../results/gene_split/tcga_genesplit_rmsd.{d}.tsv",
                  savestats = False,
                  nodecode:bool = False):
-    '''Handles Figure_1_pancan_performance.py data and returns combined and means DataFrames of per-seed RMSD and BA by dim'''
+    '''Handles gene_split_transform.py data and returns combined and means DataFrames of per-seed RMSD and BA by dim'''
     dfs = {}
     for d in dims:
         json = jsonpath.format(d=d)

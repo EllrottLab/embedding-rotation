@@ -183,7 +183,7 @@ def run_joint_anchor_experiment(dims,
                 try:
                     doc = {
                         "description": "Metabric alignment learning curves from increasing number of anchor points (10 stratified 80/20 split classifiers per seed, across seeds), scoring both the full decoded transform and the no-decode embedded transform, with Transform Error recorded once per anchor repeat.",
-                        "source": "metabric_alignment_learning_curve",
+                        "source": "cross_cohort_curve",
                         "benchmark_ba": float(np.mean(list(seed_benchmark_ba[direction].values()))),
                         "seed_benchmark_ba": seed_benchmark_ba[direction],
                         "benchmark_ba_nodecode": {dim_str: float(np.mean(list(seed_ba.values()))) for dim_str, seed_ba in embedded_ceiling[direction].items()},
