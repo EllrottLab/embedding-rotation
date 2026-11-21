@@ -23,7 +23,7 @@ def get_args():
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
     parser.add_argument("-t", "--transformation", type=str, choices=["tcga_to_meta", "meta_to_tcga"], default="meta_to_tcga", help="Cross cohort transformation (tcga_to_meta or meta_to_tcga)")
     parser.add_argument("-o", "--outfile", default = "./svgs/fig33_transform_prediction_sankey.svg", help = "Outpath to save figure to (None -> No Save).")
-    parser.add_argument("--pancancer", action="store_true", help="Use pan-cancer TCGA model (tcga.rna_tumor) instead of BRCA-only (tcga.brca.rna_tumor, default).")
+    parser.add_argument("--pancancer", action="store_true", help="Use pan-cancer TCGA model (TCGA-RNA-AE) instead of BRCA-only (TCGA-BRCA-RNA-AE, default).")
     parser.add_argument("--savestats", action="store_true", help="Save the prediction stats as TSV (flag).")
     return parser.parse_args()
 

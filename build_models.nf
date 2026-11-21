@@ -45,7 +45,7 @@ workflow trainRNA {
         tcga = tcga_grid.map { item ->
             item + [
                 input_file: file("${projectDir}/data/tcga.tumor.hugo.brca.tsv"),// BRCA (TCGA) Only
-                name: "tcga.brca.rna_tumor",
+                name: "TCGA-BRCA-RNA-AE-${item.latent_dim}",
                 sampling: false
             ]
         }
@@ -54,7 +54,7 @@ workflow trainRNA {
         metabric = metabric_grid.map { item ->
             item + [
                 input_file: file("${projectDir}/data/metabric.hugo.tsv"),
-                name: "metabric.rna_tumor",
+                name: "META-RNA-AE-${item.latent_dim}",
                 sampling: false
             ]
         }
@@ -70,7 +70,7 @@ workflow trainRPPA {
             .map { item ->
                 item + [
                     input_file: file("${projectDir}/data/rppa.tsv"),
-                    name: "tcga.rppa_tumor",
+                    name: "TCGA-RPPA-AE-${item.latent_dim}",
                     sampling: false
                 ]
             } | trainVAE
@@ -85,7 +85,7 @@ workflow trainHM450 {
                 item + [
                     input_file: file("${projectDir}/data/tcga_HM450.hdf5"),
                     group: "hm450",
-                    name: "tcga.hm450_tumor",
+                    name: "TCGA-METH-AE-${item.latent_dim}",
                     sampling: false
                 ]
             } | trainVAE

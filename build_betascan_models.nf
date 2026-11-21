@@ -38,7 +38,7 @@ workflow {
         .combine(Channel.from(betas))
         .map { seed, splitFile, dim, beta ->
             [
-                name: "${splitFile.baseName}.${beta}",
+                name: "TCGA-${splitFile.baseName.endsWith('set1') ? 'SETA' : 'SETB'}-RNA-VAE-${dim}-${seed}-B${beta}",
                 seed: seed, // split seed is also the training seed
                 input_file: splitFile,
                 latent_dim: dim,

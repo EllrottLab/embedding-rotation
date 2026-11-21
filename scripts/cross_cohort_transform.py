@@ -24,7 +24,7 @@ def get_args():
     parser.add_argument("-t", "--transformation", type=str, choices=["tcga_to_meta", "meta_to_tcga", "both"], default="meta_to_tcga", help="Cross cohort transformation (tcga_to_meta, meta_to_tcga, or both)")
     parser.add_argument("-o", "--outfile", type=str, default="../results/cross_cohort/transformation_cross_cohort_prediction.tsv", help="Path to TSV file to write output to with 'transformation' to be replaced with transformation direction.")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
-    parser.add_argument("--pancancer", action="store_true", help="Use pan-cancer TCGA model (tcga.rna_tumor) instead of BRCA-only (tcga.brca.rna_tumor, default).")
+    parser.add_argument("--pancancer", action="store_true", help="Use pan-cancer TCGA model (TCGA-RNA-AE) instead of BRCA-only (TCGA-BRCA-RNA-AE, default).")
     return parser.parse_args()
 
 
@@ -39,10 +39,10 @@ def load_cohort_data(dim, models_dir, device=None, dtype=None, brca=True):
         dtype = torch.float32
 
     if brca:
-        tcga_model_prefix = "tcga.brca.rna_tumor"
+        tcga_model_prefix = "TCGA-BRCA-RNA-AE"
         tcgaDF = common.load_tcga_brca_rna()
     else:
-        tcga_model_prefix = "tcga.rna_tumor"
+        tcga_model_prefix = "TCGA-RNA-AE"
         tcgaDF = common.load_tcga_rna()
     mbDF = common.load_metabric_rna()
 
@@ -55,9 +55,9 @@ def load_cohort_data(dim, models_dir, device=None, dtype=None, brca=True):
     mbSamples = mbDF.index.intersection(mbSubtypes.index)
     tcgaSamples = tcgaDF.index.intersection(tcgaSubtypes.index)
 
-    tcgaModel = factory.load(f"{models_dir}/{tcga_model_prefix}.{dim}.model", device=device, dtype=dtype).eval()
+    tcgaModel = factory.load(f"{models_dir}/{tcga_model_prefix}-{dim}.model", device=device, dtype=dtype).eval()
     tcgaModel._sampling = False
-    mbModel = factory.load(f"{models_dir}/metabric.rna_tumor.{dim}.model", device=device, dtype=dtype).eval()
+    mbModel = factory.load(f"{models_dir}/META-RNA-AE-{dim}.model", device=device, dtype=dtype).eval()
     mbModel._sampling = False
 
     with torch.no_grad():
@@ -218,8 +218,8 @@ def main():
     if args.savestats:
         os.makedirs("../results/reported_stats", exist_ok=True)
         stats_df = pd.DataFrame(results)
-        stats_df.to_csv("../results/reported_stats/cross_cohort_prediction_stats.tsv", sep="\t", index=False)
-        print("Saved ../results/reported_stats/cross_cohort_prediction_stats.tsv")
+        stats_df.to_csv("../results/reported_stats/cross_cohort_transform_stats.tsv", sep="\t", index=False)
+        print("Saved ../results/reported_stats/cross_cohort_transform_stats.tsv")
 
 if __name__ == "__main__":
     main()

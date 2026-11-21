@@ -20,8 +20,8 @@ from statsmodels.stats.multitest import multipletests
 
 def get_args():
     parser = argparse.ArgumentParser(description="Compare Procrustes rotation vs. quantile (linear) rescale for TCGA<->META cross-cohort transformation.")
-    parser.add_argument("-td", "--tcga_to_meta_dim", type=int, default=512, help="Latent dimension of the tcga.brca.rna_tumor/metabric.rna_tumor models used for the tcga_to_meta direction.")
-    parser.add_argument("-md", "--meta_to_tcga_dim", type=int, default=512, help="Latent dimension of the metabric.rna_tumor/tcga.brca.rna_tumor models used for the meta_to_tcga direction.")
+    parser.add_argument("-td", "--tcga_to_meta_dim", type=int, default=512, help="Latent dimension of the TCGA-BRCA-RNA-AE/META-RNA-AE models used for the tcga_to_meta direction.")
+    parser.add_argument("-md", "--meta_to_tcga_dim", type=int, default=512, help="Latent dimension of the META-RNA-AE/TCGA-BRCA-RNA-AE models used for the meta_to_tcga direction.")
     parser.add_argument("-a", "--anchors", type=int, default=400, help="Number of anchors per seed for Procrustes alignment.")
     parser.add_argument("-se", "--seeds", nargs="+", type=int, default=list(range(20)), help="Seeds for anchor-subset draws (robustness check that anchor choice isn't driving the result).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models directory")
@@ -46,13 +46,13 @@ def run_direction(direction, tcgaDF, mbDF, tcgaSubtypes, mbSubtypes, tcgaSamples
         sourceAlign, targetAlign = alignTCGA, alignMB
         sourceSubtypes, targetSubtypes = tcgaSubtypes, mbSubtypes
         sourceSamples, targetSamples = tcgaSamples, mbSamples
-        source_prefix, target_prefix = "tcga.brca.rna_tumor", "metabric.rna_tumor"
+        source_prefix, target_prefix = "TCGA-BRCA-RNA-AE", "META-RNA-AE"
     else:
         sourceDF, targetDF = mbDF, tcgaDF
         sourceAlign, targetAlign = alignMB, alignTCGA
         sourceSubtypes, targetSubtypes = mbSubtypes, tcgaSubtypes
         sourceSamples, targetSamples = mbSamples, tcgaSamples
-        source_prefix, target_prefix = "metabric.rna_tumor", "tcga.brca.rna_tumor"
+        source_prefix, target_prefix = "META-RNA-AE", "TCGA-BRCA-RNA-AE"
 
     pool_size = len(sourceAlign)
 
@@ -68,10 +68,10 @@ def run_direction(direction, tcgaDF, mbDF, tcgaSubtypes, mbSubtypes, tcgaSamples
     print(f"\tQuantile RMSD: {quantile_rmsd:.4f}, Quantile BA: {quantile_ba:.4f}")
 
     print("Loading models and encoding...")
-    sourceModel = factory.load(f"{models_dir}/{source_prefix}.{dim}.model", device=device, dtype=dtype).eval()
+    sourceModel = factory.load(f"{models_dir}/{source_prefix}-{dim}.model", device=device, dtype=dtype).eval()
     #sourceModel._sampling = False
     sourceModel.eval()
-    targetModel = factory.load(f"{models_dir}/{target_prefix}.{dim}.model", device=device, dtype=dtype).eval()
+    targetModel = factory.load(f"{models_dir}/{target_prefix}-{dim}.model", device=device, dtype=dtype).eval()
     #targetModel._sampling = False
     targetModel.eval()
 
@@ -166,8 +166,8 @@ def report_qr_stats(results, savestats=False):
 
     if savestats:
         os.makedirs("../results/reported_stats", exist_ok=True)
-        sig_df.to_csv("../results/reported_stats/tcga_to_meta_linear_stats.tsv", sep="\t", index=False)
-        print("Saved ../results/reported_stats/tcga_to_meta_linear_stats.tsv")
+        sig_df.to_csv("../results/reported_stats/cross_cohort_transform_linear_stats.tsv", sep="\t", index=False)
+        print("Saved ../results/reported_stats/cross_cohort_transform_linear_stats.tsv")
 
     return sig_df
 

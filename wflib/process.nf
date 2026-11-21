@@ -10,7 +10,7 @@ process trainVAE {
 
     // ----- Output -------------------------------------------------------
     output:
-    path "${params_map.name}.${params_map.latent_dim}.model"
+    path "${params_map.name}.model"
     path "*.losses_stats.tsv", optional: true
     path "*.latent_mu.tsv", optional: true
     path "*.latent_std.tsv", optional: true
@@ -39,7 +39,7 @@ process trainVAE {
         $seed_arg \
         --save-stats \
         --save-latent \
-        -o ${params_map.name}.${params_map.latent_dim}.model
+        -o ${params_map.name}.model
 
     """
 }

@@ -96,10 +96,10 @@ def main():
         for dnum, dim in enumerate(dims):
             print(f"Running dim {dim} ({dnum+1}/{len(dims)})")
             print("\tEncoding and aligning folds...")
-            model1 = factory.load( (pathbase[0].parent / (pathbase[0].stem + f".{dim}.model")), device=device )
+            model1 = factory.load( (Path(args.models_dir) / f"TCGA-SETA-RNA-AE-{dim}-{name}.model"), device=device )
             model1._sampling = False # Deterministic. Should be set to False with eval (PR#62)
             model1.eval()
-            model2 = factory.load( (pathbase[1].parent / (pathbase[1].stem + f".{dim}.model")), device=device )
+            model2 = factory.load( (Path(args.models_dir) / f"TCGA-SETB-RNA-AE-{dim}-{name}.model"), device=device )
             model2._sampling = False
             model2.eval()
 

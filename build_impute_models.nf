@@ -10,8 +10,8 @@ process geneSplit {
     input:
     val param_map
     output:
-    tuple val(param_map.seed), path("${param_map.output_prefix}.set1.tsv"), emit: set1
-    tuple val(param_map.seed), path("${param_map.output_prefix}.set2.tsv"), emit: set2
+    tuple val(param_map.seed), val(param_map.overlap), path("${param_map.output_prefix}.set1.tsv"), emit: set1
+    tuple val(param_map.seed), val(param_map.overlap), path("${param_map.output_prefix}.set2.tsv"), emit: set2
     path "${param_map.output_prefix}.shared.tsv", emit: shared
 
     script:
@@ -37,9 +37,9 @@ workflow {
         } | geneSplit
 
     geneSplit.out.set1.concat(geneSplit.out.set2)
-        .map { seed, splitFile ->
+        .map { seed, overlap, splitFile ->
             [
-                name: splitFile.baseName,
+                name: "TCGA-${splitFile.baseName.endsWith('set1') ? 'SETA' : 'SETB'}-RNA-AE-${dim}-${seed}-O${overlap}",
                 seed: seed, // split seed is also the training seed
                 input_file: splitFile,
                 latent_dim: dim,

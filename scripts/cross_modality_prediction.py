@@ -43,25 +43,25 @@ def generate_predictions(direction,
         if len(d) == 0:
             raise ValueError(f"Loading Failed: {name} has no common entries with other datasets.") # Should be Shared, Sanity Check
     
-    target_model_name = "tcga.hm450_tumor" if direction == "rppa_to_meth" else "tcga.rppa_tumor"
+    target_model_name = "TCGA-METH-AE" if direction == "rppa_to_meth" else "TCGA-RPPA-AE"
     with torch.no_grad():
-        rna_model = factory.load(f"{models_dir}/tcga.rna_tumor.{dim}.model", device=device, dtype=dtype)
+        rna_model = factory.load(f"{models_dir}/TCGA-RNA-AE-{dim}.model", device=device, dtype=dtype)
         rna_model.eval()
         rna_embedded = tensor_dataframe(rna_model.encode(dataframe_tensor(rna)), index=rna.index)
         del rna_model
         torch.cuda.empty_cache() # Cleanup Mem
 
-        meth_model = factory.load(f"{models_dir}/tcga.hm450_tumor.{dim}.model", device=device, dtype=dtype)
+        meth_model = factory.load(f"{models_dir}/TCGA-METH-AE-{dim}.model", device=device, dtype=dtype)
         meth_model.eval()
         meth_embedded = tensor_dataframe(meth_model.encode(dataframe_tensor(meth)), index=meth.index)
-        if target_model_name != "tcga.hm450_tumor":
+        if target_model_name != "TCGA-METH-AE":
             del meth_model
             torch.cuda.empty_cache()
 
-        rppa_model = factory.load(f"{models_dir}/tcga.rppa_tumor.{dim}.model", device=device, dtype=dtype)
+        rppa_model = factory.load(f"{models_dir}/TCGA-RPPA-AE-{dim}.model", device=device, dtype=dtype)
         rppa_model.eval()
         rppa_embedded = tensor_dataframe(rppa_model.encode(dataframe_tensor(rppa)), index=rppa.index)
-        if target_model_name != "tcga.rppa_tumor":
+        if target_model_name != "TCGA-RPPA-AE":
             del rppa_model
             torch.cuda.empty_cache()
 

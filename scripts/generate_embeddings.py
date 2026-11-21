@@ -11,10 +11,10 @@ import argparse
 import embkit.models.vae
 
 DATA_LOADERS = {
-    "tcga_rna":      ("tcga.rna_tumor",    common.load_tcga_rna),
-    "tcga_meth":     ("tcga.hm450_tumor",  common.load_tcga_meth),
-    "tcga_rppa":     ("tcga.rppa_tumor",   common.load_tcga_rppa),
-    "metabric_rna":  ("metabric.rna_tumor", common.load_metabric_rna)}
+    "tcga_rna":      ("TCGA-RNA-AE",  "tcga.rna",     common.load_tcga_rna),
+    "tcga_meth":     ("TCGA-METH-AE", "tcga.hm450",   common.load_tcga_meth),
+    "tcga_rppa":     ("TCGA-RPPA-AE", "tcga.rppa",    common.load_tcga_rppa),
+    "metabric_rna":  ("META-RNA-AE",  "metabric.rna", common.load_metabric_rna)} # (model name, output name, loader)
 
 ISECT_KEYS = {"tcga_rna", "tcga_meth", "tcga_rppa"}
 
@@ -32,7 +32,7 @@ def __main__():
     device = get_device()
     dtype = torch.float32
 
-    model_name, load_data = DATA_LOADERS[args.data]
+    model_name, outname, load_data = DATA_LOADERS[args.data]
     if args.intersect and args.data in ISECT_KEYS:
         with open(args.intersect) as f:
             isect_ids = f.read().splitlines()
@@ -40,7 +40,7 @@ def __main__():
     else:
         data = load_data()
 
-    model = factory.load(f"{args.models_dir}/{model_name}.{args.dim}.model", device=device, dtype=dtype)
+    model = factory.load(f"{args.models_dir}/{model_name}-{args.dim}.model", device=device, dtype=dtype)
     model.eval()
 
     with torch.no_grad():
@@ -48,7 +48,6 @@ def __main__():
 
     os.makedirs(args.outdir, exist_ok=True)
     suffix = ".isect" if args.intersect and args.data in ISECT_KEYS else ""
-    outname = model_name.replace("_tumor", "")
     outpath = f"{args.outdir}/{outname}{suffix}.{args.dim}.embeddings.tsv"
     embedded.to_csv(outpath, sep="\t")
     print(f"Saved embeddings as {outpath}")

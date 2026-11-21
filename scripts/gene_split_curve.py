@@ -263,10 +263,10 @@ def __main__():
         for dnum, dim in enumerate(dims):
             print(f"Running dim {dim} ({dnum+1}/{len(dims)})")
             print("Loading models...")
-            model1 = factory.load(f"{args.models_dir}/gene_split_{seed}.set1.{dim}.model", device=device, dtype=dtype).eval()
+            model1 = factory.load(f"{args.models_dir}/TCGA-SETA-RNA-AE-{dim}-{seed}.model", device=device, dtype=dtype).eval()
             model1._sampling = False
 
-            model2 = factory.load(f"{args.models_dir}/gene_split_{seed}.set2.{dim}.model", device=device, dtype=dtype).eval()
+            model2 = factory.load(f"{args.models_dir}/TCGA-SETB-RNA-AE-{dim}-{seed}.model", device=device, dtype=dtype).eval()
             model2._sampling = False
 
             dfLong = run_anchor_experiment(

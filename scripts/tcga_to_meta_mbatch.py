@@ -25,8 +25,8 @@ RSCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mbatch_ebnpl
 
 def get_args():
     parser = argparse.ArgumentParser(description="Compare Procrustes rotation vs. MBatch EBN+ (standard R implementation) for TCGA<->META cross-cohort transformation, on shared anchor draws.")
-    parser.add_argument("-td", "--tcga_to_meta_dim", type=int, default=512, help="Latent dimension of the tcga.brca.rna_tumor/metabric.rna_tumor models used for the tcga_to_meta direction.")
-    parser.add_argument("-md", "--meta_to_tcga_dim", type=int, default=256, help="Latent dimension of the metabric.rna_tumor/tcga.brca.rna_tumor models used for the meta_to_tcga direction.")
+    parser.add_argument("-td", "--tcga_to_meta_dim", type=int, default=512, help="Latent dimension of the TCGA-BRCA-RNA-AE/META-RNA-AE models used for the tcga_to_meta direction.")
+    parser.add_argument("-md", "--meta_to_tcga_dim", type=int, default=256, help="Latent dimension of the META-RNA-AE/TCGA-BRCA-RNA-AE models used for the meta_to_tcga direction.")
     parser.add_argument("-a", "--anchors", type=int, default=400, help="Number of anchors per seed, shared by Procrustes and EBN+ (EBN+ pseudo-replicates).")
     parser.add_argument("-se", "--seeds", nargs="+", type=int, default=list(range(20)), help="Seeds for anchor-subset draws. Each draw is used by both methods (paired comparison).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models directory")
@@ -59,13 +59,13 @@ def run_direction(direction, tcgaDF, mbDF, tcgaSubtypes, mbSubtypes, tcgaSamples
         sourceAlign, targetAlign = alignTCGA, alignMB
         sourceSubtypes, targetSubtypes = tcgaSubtypes, mbSubtypes
         sourceSamples, targetSamples = tcgaSamples, mbSamples
-        source_prefix, target_prefix = "tcga.brca.rna_tumor", "metabric.rna_tumor"
+        source_prefix, target_prefix = "TCGA-BRCA-RNA-AE", "META-RNA-AE"
     else:
         sourceDF, targetDF = mbDF, tcgaDF
         sourceAlign, targetAlign = alignMB, alignTCGA
         sourceSubtypes, targetSubtypes = mbSubtypes, tcgaSubtypes
         sourceSamples, targetSamples = mbSamples, tcgaSamples
-        source_prefix, target_prefix = "metabric.rna_tumor", "tcga.brca.rna_tumor"
+        source_prefix, target_prefix = "META-RNA-AE", "TCGA-BRCA-RNA-AE"
 
     pool_size = len(sourceAlign)
 
@@ -81,9 +81,9 @@ def run_direction(direction, tcgaDF, mbDF, tcgaSubtypes, mbSubtypes, tcgaSamples
     write_matrix(targetDF[keep], workdir, "target")
 
     print("Loading models and encoding...")
-    sourceModel = factory.load(f"{models_dir}/{source_prefix}.{dim}.model", device=device, dtype=dtype).eval()
+    sourceModel = factory.load(f"{models_dir}/{source_prefix}-{dim}.model", device=device, dtype=dtype).eval()
     sourceModel.eval()
-    targetModel = factory.load(f"{models_dir}/{target_prefix}.{dim}.model", device=device, dtype=dtype).eval()
+    targetModel = factory.load(f"{models_dir}/{target_prefix}-{dim}.model", device=device, dtype=dtype).eval()
     targetModel.eval()
 
     with torch.no_grad():

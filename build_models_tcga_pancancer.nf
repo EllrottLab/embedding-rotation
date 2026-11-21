@@ -34,7 +34,7 @@ workflow trainRNA {
         tcga = grid.map { item ->
             item + [
                 input_file: file("${projectDir}/data/tcga.tumor.hugo.tsv"),// Pan-Cancer (TCGA)
-                name: "tcga.rna_tumor",
+                name: "TCGA-RNA-AE-${item.latent_dim}",
                 sampling: false
             ]
         } | trainVAE
@@ -48,7 +48,7 @@ workflow trainRPPA {
             .map { item ->
                 item + [
                     input_file: file("${projectDir}/data/rppa.tsv"),
-                    name: "tcga.rppa_tumor",
+                    name: "TCGA-RPPA-AE-${item.latent_dim}",
                     sampling: false
                 ]
             } | trainVAE
@@ -63,7 +63,7 @@ workflow trainHM450 {
                 item + [
                     input_file: file("${projectDir}/data/tcga_HM450.hdf5"),
                     group: "hm450",
-                    name: "tcga.hm450_tumor",
+                    name: "TCGA-METH-AE-${item.latent_dim}",
                     sampling: false
                 ]
             } | trainVAE

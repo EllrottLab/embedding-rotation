@@ -15,7 +15,7 @@ from common import json_to_df, pad_canvas_for_legend, get_plot_options, set_ylab
 def get_args():
     parser = argparse.ArgumentParser(description="Takes output from gene_split_betascan.py, formats data, and creates betascan performance plot.")
     parser.add_argument("-r", "--results-dir", type=str, default="../results/beta_scan", help="Directory containing betascan JSON and TSV files.")
-    parser.add_argument("-m", "--mu-path", type=str, default="../models/betascan/gene_split_{seed}.set1.{beta}.{dim}.model.latent_mu.tsv", help="Path template for latent mu TSV files (default: ../models/betascan/gene_split_{seed}.set1.{beta}.{dim}.model.latent_mu.tsv).")
+    parser.add_argument("-m", "--mu-path", type=str, default="../models/betascan/TCGA-SETA-RNA-VAE-{dim}-{seed}-B{beta}.model.latent_mu.tsv", help="Path template for latent mu TSV files (default: ../models/betascan/TCGA-SETA-RNA-VAE-{dim}-{seed}-B{beta}.model.latent_mu.tsv).")
     parser.add_argument("-o", "--outfile", type=str, default=None, help="Path to save the figure (default: ../figures/svgs/fig_betascan.svg).")
     parser.add_argument("--savestats", action="store_true", help="Save the betascan summary table as TSV to ../benchmarking_stats (flag).")
     return parser.parse_args()
@@ -23,7 +23,7 @@ def get_args():
 def calc_active_units(dim=512, # Potential feature added after og betascan, only reason outside of the main betascan_plot_prep() functiom/loop
     betas = ["0", "1e-6", "1e-5", "1e-4", "1e-3", "1e-2", "1e-1", "1"],
     seeds = ["42", "123", "456", "789", "101112"],
-    mu_path="../models/betascan/gene_split_{seed}.set1.{beta}.{dim}.model.latent_mu.tsv",
+    mu_path="../models/betascan/TCGA-SETA-RNA-VAE-{dim}-{seed}-B{beta}.model.latent_mu.tsv",
     var_thresh=1e-2):
     '''Calculates the mean percentage of active units (variance of mu > var_thresh) for each beta, averaged across the genesplit seeds.
     Set1 only: set2's encoder health is already tracked via the reconstruction RMSD panel (recon_rmsd_target), so this isolates set1 (VAE1) posterior collapse, which has no other proxy in the figure.'''
@@ -40,7 +40,7 @@ def calc_active_units(dim=512, # Potential feature added after og betascan, only
 
     return pd.DataFrame(records, index=None).set_index("beta")
 
-def betascan_plot_prep(results_dir, mu_path = "../models/betascan/gene_split_{seed}.set1.{beta}.{dim}.model.latent_mu.tsv"):
+def betascan_plot_prep(results_dir, mu_path = "../models/betascan/TCGA-SETA-RNA-VAE-{dim}-{seed}-B{beta}.model.latent_mu.tsv"):
     """ Prepares combined and means DataFrames keyed by beta string, sorted by float value for betascan performance plots."""
     json_files = glob.glob(os.path.join(results_dir, "betascan_nodecode.*.json"))
     betas = sorted([os.path.basename(f).removeprefix("betascan_nodecode.").removesuffix(".json") for f in json_files], key=float)

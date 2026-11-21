@@ -44,9 +44,9 @@ def run_imputation_test(models_dir, seed, overlap, dim, anchors, tcgaTypes, devi
     tissues = tissueMap.unique()
     full_pool = df1.index
 
-    model1 = factory.load(f"{prefix}.set1.{dim}.model", device=device, dtype=dtype)
+    model1 = factory.load(f"{models_dir}/TCGA-SETA-RNA-AE-{dim}-{seed}-O{overlap}.model", device=device, dtype=dtype)
     model1.eval()
-    model2 = factory.load(f"{prefix}.set2.{dim}.model", device=device, dtype=dtype)
+    model2 = factory.load(f"{models_dir}/TCGA-SETB-RNA-AE-{dim}-{seed}-O{overlap}.model", device=device, dtype=dtype)
     model2.eval()
 
     df1Tensor = dataframe_tensor(df1, device=device, dtype=dtype)

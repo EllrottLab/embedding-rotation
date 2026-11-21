@@ -25,7 +25,7 @@ def get_args():
     parser.add_argument("-rg", "--experiment_range", nargs="+", type=int, default=(list(range(10, 100, 10)) + list(range(100, 1001, 100))), help="List of anchor counts to evaluate, log-scaled (Ex: 10, 20, ..., 100, 200, ..., 1000).")
     parser.add_argument("-se", "--seeds", nargs="+", type=int, default=[42, 123, 456, 789, 101112], help="Seeds to evaluate, seeding anchor sampling and classifiers (Ex: 123 456).")
     parser.add_argument("-o", "--outfile", type=str, default="../results/cross_cohort/transformation_alignment_learning_curve.json", help="Path to JSON file to write output to with 'transformation' to be replaced with transformation direction.")
-    parser.add_argument("--pancancer", action="store_true", help="Use pan-cancer TCGA model (tcga.rna_tumor) instead of BRCA-only (tcga.brca.rna_tumor, default).")
+    parser.add_argument("--pancancer", action="store_true", help="Use pan-cancer TCGA model (TCGA-RNA-AE) instead of BRCA-only (TCGA-BRCA-RNA-AE, default).")
     return parser.parse_args()
 
 def fit_cv_classifiers(x, y, seed):
@@ -77,9 +77,9 @@ def run_joint_anchor_experiment(dims,
         for dnum, dim in enumerate(dims):
             print(f"Running dim {dim} ({dnum+1}/{len(dims)})")
             print("Loading models and encoding...")
-            tcgaModel = factory.load(f"{args.models_dir}/{tcga_model_prefix}.{dim}.model", device=device, dtype=dtype).eval()
+            tcgaModel = factory.load(f"{args.models_dir}/{tcga_model_prefix}-{dim}.model", device=device, dtype=dtype).eval()
             tcgaModel._sampling = False # should be redundant now...
-            mbModel = factory.load(f"{args.models_dir}/metabric.rna_tumor.{dim}.model", device=device, dtype=dtype).eval()
+            mbModel = factory.load(f"{args.models_dir}/META-RNA-AE-{dim}.model", device=device, dtype=dtype).eval()
             mbModel._sampling = False
             with torch.no_grad():
                 tcgaTensor = dataframe_tensor(tcgaDF, device=device, dtype=dtype)
@@ -207,10 +207,10 @@ def __main__():
 
     print("Loading data and computing alignment...")
     if args.pancancer:
-        tcga_model_prefix = "tcga.rna_tumor"
+        tcga_model_prefix = "TCGA-RNA-AE"
         tcgaDF = common.load_tcga_rna()
     else:
-        tcga_model_prefix = "tcga.brca.rna_tumor"
+        tcga_model_prefix = "TCGA-BRCA-RNA-AE"
         tcgaDF = common.load_tcga_brca_rna()
 
     mbDF = common.load_metabric_rna()

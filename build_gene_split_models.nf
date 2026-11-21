@@ -38,7 +38,7 @@ workflow {
     geneSplit.out.set1.concat(geneSplit.out.set2).combine(dims)
         .map { seed, file, dim ->
             [
-                name: file.baseName,
+                name: "TCGA-${file.baseName.endsWith('set1') ? 'SETA' : 'SETB'}-RNA-AE-${dim}-${seed}",
                 seed: seed, // split seed is also the training seed
                 input_file: file,
                 latent_dim: dim,

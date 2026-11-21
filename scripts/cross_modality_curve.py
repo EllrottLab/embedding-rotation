@@ -88,10 +88,10 @@ def main():
     ]) # build() appends the output Linear (-> latent dim, no decode)
 
     print(f"Loading models for {dim} latent dims...")
-    rna_model = factory.load(f"{models_dir}/tcga.rna_tumor.{dim}.model", device=device, dtype=dtype)
+    rna_model = factory.load(f"{models_dir}/TCGA-RNA-AE-{dim}.model", device=device, dtype=dtype)
     rna_model.to(device)
     rna_model.eval()
-    rppa_model = factory.load(f"{models_dir}/tcga.rppa_tumor.{dim}.model", device=device, dtype=dtype)
+    rppa_model = factory.load(f"{models_dir}/TCGA-RPPA-AE-{dim}.model", device=device, dtype=dtype)
     rppa_model.to(device)
     rppa_model.eval()
 

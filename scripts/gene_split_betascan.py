@@ -52,7 +52,6 @@ def main():
 
     for seed_i, (seed, pathbase) in enumerate(mapping.items(), 1):
         print(f"Running seed {seed} ({seed_i}/{len(mapping)})")
-        name = f"gene_split_{seed}" # Model files keep the gene_split_ prefix
         rand_seed = int(seed)
         np.random.seed(rand_seed)
 
@@ -85,11 +84,11 @@ def main():
 
         for beta_i, beta in enumerate(args.betas, 1):
             print(f"\tRunning beta {beta} ({beta_i}/{len(args.betas)})")
-            model1 = factory.load( Path(args.models_dir) / f"{name}.set1.{beta}.{dim}.model", device=device )
+            model1 = factory.load( Path(args.models_dir) / f"TCGA-SETA-RNA-VAE-{dim}-{seed}-B{beta}.model", device=device )
             model1._sampling = False # Deterministic. Should be set to False with eval (PR#62)
             model1.eval()
 
-            model2 = factory.load( Path(args.models_dir) / f"{name}.set2.{beta}.{dim}.model", device=device )
+            model2 = factory.load( Path(args.models_dir) / f"TCGA-SETB-RNA-VAE-{dim}-{seed}-B{beta}.model", device=device )
             model2._sampling = False
             model2.eval()
 

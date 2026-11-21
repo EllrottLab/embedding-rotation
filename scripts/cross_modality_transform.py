@@ -63,15 +63,15 @@ def main():
 
     for dim_num, dim in enumerate(dims): # Load in the models, set to eval mode
         print(f"Running dim {dim} ({dim_num+1}/{len(dims)})")
-        rna_model = factory.load(f"{args.models_dir}/tcga.rna_tumor.{dim}.model", device=device, dtype=dtype)
+        rna_model = factory.load(f"{args.models_dir}/TCGA-RNA-AE-{dim}.model", device=device, dtype=dtype)
         rna_model.to(device)
         rna_model.eval() # No .encoder.eval()
 
-        meth_model = factory.load(f"{args.models_dir}/tcga.hm450_tumor.{dim}.model", device=device, dtype=dtype)
+        meth_model = factory.load(f"{args.models_dir}/TCGA-METH-AE-{dim}.model", device=device, dtype=dtype)
         meth_model.to(device)
         meth_model.eval()
 
-        rppa_model = factory.load(f"{args.models_dir}/tcga.rppa_tumor.{dim}.model", device=device, dtype=dtype)
+        rppa_model = factory.load(f"{args.models_dir}/TCGA-RPPA-AE-{dim}.model", device=device, dtype=dtype)
         rppa_model.to(device)
         rppa_model.eval()
 

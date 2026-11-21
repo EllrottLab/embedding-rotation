@@ -49,7 +49,7 @@ def main():
     tensor = dataframe_tensor(tcgarna, device=device, dtype=dtype)
 
     print(f"Loading base model (seed {args.base_seed}) and encoding...")
-    base_model = factory.load(f"{args.models_dir}/tcga.brca.rna_tumor_{args.base_seed}.{dim}.model", device=device, dtype=dtype)
+    base_model = factory.load(f"{args.models_dir}/TCGA-BRCA-RNA-AE-{dim}-{args.base_seed}.model", device=device, dtype=dtype)
     base_model._sampling = False # This is unnecessary, kept for consiatency with older scripts
     base_model.eval()
     with torch.no_grad():
@@ -78,7 +78,7 @@ def main():
 
     for seed in args.seeds:
         print(f"Rotating seed {seed} into base space...")
-        seed_model = factory.load(f"{args.models_dir}/tcga.brca.rna_tumor_{seed}.{dim}.model", device=device, dtype=dtype)
+        seed_model = factory.load(f"{args.models_dir}/TCGA-BRCA-RNA-AE-{dim}-{seed}.model", device=device, dtype=dtype)
         seed_model._sampling = False #
         seed_model.eval()
         with torch.no_grad():
