@@ -44,7 +44,7 @@ workflow trainRNA {
         tcga_grid = Channel.from(dims.collect { dim -> rna_base + [latent_dim: dim] })
         tcga = tcga_grid.map { item ->
             item + [
-                input_file: file("${projectDir}/data/tcga.tumor.hugo.brca.tsv"),// BRCA (TCGA) Only
+                input_file: file("${projectDir}/../data/tcga.tumor.hugo.brca.tsv"),// BRCA (TCGA) Only
                 name: "TCGA-BRCA-RNA-AE-${item.latent_dim}",
                 sampling: false
             ]
@@ -53,7 +53,7 @@ workflow trainRNA {
         metabric_grid = Channel.from(dims.collect { dim -> metabric_base + [latent_dim: dim] })
         metabric = metabric_grid.map { item ->
             item + [
-                input_file: file("${projectDir}/data/metabric.hugo.tsv"),
+                input_file: file("${projectDir}/../data/metabric.hugo.tsv"),
                 name: "META-RNA-AE-${item.latent_dim}",
                 sampling: false
             ]
@@ -69,7 +69,7 @@ workflow trainRPPA {
         Channel.from(dims.collect { dim -> rppa_base + [latent_dim: dim] })
             .map { item ->
                 item + [
-                    input_file: file("${projectDir}/data/rppa.tsv"),
+                    input_file: file("${projectDir}/../data/rppa.tsv"),
                     name: "TCGA-RPPA-AE-${item.latent_dim}",
                     sampling: false
                 ]
@@ -83,7 +83,7 @@ workflow trainHM450 {
         Channel.from(dims.collect { dim -> hm450_base + [latent_dim: dim] })
             .map { item ->
                 item + [
-                    input_file: file("${projectDir}/data/tcga_HM450.hdf5"),
+                    input_file: file("${projectDir}/../data/tcga_HM450.hdf5"),
                     group: "hm450",
                     name: "TCGA-METH-AE-${item.latent_dim}",
                     sampling: false

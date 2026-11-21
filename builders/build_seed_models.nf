@@ -19,7 +19,7 @@ workflow trainRNA {
         }
         tcga = tcga_grid.map { item ->
             item + [
-                input_file: file("${projectDir}/data/tcga.tumor.hugo.brca.tsv"),// BRCA (TCGA) Only
+                input_file: file("${projectDir}/../data/tcga.tumor.hugo.brca.tsv"),// BRCA (TCGA) Only
                 name: "TCGA-BRCA-RNA-AE-${item.latent_dim}-${item.seed}",
                 sampling: false
             ]

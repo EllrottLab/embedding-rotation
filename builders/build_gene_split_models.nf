@@ -1,5 +1,5 @@
 
-splitScript = file("${projectDir}/prep/gene-split.py")
+splitScript = file("${projectDir}/../prep/gene-split.py")
 
 include { trainVAE } from "./wflib/process.nf"
 
@@ -27,7 +27,7 @@ workflow {
         .map { seed -> 
             [
                 seed: seed,
-                input_file: file("${projectDir}/data/tcga.tumor.hugo.tsv"),
+                input_file: file("${projectDir}/../data/tcga.tumor.hugo.tsv"),
                 output_prefix: "gene_split_${seed}"
             ]
         } | geneSplit

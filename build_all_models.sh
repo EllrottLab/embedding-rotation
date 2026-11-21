@@ -9,12 +9,12 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 declare -A NF_SCRIPT=(
-    [allmodels]=build_models.nf
-    [pancancer]=build_models_tcga_pancancer.nf
-    [seed]=build_seed_models.nf
-    [genesplit]=build_gene_split_models.nf
-    [betascan]=build_betascan_models.nf
-    [impute]=build_impute_models.nf)
+    [allmodels]=builders/build_models.nf
+    [pancancer]=builders/build_models_tcga_pancancer.nf
+    [seed]=builders/build_seed_models.nf
+    [genesplit]=builders/build_gene_split_models.nf
+    [betascan]=builders/build_betascan_models.nf
+    [impute]=builders/build_impute_models.nf)
 
 declare -A OUTDIR=(
     [allmodels]=allmodels

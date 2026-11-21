@@ -134,15 +134,15 @@ Format: `<Source>-[Subset]-<Modality>-<AE|VAE>-<Latent Dim>-[Seed]-[Variable]`, 
 
 | Model | Experiment | Count | Model Builder |
 |-|-|-|-|
-| `TCGA-RNA-AE-<dim>` | Cross-modality | 7 | [build_models_tcga_pancancer.nf](build_models_tcga_pancancer.nf) |
-| `TCGA-RPPA-AE-<dim>` | Cross-modality | 7 | [build_models.nf](build_models.nf) |
-| `TCGA-METH-AE-<dim>` | Cross-modality | 7 | [build_models.nf](build_models.nf) |
-| `TCGA-BRCA-RNA-AE-<dim>` | Cross-cohort | 7 | [build_models.nf](build_models.nf) |
-| `META-RNA-AE-<dim>` | Cross-cohort | 7 | [build_models.nf](build_models.nf) |
-| `TCGA-BRCA-RNA-AE-<dim>-<seed>` | Seed rotation | 35 | [build_seed_models.nf](build_seed_models.nf) |
-| `TCGA-SET<A\|B>-RNA-AE-<dim>-<seed>` | Gene split | 70 | [build_gene_split_models.nf](build_gene_split_models.nf) |
-| `TCGA-SET<A\|B>-RNA-VAE-512-<seed>-B<β>` | Betascan | 80 | [build_betascan_models.nf](build_betascan_models.nf) |
-| `TCGA-SET<A\|B>-RNA-AE-512-<seed>-O<pct>` | Imputation | 250 | [build_impute_models.nf](build_impute_models.nf) |
+| `TCGA-RNA-AE-<dim>` | Cross-modality | 7 | [build_models_tcga_pancancer.nf](builders/build_models_tcga_pancancer.nf) |
+| `TCGA-RPPA-AE-<dim>` | Cross-modality | 7 | [build_models.nf](builders/build_models.nf) |
+| `TCGA-METH-AE-<dim>` | Cross-modality | 7 | [build_models.nf](builders/build_models.nf) |
+| `TCGA-BRCA-RNA-AE-<dim>` | Cross-cohort | 7 | [build_models.nf](builders/build_models.nf) |
+| `META-RNA-AE-<dim>` | Cross-cohort | 7 | [build_models.nf](builders/build_models.nf) |
+| `TCGA-BRCA-RNA-AE-<dim>-<seed>` | Seed rotation | 35 | [build_seed_models.nf](builders/build_seed_models.nf) |
+| `TCGA-SET<A\|B>-RNA-AE-<dim>-<seed>` | Gene split | 70 | [build_gene_split_models.nf](builders/build_gene_split_models.nf) |
+| `TCGA-SET<A\|B>-RNA-VAE-512-<seed>-B<β>` | Betascan | 80 | [build_betascan_models.nf](builders/build_betascan_models.nf) |
+| `TCGA-SET<A\|B>-RNA-AE-512-<seed>-O<pct>` | Imputation | 250 | [build_impute_models.nf](builders/build_impute_models.nf) |
 
 `META` = METABRIC, `METH` = HM450 methylation, `SET<A|B>` = gene-split half, `B<β>` = KL weight, `O<pct>` = gene overlap %.
 
@@ -150,12 +150,12 @@ Format: `<Source>-[Subset]-<Modality>-<AE|VAE>-<Latent Dim>-[Seed]-[Variable]`, 
 Each Nextflow builder above can be run on its own. Intermediate information is saved, and completed models are skipped, so interrupted builds can be rerun safely. From the repo root, with the `embedding-rotation` env active:
 
 ```bash
-nextflow run build_models.nf --outdir models/allmodels/ # RNA, RPPA, HM450
-nextflow run build_models_tcga_pancancer.nf --outdir models/allmodels/
-nextflow run build_seed_models.nf --outdir models/seed_models/
-nextflow run build_gene_split_models.nf --outdir models/genesplit/
-nextflow run build_betascan_models.nf --outdir models/betascan/
-nextflow run build_impute_models.nf --outdir models/imputation/
+nextflow run builders/build_models.nf --outdir models/allmodels/ # RNA, RPPA, HM450
+nextflow run builders/build_models_tcga_pancancer.nf --outdir models/allmodels/
+nextflow run builders/build_seed_models.nf --outdir models/seed_models/
+nextflow run builders/build_gene_split_models.nf --outdir models/genesplit/
+nextflow run builders/build_betascan_models.nf --outdir models/betascan/
+nextflow run builders/build_impute_models.nf --outdir models/imputation/
 ```
 > **Note:**  the builder scripts may need revision so as not to exceed available computational resources, particularly HM450 (`build_models.nf`), which requires ~30 GB of GPU memory and ~5-6.5 h per latent dim. By default, each builder trains one model at a time. This can be changed with `--max_forks <n>` (or `MAX_FORKS=<n>` with `build_all_models.sh`). Please review these settings prior to building models.
 
@@ -164,7 +164,7 @@ nextflow run build_impute_models.nf --outdir models/imputation/
 ---
 # Experiment Table
 
-All experiments beyond the initial setup and model building, above, can be completed via [run_pipeline.sh](run_pipeline.sh) or via [Makefile](Makefile). Note that running individual scripts from the table below with unique configurations may alter seed consumption and produce different results than those reported. Many scripts listed below possess default arguments that differ from the reported configurations. See run_pipeline.sh or refer to the preprint for the exact arguments used.
+All experiments beyond the initial setup and model building, above, can be completed via [run_pipeline.sh](run_pipeline.sh) or via [Makefile](Makefile) (**Currently Unavailable**). Note that running individual scripts from the table below with unique configurations may alter seed consumption and produce different results than those reported. Many scripts listed below possess default arguments that differ from the reported configurations. See run_pipeline.sh or refer to the preprint for the exact arguments used.
 
 | Exp Name                       |Analysis Script(s)|Figure(s)/ Stats|
 |----------------------------|-|-|
