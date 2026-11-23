@@ -26,7 +26,7 @@ RSCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mbatch_ebnpl
 def get_args():
     parser = argparse.ArgumentParser(description="Compare Procrustes rotation vs. MBatch EBN+ (standard R implementation) for TCGA<->META cross-cohort transformation, on shared anchor draws.")
     parser.add_argument("-td", "--tcga_to_meta_dim", type=int, default=512, help="Latent dimension of the TCGA-BRCA-RNA-AE/META-RNA-AE models used for the tcga_to_meta direction.")
-    parser.add_argument("-md", "--meta_to_tcga_dim", type=int, default=256, help="Latent dimension of the META-RNA-AE/TCGA-BRCA-RNA-AE models used for the meta_to_tcga direction.")
+    parser.add_argument("-md", "--meta_to_tcga_dim", type=int, default=512, help="Latent dimension of the META-RNA-AE/TCGA-BRCA-RNA-AE models used for the meta_to_tcga direction.")
     parser.add_argument("-a", "--anchors", type=int, default=400, help="Number of anchors per seed, shared by Procrustes and EBN+ (EBN+ pseudo-replicates).")
     parser.add_argument("-se", "--seeds", nargs="+", type=int, default=list(range(20)), help="Seeds for anchor-subset draws. Each draw is used by both methods (paired comparison).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models directory")

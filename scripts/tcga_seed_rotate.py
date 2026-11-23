@@ -24,7 +24,7 @@ def get_args():
     parser = argparse.ArgumentParser(description="Align multiple seed-model embeddings one seeded model and compare BRCA subtype recognition.")
     parser.add_argument("-b", "--base_seed", type=int, default=42, help="Seed whose embedding space is the alignment target, must match model. (default: 42).")
     parser.add_argument("-s", "--seeds", nargs="+", type=int, default=[123, 456, 789, 101112], help="Model seeds to rotate, must match models. (default: 123 456 789 101112).")
-    parser.add_argument("-d", "--dim", type=int, default=1280, help="Latent dimension to evaluate (default: 1280).")
+    parser.add_argument("-d", "--dim", type=int, default=512, help="Latent dimension to evaluate (default: 512).")
     parser.add_argument("-k", "--folds", type=int, default=5, help="Number of stratified CV folds (default: 5).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/seed_models", help="Path to models directory")
     parser.add_argument("-o", "--output_dir", type=str, default="../results/seed_alignment", help="Directory to save results.")

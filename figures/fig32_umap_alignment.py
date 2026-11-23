@@ -33,7 +33,7 @@ def get_args():
     parser.add_argument("--dim-tm", type=int, default=512, help="Dimension for the TCGA→META row (default = 512).")
     parser.add_argument("--dim-joint", type=int, default=512, help="Dimension for the joint row (default = 512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Directory where the built models live (default = ../models/allmodels)")
-    parser.add_argument("-c", "--count", default=None, help="Number of Anchors to Use for Alignment (default = None -> All Genes).")
+    parser.add_argument("-c", "--count", default=400, help="Number of Anchors to Use for Alignment (default = 400).")
     parser.add_argument("-o", "--outfile", default="./svgs/fig32_umap_alignment.svg", help="Path to save the figure. (None -> No Save)")
     parser.add_argument("--savestats", action="store_true", help="Save the per-sample UMAP coordinates/labels and annotated BA values as TSV to ../benchmarking_stats (flag).")
     return parser.parse_args()

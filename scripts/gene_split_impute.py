@@ -18,7 +18,7 @@ from statsmodels.stats.multitest import multipletests
 
 def get_args():
     parser = argparse.ArgumentParser(description="Compare imputation RMSD on overlapping (shared) genes vs imputed (unique) genes for the gene-split overlap experiment.")
-    parser.add_argument("-d", "--dim", type=int, default=1024, help="Latent dimension of the trained models.")
+    parser.add_argument("-d", "--dim", type=int, default=512, help="Latent dimension of the trained models.")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/imputation", help="Path to models/split-data directory (output of build_impute_models.nf).")
     parser.add_argument("-se", "--seeds", nargs="+", type=int, default=[42, 123, 456, 789, 101112] + list(range(1, 21)), help="Seeds to evaluate.")
     parser.add_argument("-ov", "--overlaps", nargs="+", type=int, default=[10, 25, 50, 75, 90], help="Overlap percentages to evaluate.")
