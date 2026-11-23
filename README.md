@@ -166,6 +166,14 @@ nextflow run builders/build_impute_models.nf --outdir models/imputation/
 
 All experiments beyond the initial setup and model building, above, can be completed via [run_pipeline.sh](run_pipeline.sh) or via [Makefile](Makefile) (**Currently Unavailable**). Note that running individual scripts from the table below with unique configurations may alter seed consumption and produce different results than those reported. Many scripts listed below possess default arguments that differ from the reported configurations. See run_pipeline.sh or refer to the preprint for the exact arguments used.
 
+[run_pipeline.sh](run_pipeline.sh) submits each step as a SLURM job, with figures gated on the data they need. Set your cluster's settings as environment variables first (all required settings are listed at the top of the script). `GPU_PARTITION` and `CPU_PARTITION` are required:
+
+```bash
+export GPU_PARTITION=<gpu partition> CPU_PARTITION=<cpu partition> SLURM_ACCOUNT=<account>
+./run_pipeline.sh --test # test
+./run_pipeline.sh
+```
+
 | Exp Name                       |Analysis Script(s)|Figure(s)/ Stats|
 |----------------------------|-|-|
 | gene_split_rotate_betascan |[gene_split_betascan.py](scripts/gene_split_betascan.py)|[fig_betascan.py](figures/fig_betascan.py) (2.5)|
