@@ -18,10 +18,10 @@ def get_args():
     parser.add_argument("-j", "--jsonpath", type=str, default="../results/gene_split/tcga_genesplit.{d}.json", help="Path to the json files output from gene_split_transform.py (Ex: ../results/gene_split/tcga_genesplit.{d}.json).")
     parser.add_argument("-t", "--tsvpath", type=str, default="../results/gene_split/tcga_genesplit_rmsd.{d}.tsv", help="Path to the tsv files output from gene_split_transform.py (Ex: ../results/gene_split/tcga_genesplit_rmsd.{d}.tsv).")
     parser.add_argument("-o", "--outfile", type=str, default="../figures/svgs/fig21_rmsd_recognition_by_dim.svg", help="Path to save the figure (Ex: ../figures/svgs/fig21_rmsd_recognition_by_dim.svg).")
-    parser.add_argument("--nodecode", action="store_true", help="Flag to indicate if the json files passed to the jsonpath argument are from the nodecode experiment. Othersie, assumes regular (with reconstruction).")
-    parser.add_argument("--title", type=str, default=None, help="Plot title (default: None, uses the automatic nodecode/full-transform title).")
+    parser.add_argument("--embedding", action="store_true", help="Flag to indicate the json files passed to the jsonpath argument are from the embedding-space transform (no decoding). Otherwise, assumes the input-space transform (decoded).")
+    parser.add_argument("--title", type=str, default=None, help="Plot title (default: None, uses the automatic embedding-space/input-space title).")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
-    parser.add_argument("--run_sigtesting", action="store_true", help="Also run the paired decode-vs-nodecode significance test (needs both decode and nodecode json already present; flag).")
+    parser.add_argument("--run_sigtesting", action="store_true", help="Also run the paired input-space vs embedding-space significance test (needs both input-space and embedding-space json already present; flag).")
     return parser.parse_args()
 
 def create_joined_df(json_path:str, tsv_path:str):
@@ -58,7 +58,7 @@ def prepare_data_21(dims = [64, 128, 256, 512, 768, 1024, 1280],
         if not os.path.exists("../benchmarking_stats"):
             os.makedirs("../benchmarking_stats")
         if nodecode:
-            stats_path = "../benchmarking_stats/fig21_rmsd_recognition_by_dim_nodecode_stats.tsv"
+            stats_path = "../benchmarking_stats/fig21_rmsd_recognition_by_dim_embedding_stats.tsv"
         else:
             stats_path = "../benchmarking_stats/fig21_rmsd_recognition_by_dim_stats.tsv"
         means.to_csv(stats_path, sep="\t")
@@ -98,14 +98,14 @@ def create_figure_21(combined,
     stds = combined.groupby("dim")[[rmsd_option, "transfer_test_ba"]].std()  # Across the 5 genesplit seeds (independent VAE retrains)
     floor_by_dim = combined.groupby("dim")["recon_rmsd_target"].agg(["mean", "std"]) # Reconstruction-floor line (full transform only)
 
-    print_header(f"fig21  RMSD and BA by latent dim, {'no-decode' if nodecode else 'full'} transform", unit="genesplit seed", n=len(seeds), spread="SD")
+    print_header(f"fig21  RMSD and BA by latent dim, {'embedding-space' if nodecode else 'input-space'} transform", unit="genesplit seed", n=len(seeds), spread="SD")
     print_table(["dim", "RMSD", "SD", "BA", "SD"],
                 [[d, fmt_num(means.loc[d, rmsd_option]), fmt_num(stds.loc[d, rmsd_option]),
                   fmt_num(means.loc[d, "transfer_test_ba"]), fmt_num(stds.loc[d, "transfer_test_ba"])] for d in dims])
 
     if savestats:
         os.makedirs("../results/reported_stats", exist_ok=True)
-        suffix = "nodecode" if nodecode else "full"
+        suffix = "embedding" if nodecode else "input"
         table = pd.DataFrame({
             "dim": dims,
             "rmsd_mean": [means.loc[d, rmsd_option] for d in dims],
@@ -154,7 +154,7 @@ def create_figure_21(combined,
         if outfile is not None:
             if not outfile.endswith(".svg"):
                 outfile += ".svg"
-            outfile = outfile.replace(".svg", "_nodecode.svg")
+            outfile = outfile.replace(".svg", "_embedding.svg")
 
     else:
         ax1.set_ylabel("Transform Error (RMSD)", color=color_a)
@@ -223,22 +223,22 @@ def report_fnd_stats(dims = [64, 128, 256, 512, 768, 1024, 1280],
             "t": t_stat,
             "p": p_val,
             "n": len(g),
-            "ceiling_nodecode_mean": ceiling_nodecode_by_dim.loc[d, "mean"],
-            "ceiling_nodecode_std": ceiling_nodecode_by_dim.loc[d, "std"]}
+            "ceiling_embedding_mean": ceiling_nodecode_by_dim.loc[d, "mean"],
+            "ceiling_embedding_std": ceiling_nodecode_by_dim.loc[d, "std"]}
 
     _, p_holm, _, _ = multipletests([v["p"] for v in dim_results.values()], method="holm")
     for d, p_adj in zip(dim_results.keys(), p_holm):
         dim_results[d]["p_holm"] = p_adj
 
-    print_header("fig21  transfer BA, no-decode vs full transform", unit="genesplit seed", n=n_seeds,
-                 contrast="nodecode - decode (paired)", p_adj=f"holm({len(dim_results)})")
-    ceiling_rows = [["decode, all dims", fmt_num(ceiling_decode_mean), fmt_num(ceiling_decode_std)]]
-    ceiling_rows += [[f"nodecode, dim {d}", fmt_num(r["mean"]), fmt_num(r["std"])] for d, r in ceiling_nodecode_by_dim.iterrows()]
+    print_header("fig21  transfer BA, embedding-space vs input-space transform", unit="genesplit seed", n=n_seeds,
+                 contrast="embedding - input (paired)", p_adj=f"holm({len(dim_results)})")
+    ceiling_rows = [["input, all dims", fmt_num(ceiling_decode_mean), fmt_num(ceiling_decode_std)]]
+    ceiling_rows += [[f"embedding, dim {d}", fmt_num(r["mean"]), fmt_num(r["std"])] for d, r in ceiling_nodecode_by_dim.iterrows()]
     print_table(["native ceiling BA", "mean", "SD"], ceiling_rows)
     print_table(["dim", "ΔBA", "SE", "t", "df", "p", "p_adj"],
                 [[d, fmt_num(r["diff"], signed=True), fmt_num(r["diff_se"]), f"{r['t']:.2f}", r["n"] - 1, fmt_p(r["p"]), fmt_p(r["p_holm"])]
                  for d, r in dim_results.items()])
-    print(f"pooled: per-seed mean over {len(dims)} dims; nodecode higher in {wins}/{n} dim x seed pairs")
+    print(f"pooled: per-seed mean over {len(dims)} dims; embedding higher in {wins}/{n} dim x seed pairs")
     print_table(["pooled", "diff", "SE", "t", "df", "p"], [
         ["ΔBA", fmt_num(seed_means["delta_ba"].mean(), signed=True), fmt_num(seed_means["delta_ba"].sem()), f"{t_ba:.2f}", n_seeds - 1, fmt_p(p_ba)],
         ["Δ(BA/ceiling)", fmt_num(seed_means["diff_ratio"].mean(), signed=True), fmt_num(seed_means["diff_ratio"].sem()), f"{t_ratio:.2f}", n_seeds - 1, fmt_p(p_ratio)]])
@@ -246,21 +246,21 @@ def report_fnd_stats(dims = [64, 128, 256, 512, 768, 1024, 1280],
     if savestats:
         os.makedirs("../results/reported_stats", exist_ok=True)
         dim_table = pd.DataFrame([{"dim": d, **r} for d, r in dim_results.items()])
-        dim_table = dim_table[["dim", "n", "diff", "diff_se", "t", "p", "p_holm", "ceiling_nodecode_mean", "ceiling_nodecode_std"]]
-        dim_table.to_csv("../results/reported_stats/fig21_decode_vs_nodecode_by_dim.tsv", sep="\t", index=False)
-        print("Saved ../results/reported_stats/fig21_decode_vs_nodecode_by_dim.tsv")
+        dim_table = dim_table[["dim", "n", "diff", "diff_se", "t", "p", "p_holm", "ceiling_embedding_mean", "ceiling_embedding_std"]]
+        dim_table.to_csv("../results/reported_stats/fig21_input_vs_embedding_by_dim.tsv", sep="\t", index=False)
+        print("Saved ../results/reported_stats/fig21_input_vs_embedding_by_dim.tsv")
         pooled = pd.DataFrame([{
             "n": n_seeds, "n_pairs": n, "wins": wins,
             "delta_ba": seed_means["delta_ba"].mean(), "delta_ba_se": seed_means["delta_ba"].sem(), "ba_t": t_ba, "ba_p": p_ba,
             "ratio_diff": seed_means["diff_ratio"].mean(), "ratio_diff_se": seed_means["diff_ratio"].sem(), "ratio_t": t_ratio, "ratio_p": p_ratio,
-            "ceiling_decode_mean": ceiling_decode_mean, "ceiling_decode_std": ceiling_decode_std}])
-        pooled.to_csv("../results/reported_stats/fig21_decode_vs_nodecode_pooled.tsv", sep="\t", index=False)
-        print("Saved ../results/reported_stats/fig21_decode_vs_nodecode_pooled.tsv")
+            "ceiling_input_mean": ceiling_decode_mean, "ceiling_input_std": ceiling_decode_std}])
+        pooled.to_csv("../results/reported_stats/fig21_input_vs_embedding_pooled.tsv", sep="\t", index=False)
+        print("Saved ../results/reported_stats/fig21_input_vs_embedding_pooled.tsv")
 
 def main():
     args = get_args()
-    combined, means = prepare_data_21(dims=args.dims, jsonpath=args.jsonpath, tsvpath=args.tsvpath, savestats=args.savestats, nodecode=args.nodecode)
-    create_figure_21(combined, means, outfile = args.outfile, nodecode=args.nodecode, title=args.title, savestats=args.savestats)
+    combined, means = prepare_data_21(dims=args.dims, jsonpath=args.jsonpath, tsvpath=args.tsvpath, savestats=args.savestats, nodecode=args.embedding)
+    create_figure_21(combined, means, outfile = args.outfile, nodecode=args.embedding, title=args.title, savestats=args.savestats)
     if args.run_sigtesting:
         report_fnd_stats(dims=args.dims, savestats=args.savestats)
 

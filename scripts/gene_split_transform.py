@@ -211,7 +211,7 @@ def main():
         print(f"Saved {gene_recon_path}")
 
     for dim in dims:
-        json_outputs = {
+        json_outputs = { # "nodecode" = embedding-space transform, figures/stats label it "embedding"
             "tcga_genesplit_nodecode": nodecode_dim_results,
             "tcga_genesplit_nodecode_lsq": nodecode_lsq_dim_results,
             "tcga_genesplit_set2comp": set2comp_dim_results,

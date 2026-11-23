@@ -220,11 +220,11 @@ job_crossmod_merge=$(submit_job "crossmod_merge" "$FIG_PARTITION" "$FIG_TIME" "$
 # Figures —> Gated on data-gen job
 echo "===== Figures: Gene Split =====" >&2
 
-submit_job "fig21_decode" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_pancan" \
+submit_job "fig21_input" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_pancan" \
     "cd $REPO_ROOT/figures && ./fig21_rmsd_recognition_by_dim.py -j ../results/gene_split/tcga_genesplit.{d}.json -t ../results/gene_split/tcga_genesplit_rmsd.{d}.tsv -o ./svgs/fig21_rmsd_recognition_by_dim.svg --savestats --run_sigtesting" > /dev/null
 
-submit_job "fig21_nodecode" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_pancan" \
-    "cd $REPO_ROOT/figures && ./fig21_rmsd_recognition_by_dim.py -j ../results/gene_split/tcga_genesplit_nodecode.{d}.json -t ../results/gene_split/tcga_genesplit_rmsd.{d}.tsv -o ./svgs/fig21_rmsd_recognition_by_dim.svg --nodecode --savestats" > /dev/null
+submit_job "fig21_embedding" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_pancan" \
+    "cd $REPO_ROOT/figures && ./fig21_rmsd_recognition_by_dim.py -j ../results/gene_split/tcga_genesplit_nodecode.{d}.json -t ../results/gene_split/tcga_genesplit_rmsd.{d}.tsv -o ./svgs/fig21_rmsd_recognition_by_dim.svg --embedding --savestats" > /dev/null
 
 submit_job "fig22" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_genesplit_lc" \
     "cd $REPO_ROOT/figures && ./fig22_accuracy_by_anchor.py -j ../results/gene_split/tcga_genesplit_alignment_learning_curve.json -o ./svgs/fig22_accuracy_by_anchor.svg -d 512 -a 400 -y 0.35 0.775 --savestats" > /dev/null

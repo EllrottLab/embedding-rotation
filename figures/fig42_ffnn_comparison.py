@@ -128,9 +128,9 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
                     f"rotation_{metric}": rot_m[a], f"rotation_{metric}_se": rot_se[a],
                     f"ffnn_{metric}": nn_m[a] if nn_by_anchors else float(nn_m),
                     f"ffnn_{metric}_se": nn_se[a] if nn_by_anchors else float(nn_se),
-                    f"rotation_{metric}_nodecode": rot_nd_m[a], f"rotation_{metric}_nodecode_se": rot_nd_se[a],
-                    f"ffnn_{metric}_nodecode": nn_nd_m[a] if nn_by_anchors else float(nn_nd_m),
-                    f"ffnn_{metric}_nodecode_se": nn_nd_se[a] if nn_by_anchors else float(nn_nd_se),
+                    f"rotation_{metric}_embedding": rot_nd_m[a], f"rotation_{metric}_embedding_se": rot_nd_se[a],
+                    f"ffnn_{metric}_embedding": nn_nd_m[a] if nn_by_anchors else float(nn_nd_m),
+                    f"ffnn_{metric}_embedding_se": nn_nd_se[a] if nn_by_anchors else float(nn_nd_se),
                     "rotation_corr": rot_c[a], "rotation_corr_se": rot_c_se[a],
                     "ffnn_corr": nn_c[a] if nn_by_anchors else float(nn_c),
                     "ffnn_corr_se": nn_c_se[a] if nn_by_anchors else float(nn_c_se)}
@@ -188,8 +188,8 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
         if baseline_val is not None:
             reported_row[f"baseline_{metric}"] = baseline_val
             reported_row[f"baseline_{metric}_se"] = baseline_se
-            reported_row[f"baseline_{metric}_nodecode"] = baseline_nd_val
-            reported_row[f"baseline_{metric}_nodecode_se"] = baseline_nd_se
+            reported_row[f"baseline_{metric}_embedding"] = baseline_nd_val
+            reported_row[f"baseline_{metric}_embedding_se"] = baseline_nd_se
 
         # Crossover: first point where the (decoded) rotation and FFNN mean curves cross, linearly interpolated between the
         # bracketing tested anchor counts (the point annotated on the BA figure). NaN if they do not cross in the tested range.

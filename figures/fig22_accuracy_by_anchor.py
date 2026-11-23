@@ -128,8 +128,8 @@ def report_lcu_stats(
 
         if has_nodecode: # No-decode curve and this file's own (dim-dependent) embedded ceiling, saved alongside the full transform
             emb_ovr = get_mean_se(ba_df, "ba_nodecode")
-            dim_table = dim_table.merge(emb_ovr.rename(columns={"mean": "ba_nodecode_mean", "std": "ba_nodecode_std", "count": "ba_nodecode_n", "se": "ba_nodecode_se"}), on="num_anchors")
-            dim_table["ba_nodecode_ceiling"] = benchmark_ba_nodecode.get(str(dim)) if benchmark_ba_nodecode else None
+            dim_table = dim_table.merge(emb_ovr.rename(columns={"mean": "ba_embedding_mean", "std": "ba_embedding_std", "count": "ba_embedding_n", "se": "ba_embedding_se"}), on="num_anchors")
+            dim_table["ba_embedding_ceiling"] = benchmark_ba_nodecode.get(str(dim)) if benchmark_ba_nodecode else None
 
         if has_all_holdout: # Holdout ceiling: each fold's whole training pool as anchors, scored on that fold's test set
             holdout_ba = df[(df["num_anchors"] == "all_holdout") & (df["dim"] == dim)].dropna(subset=["ba"])
@@ -164,25 +164,25 @@ def report_lcu_stats(
         if has_rmsd:
             top_ba = top_ba[top_ba["tissue"].notna()]
         top_vals = top_ba.groupby("seed")["ba"].mean() if "seed" in top_ba.columns else top_ba["ba"]
-        estimate_rows = [[f"{source_label} full transform BA", fmt_num(top_vals.mean()), fmt_num(top_vals.sem())]]
+        estimate_rows = [[f"{source_label} input-space transform BA", fmt_num(top_vals.mean()), fmt_num(top_vals.sem())]]
         target_native = seed_values(seed_benchmark_ba, top_vals.index)
-        test_rows.append(paired_test("full_vs_target_native", f"{source_label} full transform - {target_label} native ceiling", top_vals, target_native, best_dim))
+        test_rows.append(paired_test("input_vs_target_native", f"{source_label} input-space transform - {target_label} native ceiling", top_vals, target_native, best_dim))
 
         if source_seed_benchmark_ba is not None: # Test against the source's own per-seed ceiling
             source_native = seed_values(source_seed_benchmark_ba, top_vals.index)
-            test_rows.append(paired_test("full_vs_source_native", f"{source_label} full transform - {source_label} native ceiling", top_vals, source_native, best_dim))
+            test_rows.append(paired_test("input_vs_source_native", f"{source_label} input-space transform - {source_label} native ceiling", top_vals, source_native, best_dim))
 
         if seed_benchmark_ba_nodecode is not None: # Full transform against the target's per-seed embedded ceiling
             target_seed_emb_ceiling = seed_benchmark_ba_nodecode.get(str(best_dim))
             if target_seed_emb_ceiling is not None:
                 target_emb_ceiling_vals = seed_values(target_seed_emb_ceiling, top_vals.index)
-                test_rows.append(paired_test("full_vs_target_nodecode", f"{source_label} full transform - {target_label} embedded ceiling", top_vals, target_emb_ceiling_vals, best_dim))
+                test_rows.append(paired_test("input_vs_target_embedding", f"{source_label} input-space transform - {target_label} embedded ceiling", top_vals, target_emb_ceiling_vals, best_dim))
 
         if source_seed_benchmark_ba_nodecode is not None: # Full transform against within-cohort per-seed embedded ceiling
             source_seed_emb_ceiling = source_seed_benchmark_ba_nodecode.get(str(best_dim))
             if source_seed_emb_ceiling is not None:
                 source_emb_ceiling = seed_values(source_seed_emb_ceiling, top_vals.index)
-                test_rows.append(paired_test("full_vs_source_nodecode", f"{source_label} full transform - {source_label} embedded ceiling", top_vals, source_emb_ceiling, best_dim))
+                test_rows.append(paired_test("input_vs_source_embedding", f"{source_label} input-space transform - {source_label} embedded ceiling", top_vals, source_emb_ceiling, best_dim))
 
         if has_nodecode: # No-decode metric, same best_dim
             emb_pair_df = df[(df["num_anchors"] == 400) & (df["dim"] == best_dim)]
@@ -190,31 +190,31 @@ def report_lcu_stats(
                 emb_pair_df = emb_pair_df.groupby("seed")[["ba", "ba_nodecode"]].mean()
             top_emb_vals = emb_pair_df["ba_nodecode"]
             target_emb_ceiling = benchmark_ba_nodecode.get(str(best_dim)) if benchmark_ba_nodecode else None
-            estimate_rows.append([f"{source_label} no decode BA", fmt_num(top_emb_vals.mean()), fmt_num(top_emb_vals.sem())])
+            estimate_rows.append([f"{source_label} embedding-space transform BA", fmt_num(top_emb_vals.mean()), fmt_num(top_emb_vals.sem())])
             if target_emb_ceiling is not None:
                 target_emb_seed_vals = list(seed_benchmark_ba_nodecode[str(best_dim)].values())
                 target_emb_ceiling_se = np.std(target_emb_seed_vals, ddof=1) / np.sqrt(len(target_emb_seed_vals))
                 estimate_rows.append([f"{target_label} embedded ceiling BA", fmt_num(target_emb_ceiling), fmt_num(target_emb_ceiling_se)])
-            test_rows.append(paired_test("nodecode_vs_full", f"{source_label} no decode - {source_label} full transform", emb_pair_df["ba_nodecode"], emb_pair_df["ba"], best_dim))
+            test_rows.append(paired_test("embedding_vs_input", f"{source_label} embedding-space transform - {source_label} input-space transform", emb_pair_df["ba_nodecode"], emb_pair_df["ba"], best_dim))
 
             target_native_emb = seed_values(seed_benchmark_ba, top_emb_vals.index)
-            test_rows.append(paired_test("nodecode_vs_target_native", f"{source_label} no decode - {target_label} native ceiling", top_emb_vals, target_native_emb, best_dim))
+            test_rows.append(paired_test("embedding_vs_target_native", f"{source_label} embedding-space transform - {target_label} native ceiling", top_emb_vals, target_native_emb, best_dim))
 
             if source_seed_benchmark_ba is not None:
                 source_native_emb = seed_values(source_seed_benchmark_ba, top_emb_vals.index)
-                test_rows.append(paired_test("nodecode_vs_source_native", f"{source_label} no decode - {source_label} native ceiling", top_emb_vals, source_native_emb, best_dim))
+                test_rows.append(paired_test("embedding_vs_source_native", f"{source_label} embedding-space transform - {source_label} native ceiling", top_emb_vals, source_native_emb, best_dim))
 
             if seed_benchmark_ba_nodecode is not None: # No Decode against the target's per-seed embedded ceiling
                 target_seed_emb_ceiling = seed_benchmark_ba_nodecode.get(str(best_dim))
                 if target_seed_emb_ceiling is not None:
                     target_emb_ceiling_vals = seed_values(target_seed_emb_ceiling, top_emb_vals.index)
-                    test_rows.append(paired_test("nodecode_vs_target_nodecode", f"{source_label} no decode - {target_label} embedded ceiling", top_emb_vals, target_emb_ceiling_vals, best_dim))
+                    test_rows.append(paired_test("embedding_vs_target_embedding", f"{source_label} embedding-space transform - {target_label} embedded ceiling", top_emb_vals, target_emb_ceiling_vals, best_dim))
 
             if source_seed_benchmark_ba_nodecode is not None: # No Decode against within-cohort per-seed embedded ceiling
                 source_seed_emb_ceiling = source_seed_benchmark_ba_nodecode.get(str(best_dim))
                 if source_seed_emb_ceiling is not None:
                     source_emb_ceiling = seed_values(source_seed_emb_ceiling, top_emb_vals.index)
-                    test_rows.append(paired_test("nodecode_vs_source_nodecode", f"{source_label} no decode - {source_label} embedded ceiling", top_emb_vals, source_emb_ceiling, best_dim))
+                    test_rows.append(paired_test("embedding_vs_source_embedding", f"{source_label} embedding-space transform - {source_label} embedded ceiling", top_emb_vals, source_emb_ceiling, best_dim))
 
         print_table([f"dim {best_dim}, 400 anchors", "mean", "SE"], estimate_rows)
         print("tests: paired t by seed, uncorrected")
