@@ -5,15 +5,9 @@
 
 # Table of Contents
 - [Introduction](#introduction)
-- [Preprint](#preprint)
 - [Install](#install)
 - [Data Availability & Setup](#data-availability--setup)
-  - [GDC](#gdc)
-  - [BMEG](#bmeg)
-  - [Sample Intersection](#sample-intersection)
-  - [cBioPortal](#cbioportal)
 - [Model Availability](#model-availability)
-  - Download (**Currently Unavailable**)
   - [Building Models](#building-models)
 - [Experiment Table](#experiment-table)
 - [License](#license)
@@ -22,8 +16,9 @@
 ---
 # Introduction
 ...
-## Preprint
+
 Visit BioRxiv for the preprint of this work (open access):
+
 # Install
 ## Install Python Dependencies
 The [environment.yml](environment.yml) creates the `embedding-rotation` conda/mamba env with Python 3.10 and Nextflow, then installs [Embedding Kit v.0.5.](https://github.com/embedding-kit/embedding-kit/tree/v0.5) and the pinned Python packages in [requirements.txt](requirements.txt):
@@ -34,15 +29,15 @@ mamba activate embedding-rotation
 > **Note:** `torch==2.11.0` installs the default CUDA 13.0 build. If your GPU driver doesn't support CUDA 13.0, install the matching [PyTorch build](https://pytorch.org/get-started/previous-versions/) after creating the env.
 
 ## Install R Dependencies (MBatch)
-Required only for the [MBatch EBN+](https://github.com/MD-Anderson-Bioinformatics/BatchEffectsPackage/tree/2024-05-29-1000) baseline ([`tcga_to_meta_mbatch.py`](scripts/tcga_to_meta_mbatch.py)). Note this installs into the personal R library, not the conda/mamba env.
+Required only for the [MBatch EBN+](https://github.com/MD-Anderson-Bioinformatics/BatchEffectsPackage/tree/2024-05-29-1000) baseline ([`tcga_to_meta_mbatch.py`](scripts/tcga_to_meta_mbatch.py)). Requires R 4.4.2. Note this installs into the personal R library, not the conda/mamba env.
 ```
-module load R/4.4.2
+module load R/4.4.2   # HPC systems with environment modules; otherwise use your own R 4.4.2 install
 Rscript requirements.R
 ```
 
 # Data Availability & Setup
 
-The steps below gather, process, and load all of the data used in [embedding-rotation.](https://github.com/EllrottLab/embedding-rotation) Run all commands from the repo root unless otherwise specified. All TCGA modalities (RNA, RPPA, HM450) are primary tumor samples only, one sample per patient. Script links point at the [main](https://github.com/EllrottLab/embedding-rotation/tree/main) branch. Data appears to be provided via GitLFS, however, this is currently unavailable. This may replace the fetching instructions below, but is not yet available.  
+The steps below gather, process, and load all of the data used in the experiments outlined below. Run all commands from the repo root unless otherwise specified. All TCGA modalities (RNA, RPPA, HM450) are primary tumor samples only, one sample per patient. Though data appears to be provided via GitLFS, this is not yet available. 
 
 > **Note:** The BMEG and GDC servers occasionally drop long-running connections. [`gdc-scan.py`](prep/gdc-scan.py) retries a dropped request up to 10 times in a row before exiting. Check that downloads have completed successfully and that dataset sizes are as expected before continuing. 
 
@@ -51,8 +46,7 @@ The steps below gather, process, and load all of the data used in [embedding-rot
 TCGA RPPA, HM450 methylation (beta values), and file metadata are pulled from the [GDC API](https://gdc.cancer.gov/developers/gdc-application-programming-interface-api). Each fetch is filtered to TCGA primary tumor files, and the file metadata maps GDC file IDs to TCGA sample barcodes for both the RPPA and methylation builds. Raw downloads are kept in `data/raw/` (git-ignored).
 
 ### HM450 Probe Manifest
-The GDC reference file [`HM450.hg38.manifest.gencode.v36.tsv.gz`](https://api.gdc.cancer.gov/v0/data/021a2330-951d-474f-af24-1acd77e7664f):
-
+The GDC reference file [`HM450.hg38.manifest.gencode.v36.tsv.gz`](https://api.gdc.cancer.gov/v0/data/021a2330-951d-474f-af24-1acd77e7664f): 
 (md5 `e163fc110043abb5a7ef623816383bb9`)
 ```bash
 mkdir -p data/raw
@@ -107,7 +101,7 @@ The script also writes the TCGA BRCA RNA-seq subset (`tcga.tumor.hugo.brca.tsv`)
 **Expected output** (`data/`): `tcga.tumor.hugo.tsv`, `tcga.tumor.ensembl.tsv`, `tcga.normal.hugo.tsv`, `hgnc_complete_set.txt`, `tcga.tumor.hugo.brca.tsv`
 
 ## Sample Intersection
-Once TCGA RNA, RPPA, and HM450 are built (see [GDC](#gdc) and [BMEG](#bmeg)), [`build_tcga_isect_index.py`](scripts/build_tcga_isect_index.py) caches the TCGA RNA ∩ RPPA ∩ HM450 sample IDs used by [`generate_embeddings.py`](scripts/generate_embeddings.py) `-i`. It loads all three full modalities (~96G memory, see [`run_embeddings.sh`](run_embeddings.sh)) and, like all `scripts/` files, runs from `scripts/`:
+Once TCGA RNA, RPPA, and HM450 are built (see [GDC](#gdc) and [BMEG](#bmeg)), [`build_tcga_isect_index.py`](scripts/build_tcga_isect_index.py) caches the TCGA RNA ∩ RPPA ∩ HM450 sample IDs used by [`generate_embeddings.py`](scripts/generate_embeddings.py) `-i`. It loads all three full modalities (~96G RAM) and, like all `scripts/` files, runs from `scripts/`:
 ```bash
 cd scripts && ./build_tcga_isect_index.py
 ```
@@ -129,8 +123,7 @@ tar -xzf data/brca_metabric.tar.gz -C data/
 # Model Availability
 All constructed models are available for download at [LINK]() (In Progress). Models can also be built using their respective model_builder Nextflow script. Refer to [Building Models](#building-models) for instructions.
 
-### Model Names
-Format: `<Source>-[Subset]-<Modality>-<AE|VAE>-<Latent Dim>-[Seed]-[Variable]`, e.g. `TCGA-RNA-AE-512`.
+**Model name format**: `<Source>-[Subset]-<Modality>-<AE|VAE>-<Latent Dim>-[Seed]-[Variable]`, e.g. `TCGA-RNA-AE-512`.
 
 | Model | Experiment | Count | Model Builder |
 |-|-|-|-|
@@ -166,38 +159,38 @@ nextflow run builders/build_impute_models.nf --outdir models/imputation/
 
 All experiments beyond the initial setup and model building, above, can be completed via [run_pipeline.sh](run_pipeline.sh) or via [Makefile](Makefile) (**Currently Unavailable**). Note that running individual scripts from the table below with unique configurations may alter seed consumption and produce different results than those reported. Many scripts listed below possess default arguments that differ from the reported configurations. See run_pipeline.sh or refer to the preprint for the exact arguments used.
 
-[run_pipeline.sh](run_pipeline.sh) submits each step as a SLURM job, with figures gated on the data they need. Set your cluster's settings as environment variables first (all required settings are listed at the top of the script). `GPU_PARTITION` and `CPU_PARTITION` are required:
+[run_pipeline.sh](run_pipeline.sh) submits each step as a SLURM job, with figures gated on respective data production. To run, set your cluster's settings as environment variables first (listed at top of script):
 
 ```bash
 export GPU_PARTITION=<gpu partition> CPU_PARTITION=<cpu partition> SLURM_ACCOUNT=<account>
+export R_MODULE=<R module>   # only if your cluster loads R via environment modules; otherwise R must be on PATH
 ./run_pipeline.sh --test # test
 ./run_pipeline.sh
 ```
 
 | Exp Name                       |Analysis Script(s)|Figure(s)/ Stats|
 |----------------------------|-|-|
-| gene_split_rotate_betascan |[gene_split_betascan.py](scripts/gene_split_betascan.py)|[fig_betascan.py](figures/fig_betascan.py) (2.5)|
+| gene_split_rotate_betascan |[gene_split_betascan.py](scripts/gene_split_betascan.py)|[fig_betascan.py](figures/fig_betascan.py)|
 | gene_split_rotate_impute   |[gene_split_impute.py](scripts/gene_split_impute.py)|**N/A**|
 | tcga_seed_rotate           |[tcga_seed_rotate.py](scripts/tcga_seed_rotate.py)|**N/A**|
-| gene_split_rotate_curve    |[gene_split_curve.py](scripts/gene_split_curve.py)|[fig22_accuracy_by_anchor.py](figures/fig22_accuracy_by_anchor.py) (2.2)|
-| gene_split_rotate          |[gene_split_transform.py](scripts/gene_split_transform.py)|[fig21_rmsd_recognition_by_dim.py](figures/fig21_rmsd_recognition_by_dim.py) (2.1), [fig23_rmsd_recognition_by_cancer.py](figures/fig23_rmsd_recognition_by_cancer.py) (2.3), [fig24_reconstruction_performance.py](figures/fig24_reconstruction_performance.py) (2.4)|
-| tcga_to_meta_rotate_curve  |[cross_cohort_curve.py](scripts/cross_cohort_curve.py)|[fig22_accuracy_by_anchor.py](figures/fig22_accuracy_by_anchor.py), reused (3.1)|
+| gene_split_rotate_curve    |[gene_split_curve.py](scripts/gene_split_curve.py)|[fig22_accuracy_by_anchor.py](figures/fig22_accuracy_by_anchor.py)|
+| gene_split_rotate          |[gene_split_transform.py](scripts/gene_split_transform.py)|[fig21_rmsd_recognition_by_dim.py](figures/fig21_rmsd_recognition_by_dim.py), [fig23_rmsd_recognition_by_cancer.py](figures/fig23_rmsd_recognition_by_cancer.py), [fig24_reconstruction_performance.py](figures/fig24_reconstruction_performance.py)|
+| tcga_to_meta_rotate_curve  |[cross_cohort_curve.py](scripts/cross_cohort_curve.py)|[fig22_accuracy_by_anchor.py](figures/fig22_accuracy_by_anchor.py)|
 | tcga_to_meta_linear        |[cross_cohort_transform_linear.py](scripts/cross_cohort_transform_linear.py)|**N/A**|
-| tcga_to_meta_mbatch        |[tcga_to_meta_mbatch.py](scripts/tcga_to_meta_mbatch.py)|**N/A**|
-| tcga_to_meta_rotate        |[cross_cohort_transform.py](scripts/cross_cohort_transform.py)|[fig32_umap_alignment.py](figures/fig32_umap_alignment.py) (3.2), [fig33_transform_prediction_sankey.py](figures/fig33_transform_prediction_sankey.py) (3.3)|
+| tcga_to_meta_mbatch        |[tcga_meta_mbatch.sh](scripts/tcga_meta_mbatch.sh), [tcga_to_meta_mbatch.py](scripts/tcga_to_meta_mbatch.py), [mbatch_ebnplus.R](scripts/mbatch_ebnplus.R)|**N/A**|
+| tcga_to_meta_rotate        |[cross_cohort_transform.py](scripts/cross_cohort_transform.py)|[fig32_umap_alignment.py](figures/fig32_umap_alignment.py), [fig33_transform_prediction_sankey.py](figures/fig33_transform_prediction_sankey.py)|
 | rna_to_rppa_rotate         |     |     |
 | meth_to_rna_rotate         |     |     |
 | meth_to_rppa_rotate        |     |     |
-| rna_to_rppa_rotate_curve   |[cross_modality_curve.py](scripts/cross_modality_curve.py)|[fig41_f1_recognition_by_cancer.py](figures/fig41_f1_recognition_by_cancer.py) (4.1, projection side), [fig42_ffnn_comparison.py](figures/fig42_ffnn_comparison.py) (4.2, rotation side)|
-| rna_to_rppa_ffnn_curve     |[cross_modality_curve.py](scripts/cross_modality_curve.py)|[fig41_f1_recognition_by_cancer.py](figures/fig41_f1_recognition_by_cancer.py) (4.1, ffnn side), [fig42_ffnn_comparison.py](figures/fig42_ffnn_comparison.py) (4.2, ffnn side)|
+| rna_to_rppa_rotate_curve   |[cross_modality_curve.py](scripts/cross_modality_curve.py)|[fig41_f1_recognition_by_cancer.py](figures/fig41_f1_recognition_by_cancer.py), [fig42_ffnn_comparison.py](figures/fig42_ffnn_comparison.py)|
+| rna_to_rppa_ffnn_curve     |[cross_modality_curve.py](scripts/cross_modality_curve.py)|[fig41_f1_recognition_by_cancer.py](figures/fig41_f1_recognition_by_cancer.py), [fig42_ffnn_comparison.py](figures/fig42_ffnn_comparison.py)|
 
 
-> **Note:** Some experiments, particularly cross-modal and FFNN training, are computationally expensive. We reccomend allocating approximately 65 GB of GPU memory to provide a comfortable ceiling for HM450 (methylation) FFNN training and RNA ↔ RPPA learning curves.
+> **Note:** Some experiments, particularly cross-modal and FFNN training, are computationally expensive. We recommend allocating approximately 65 GB of GPU memory to provide a comfortable ceiling for HM450 (methylation) FFNN training and RNA ↔ RPPA learning curves.
 
 > **Note:** GPU nondeterminism may prevent bit-exact reproducibility across runs, even with seeds fixed elsewhere in the pipeline. If this is problematic, consider adding `torch.manual_seed(123)` and `torch.use_deterministic_algorithms(True)`.
- 
- ### Extra/ Reference Script(s)
-[generate_embeddings.py](scripts/generate_embeddings.py) is not part of any experiment above. It encodes a dataset with a trained model and writes the embeddings (samples × latent dims) to a TSV. Run `./scripts/generate_embeddings.py -h` for more information. 
+
+**Reference script:** [generate_embeddings.py](scripts/generate_embeddings.py) is not part of any experiment above. It encodes a dataset with a trained model and writes the embeddings (samples × latent dims) to a TSV. Run `cd scripts && ./generate_embeddings.py -h` for more information. 
 
 # License
 ...
@@ -205,3 +198,4 @@ export GPU_PARTITION=<gpu partition> CPU_PARTITION=<cpu partition> SLURM_ACCOUNT
 # Maintainers
 Current Maintainers:
 - Kaden Coulter (GitHub kbcoulter)
+- Kyle Ellrott (GitHub kellrott)
