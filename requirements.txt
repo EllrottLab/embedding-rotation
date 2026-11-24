@@ -1,4 +1,4 @@
-embkit @ git+https://github.com/ohsu-comp-bio/embedding-kit.git@v0.5
+embkit @ git+https://github.com/embedding-kit/embedding-kit.git@v0.5
 torch==2.11.0
 numpy==2.2.6
 pandas==2.3.3
