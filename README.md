@@ -198,4 +198,5 @@ export R_MODULE=<R module>   # only if your cluster loads R via environment modu
 # Maintainers
 Current Maintainers:
 - Kaden Coulter (GitHub kbcoulter)
+- Pranav Kolluri (GitHub pranavkolluri)
 - Kyle Ellrott (GitHub kellrott)
