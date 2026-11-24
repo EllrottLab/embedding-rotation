@@ -5,3 +5,15 @@ work
 .ipynb_checkpoints
 notebooks/.ipynb_checkpoints
 __pycache__
+results/
+*out.log
+*err.log
+*.svg
+.vscode/
+data/
+embeddings/
+benchmarking_stats/
+logs/
+figures/logs/
+.RData
+.Rhistory
