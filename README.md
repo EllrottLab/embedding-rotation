@@ -39,7 +39,7 @@ Rscript requirements.R
 
 The steps below gather, process, and load all of the data used in the experiments outlined below. Run all commands from the repo root unless otherwise specified. All TCGA modalities (RNA, RPPA, HM450) are primary tumor samples only, one sample per patient. Though data appears to be provided via GitLFS, this is not yet available. 
 
-> **Note:** The BMEG and GDC servers occasionally drop long-running connections. [`gdc-scan.py`](prep/gdc-scan.py) retries a dropped request up to 10 times in a row before exiting. Check that downloads have completed successfully and that dataset sizes are as expected before continuing. 
+> **Note:** The BMEG and GDC servers occasionally drop long-running connections. [`gdc-scan.py`](prep/gdc-scan.py) retries a dropped request up to 10 times before exiting. Ensure that downloads have completed successfully and that dataset sizes are as expected before continuing [`(test_fetch.py)`](prep/test_fetch.py). 
 
 ## [GDC](https://gdc.cancer.gov/developers/gdc-application-programming-interface-api)
 
@@ -119,6 +119,12 @@ tar -xzf data/brca_metabric.tar.gz -C data/
 ```
 
 **Expected output** (`data/`): `brca_metabric.tar.gz`, `brca_metabric/`, `metabric.hugo.tsv`
+
+## Verify Data Setup
+Once the [GDC](#gdc), [BMEG](#bmeg), and [cBioPortal](#cbioportal) steps are complete, [`test_fetch.py`](prep/test_fetch.py) checks that TCGA RNA, RPPA, HM450, and METABRIC have the expected samples, features, labels, and cross-dataset overlaps. 
+```bash
+./prep/test_fetch.py
+```
 
 # Model Availability
 All constructed models are available for download at [LINK]() (In Progress). Models can also be built using their respective model_builder Nextflow script. Refer to [Building Models](#building-models) for instructions.
