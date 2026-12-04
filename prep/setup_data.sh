@@ -1,0 +1,83 @@
+#!/bin/bash
+
+# Fetches and preps all data, then checks with test_fetch.py. Manual steps are described in prep/README.md
+#
+# From repo root with the embedding-rotation env active:
+#   SLURM: mkdir -p logs && sbatch --output=logs/setup_data_%j.log --time=24:00:00 --mem=32G prep/setup_data.sh
+#   Without SLURM: bash prep/setup_data.sh
+#
+# Requires data/gdan_labels.tsv and bmeg_credentials.json (manual downloads, see README.md)
+
+set -euo pipefail
+export PYTHONUNBUFFERED=1 # ORdering
+
+[[ -f prep/setup_data.sh ]] || { echo "Run from the repo root" >&2; exit 1; }
+[[ -f data/gdan_labels.tsv ]] || { echo "Missing data/gdan_labels.tsv (manual download, see README.md)" >&2; exit 1; }
+[[ -f bmeg_credentials.json || -f data/tcga.normal.hugo.tsv ]] || { echo "Missing bmeg_credentials.json (see README.md)" >&2; exit 1; }
+
+mkdir -p data/raw
+
+current=""
+trap '[[ -n "$current" ]] && rm -f "$current"' EXIT
+trap 'exit 1' INT TERM
+
+start_step() {
+    local name="$1" output="$2"
+    if [[ -e "$output" ]]; then
+        echo "===== Skipping $name ($output exists) ====="
+        return 1
+    fi
+    echo "===== $name ====="
+    current="$output"
+}
+
+# Indents a command's output (stdout and stderr) under its step header
+indent() {
+    sed -u 's/^/    /'
+}
+
+if start_step "HM450 Manifest" data/raw/HM450.hg38.manifest.gencode.v36.tsv.gz; then
+    curl -sSf -o data/raw/HM450.hg38.manifest.gencode.v36.tsv.gz \
+        https://api.gdc.cancer.gov/v0/data/021a2330-951d-474f-af24-1acd77e7664f 2>&1 | indent
+    echo "e163fc110043abb5a7ef623816383bb9  data/raw/HM450.hg38.manifest.gencode.v36.tsv.gz" | md5sum -c 2>&1 | indent
+    current=""
+fi
+
+if start_step "GDC File Metadata" data/raw/files.json; then
+    ./prep/gdc-scan.py files data/raw/files.json 2>&1 | indent
+    current=""
+fi
+
+if start_step "RPPA Fetch and Prep" data/rppa.tsv; then
+    ./prep/gdc-scan.py rppa data/raw/rppa 2>&1 | indent
+    ./prep/rppa_prep.py -r data/raw/rppa -f data/raw/files.json -o data/rppa.tsv 2>&1 | indent
+    current=""
+fi
+
+if start_step "HM450 Fetch and Prep" data/tcga_HM450.hdf5; then
+    ./prep/gdc-scan.py methylation data/raw/hm450 2>&1 | indent
+    ./prep/load_methylation.py data/raw/HM450.hg38.manifest.gencode.v36.tsv.gz data/raw/files.json data/raw/hm450 data/tcga_HM450.hdf5 2>&1 | indent
+    current=""
+fi
+
+if start_step "BMEG RNA Fetch and Convert" data/tcga.normal.hugo.tsv; then
+    ./prep/tcga-rna-fetch-convert.py 2>&1 | indent
+    current=""
+fi
+
+if start_step "METABRIC Fetch and Prep" data/metabric.hugo.tsv; then
+    bash prep/metabric_download.sh 2>&1 | indent
+    tar -xzf data/brca_metabric.tar.gz -C data/ 2>&1 | indent
+    ./prep/metabric_fix_rna.py data/brca_metabric/data_mrna_illumina_microarray.txt data/metabric.hugo.tsv 2>&1 | indent
+    current=""
+fi
+
+echo "===== Verifying Data ====="
+./prep/test_fetch.py 2>&1 | indent
+
+if start_step "Sample Intersection" data/tcga_isect_ids.txt; then
+    (cd scripts && ./build_tcga_isect_index.py) 2>&1 | indent
+    current=""
+fi
+
+echo "===== Setup Complete ====="

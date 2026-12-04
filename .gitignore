@@ -17,3 +17,4 @@ logs/
 figures/logs/
 .RData
 .Rhistory
+bmeg_credentials.json
