@@ -130,6 +130,8 @@ export R_MODULE=<R module>   # only if your cluster loads R via environment modu
 
 > **Note:** GPU nondeterminism may prevent bit-exact reproducibility across runs, even with seeds fixed elsewhere in the pipeline. If this is problematic, consider adding `torch.manual_seed(123)` and `torch.use_deterministic_algorithms(True)`.
 
+> **Note:** Figure script names (e.g., `fig21_...`) use working figure numbers, which may not match the text. Once figures and stats are finalized, these scripts and the table above will be renamed to match the final figure numbering and/or outputs.
+
 **Reference script:** [generate_embeddings.py](scripts/generate_embeddings.py) is not part of any experiment above. It encodes a dataset with a trained model and writes the embeddings (samples × latent dims) to a TSV. Run `cd scripts && ./generate_embeddings.py -h` for more information. 
 
 # License
