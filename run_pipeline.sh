@@ -76,6 +76,7 @@ submit_job() {
     [[ -n "$dependency" ]] && args+=(--dependency="afterok:$dependency")
     local jobid
     jobid=$(sbatch "${args[@]}" "$script_file")
+    rm -f "$script_file"
     echo "submitted $job_name -> job $jobid (depends on: ${dependency:-none})" >&2
     echo "$jobid"
     }
@@ -117,6 +118,7 @@ submit_packed() { # lane job_name time mem cpus "name|command" ...
 
     local jobid
     jobid=$(sbatch --parsable "${SBATCH_EXTRA_ARGS[@]}" "$script_file")
+    rm -f "$script_file"
     echo "submitted $job_name (lane$lane) -> job $jobid" >&2
     echo "$jobid"
     }
