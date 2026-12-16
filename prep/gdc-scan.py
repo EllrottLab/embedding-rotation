@@ -16,17 +16,41 @@ TOKEN = None
 client = requests
 
 
-def get_file(file_id, path):
+def get_file(file_id, path, retries=5):
     """ download a file from gdc, save in path """
     if os.path.isfile(path):
         return path
     endpoint = 'data/{}'.format(file_id)
-    req = client.get(URL_BASE + endpoint)
+    for attempt in range(retries):
+        try:
+            req = client.get(URL_BASE + endpoint, timeout=60)
+            req.raise_for_status()
+            break
+        except requests.exceptions.RequestException:
+            if attempt == retries - 1:
+                raise
+            time.sleep(2 ** attempt)
     if not os.path.exists( os.path.dirname(path) ):
         os.makedirs(os.path.dirname(path))
     with open(path, 'wb') as out:
         out.write(req.content)
     return path
+
+
+def download_row(row, outdir, retries=5):
+    """ Downloads one query_gdc row into outdir/<file_id>.tsv. Already-downloaded files are
+    skipped (reruns resume for free). A file that still fails after retries is logged and
+    skipped rather than raised, so one bad file (or a GDC outage) can't crash the whole scrape. """
+    outPath = '{}/{}.tsv'.format(outdir, row['file_id'])
+    if os.path.exists(outPath):
+        return True
+    try:
+        get_file(row['file_id'], outPath + ".tmp", retries=retries)
+        shutil.move(outPath + ".tmp", outPath)
+        return True
+    except requests.exceptions.RequestException as e:
+        logging.warning(f"giving up on {row['file_id']} after {retries} attempts: {e}")
+        return False
 
 
 def query_gdc(endpoint, params):
@@ -174,8 +198,53 @@ def scrapeCompounds(outdir):
         get_file(row['file_id'], '{}/{}.tsv'.format(outdir, row['file_id']))
 
 def scrapeFiles(outfile):
-    parameters={}
-    parameters['expand'] = ",".join(["cases", "cases.aliquot_ids", "cases.project", "cases.samples.portions.analytes.aliquots", "index_files"])
+    # Restricted to TCGA + exactly the 3 file categories the RNA/RPPA/methylation preps need --
+    # unfiltered, this endpoint covers every file in all of GDC (1.3M+), not just TCGA.
+    parameters = { "filters" : {
+        "op" : "and",
+        "content":[{
+            "op" : "in",
+            "content": {
+                "field" : "cases.project.program.name",
+                "value":["TCGA"]
+            }
+        },{
+            "op" : "in",
+            "content": {
+                "field" : "access",
+                "value":["open"]
+            }
+        },{
+            "op" : "or",
+            "content":[{
+                "op" : "and",
+                "content":[{
+                    "op" : "in",
+                    "content": {"field": "experimental_strategy", "value": ["RNA-Seq"]}
+                },{
+                    "op" : "in",
+                    "content": {"field": "analysis.workflow_type", "value": ["STAR - Counts"]}
+                }]
+            },{
+                "op" : "in",
+                "content": {"field": "experimental_strategy", "value": ["Reverse Phase Protein Array"]}
+            },{
+                "op" : "and",
+                "content":[{
+                    "op" : "in",
+                    "content": {"field": "data_type", "value": ["Methylation Beta Value"]}
+                },{
+                    "op" : "in",
+                    "content": {"field": "platform", "value": ["Illumina Human Methylation 450"]}
+                }]
+            }]
+        }]
+    } }
+    # cases.samples (not just the deeper .portions.analytes.aliquots chain) is needed so
+    # sample_type -- a sibling scalar field on the same samples object -- comes back too;
+    # rna_prep.py needs it to split tumor vs normal. (Do NOT use the 'fields' param for this:
+    # unlike 'expand', it's exclusive and replaces the whole default field set.)
+    parameters['expand'] = ",".join(["cases", "cases.aliquot_ids", "cases.project", "cases.samples", "cases.samples.portions.analytes.aliquots", "index_files"])
 
     filesOut = open(outfile, "w")
 
@@ -188,6 +257,12 @@ def scrapeExpression(outdir):
     parameters = { "filters" : {
         "op" : "and",
         "content":[{
+            "op" : "in",
+            "content": {
+                "field" : "cases.project.program.name",
+                "value":["TCGA"]
+            }
+        },{
             "op" : "in",
             "content": {
                 "field" : "data_category",
@@ -205,19 +280,28 @@ def scrapeExpression(outdir):
                 "field" : "experimental_strategy",
                 "value":["RNA-Seq"]
             }
+        },{
+            "op" : "in",
+            "content" : {
+                "field" : "analysis.workflow_type",
+                "value":["STAR - Counts"]
+            }
         }]
     } }
-    for row in query_gdc("files", parameters):
-        outPath = '{}/{}.tsv'.format(outdir, row['file_id'])
-        if not os.path.exists(outPath):
-            get_file(row['file_id'], outPath + ".tmp" )
-            shutil.move(outPath + ".tmp", outPath)
-        #print(row)
+    failed = [row['file_id'] for row in query_gdc("files", parameters) if not download_row(row, outdir)]
+    if failed:
+        print(f"{len(failed)} expression files failed after retries -- rerun this job to retry them")
 
 def scrapeRPPA(outdir):
     parameters = { "filters" : {
         "op" : "and",
         "content":[{
+            "op" : "in",
+            "content": {
+                "field" : "cases.project.program.name",
+                "value":["TCGA"]
+            }
+        },{
             "op" : "in",
             "content": {
                 "field" : "data_category",
@@ -237,12 +321,42 @@ def scrapeRPPA(outdir):
             }
         }]
     } }
-    for row in query_gdc("files", parameters):
-        outPath = '{}/{}.tsv'.format(outdir, row['file_id'])
-        if not os.path.exists(outPath):
-            get_file(row['file_id'], outPath + ".tmp" )
-            shutil.move(outPath + ".tmp", outPath)
-        #print(row)
+    failed = [row['file_id'] for row in query_gdc("files", parameters) if not download_row(row, outdir)]
+    if failed:
+        print(f"{len(failed)} RPPA files failed after retries -- rerun this job to retry them")
+
+def scrapeMethylation(outdir):
+    parameters = { "filters" : {
+        "op" : "and",
+        "content":[{
+            "op" : "in",
+            "content": {
+                "field" : "cases.project.program.name",
+                "value":["TCGA"]
+            }
+        },{
+            "op" : "in",
+            "content": {
+                "field" : "data_type",
+                "value":["Methylation Beta Value"]
+            }
+        },{
+            "op" : "in",
+            "content": {
+                "field" : "access",
+                "value":["open"]
+            }
+        },{
+            "op" : "in",
+            "content" : {
+                "field" : "platform",
+                "value":["Illumina Human Methylation 450"]
+            }
+        }]
+    } }
+    failed = [row['file_id'] for row in query_gdc("files", parameters) if not download_row(row, outdir)]
+    if failed:
+        print(f"{len(failed)} methylation files failed after retries -- rerun this job to retry them")
 
 def scrapeOpenMaf(outdir):
     parameters = { "filters" : {
@@ -322,6 +436,8 @@ if __name__ == "__main__":
         scrapeExpression(args.dest)
     if args.method == "rppa":
         scrapeRPPA(args.dest)
+    if args.method == "methylation":
+        scrapeMethylation(args.dest)
     if args.method == "open-maf":
         scrapeOpenMaf(args.dest)
     if args.method == "controlled-maf":

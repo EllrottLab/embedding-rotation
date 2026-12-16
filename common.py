@@ -156,11 +156,16 @@ def load_tcga_rppa():
 
 def load_tcga_meth():
     h5f = H5Reader(BASEDIR + "data/tcga_HM450.hdf5", "hm450")
-    mask = get_dataset_nonzero_mask(h5f, 0.05)
+    # get_dataset_nonzero_mask iterates the H5Reader row by row, and each row access is its
+    # own fresh HDF5 read (see embkit's H5Reader.__getitem__) -- over network-mounted storage
+    # that's 10k+ separate round-trips. Bulk-read once instead and compute the same
+    # zero-fraction mask vectorized over the array already in memory.
+    data = np.squeeze(np.array(h5f[:]))
+    mask = (data == 0.0).mean(axis=0) < 0.05
     meth_df = pd.DataFrame(
-        np.squeeze(np.array(h5f[:]))[:, mask[0]].astype("float32"),
+        data[:, mask].astype("float32"),
         index=h5f.index,
-        columns=h5f.columns[mask[0]])
+        columns=h5f.columns[mask])
     meth_df = meth_df.rename(index=lambda x: x[:12])
     meth_df = meth_df.loc[~meth_df.index.duplicated(keep="first")]
     return meth_df

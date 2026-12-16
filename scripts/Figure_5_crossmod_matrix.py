@@ -50,9 +50,12 @@ FFNN_DEVICE = get_device()
 
 def fit_and_apply_ffnn(src, tgt, train_ids, seed):
     torch.manual_seed(seed)
-    # LayerList now always appends an un-activated Linear head on its own, so the output is
-    # linear regardless of the last Layer's own activation; matches Kaden's architecture directly.
-    model = FFNN(src.shape[1], tgt.shape[1], LayerList([Layer(u) for u in FFNN_HIDDEN] + [Layer(tgt.shape[1])]))
+    # LayerList.build() auto-appends its own un-activated Linear(cur_dim -> output_dim) head, so
+    # only the hidden layers go here. The extra Layer(tgt.shape[1]) this used to also include
+    # built a redundant hidden layer of that width (with ReLU) before the auto-appended head --
+    # unnoticeable at embedding scale, but it's the same bug that OOMs outright at raw feature
+    # widths (see Figure_5_crossmod_raw_ffnn.py).
+    model = FFNN(src.shape[1], tgt.shape[1], LayerList([Layer(u) for u in FFNN_HIDDEN]))
     # Anchor tensors stay on CPU (pinned by the DataLoader) so fit() can move each batch to
     # FFNN_DEVICE itself; pin_memory can't pin a tensor that's already on the GPU.
     fit_ffnn(model, dataframe_tensor(src.loc[train_ids], device="cpu"), dataframe_tensor(tgt.loc[train_ids], device="cpu"),
