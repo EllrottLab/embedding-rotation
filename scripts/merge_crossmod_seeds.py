@@ -6,7 +6,7 @@ import argparse
 import pandas as pd
 
 def get_args():
-    parser = argparse.ArgumentParser(description="Merge per-seed (non-standard) cross_modality_curve.py outputs (<resultsdir>/seed_{s}/) into <resultsdir>, the directory read by fig41/fig42.")
+    parser = argparse.ArgumentParser(description="Merge per-seed (non-standard) cross_modality_curve.py outputs (<resultsdir>/seed_{s}/) into <resultsdir>, the directory read by cross_modality_by_cancer.py/cross_modality_ffnn_vs_rotation.py.")
     parser.add_argument("-s", "--seeds", nargs="+", type=int, default=[42,123,456,789,101112], help="Seeds to merge. Each must have a completed seed_{s}/ directory.")
     parser.add_argument("-r", "--resultsdir", type=str, default="../results/cross_modality/", help="Directory containing the seed_{s}/ subdirectories. Merged stats are written here (Default: '../results/cross_modality/').")
     return parser.parse_args()

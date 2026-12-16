@@ -110,32 +110,30 @@ export R_MODULE=<R module>   # only if your cluster loads R via environment modu
 
 | Exp Name                       |Analysis Script(s)|Figure(s)/ Stats|
 |----------------------------|-|-|
-| gene_split_rotate_betascan |[gene_split_betascan.py](scripts/gene_split_betascan.py)|[fig_betascan.py](figures/fig_betascan.py)|
+| gene_split_rotate_betascan |[gene_split_betascan.py](scripts/gene_split_betascan.py)|[gene_split_by_beta.py](figures/gene_split_by_beta.py)|
 | gene_split_rotate_impute   |[gene_split_impute.py](scripts/gene_split_impute.py)|**N/A**|
 | tcga_seed_rotate           |[tcga_seed_rotate.py](scripts/tcga_seed_rotate.py)|**N/A**|
-| gene_split_rotate_curve    |[gene_split_curve.py](scripts/gene_split_curve.py)|[fig22_accuracy_by_anchor.py](figures/fig22_accuracy_by_anchor.py)|
-| gene_split_rotate          |[gene_split_transform.py](scripts/gene_split_transform.py)|[fig21_rmsd_recognition_by_dim.py](figures/fig21_rmsd_recognition_by_dim.py), [fig23_rmsd_recognition_by_cancer.py](figures/fig23_rmsd_recognition_by_cancer.py), [fig24_reconstruction_performance.py](figures/fig24_reconstruction_performance.py)|
-| tcga_to_meta_rotate_curve  |[cross_cohort_curve.py](scripts/cross_cohort_curve.py)|[fig22_accuracy_by_anchor.py](figures/fig22_accuracy_by_anchor.py)|
+| gene_split_rotate_curve    |[gene_split_curve.py](scripts/gene_split_curve.py)|[rotation_by_anchor.py](figures/rotation_by_anchor.py)|
+| gene_split_rotate          |[gene_split_transform.py](scripts/gene_split_transform.py)|[gene_split_by_dim.py](figures/gene_split_by_dim.py), [gene_split_by_cancer.py](figures/gene_split_by_cancer.py), [gene_split_reconstruction_by_gene.py](figures/gene_split_reconstruction_by_gene.py)|
+| tcga_to_meta_rotate_curve  |[cross_cohort_curve.py](scripts/cross_cohort_curve.py)|[rotation_by_anchor.py](figures/rotation_by_anchor.py)|
 | tcga_to_meta_linear        |[cross_cohort_transform_linear.py](scripts/cross_cohort_transform_linear.py)|**N/A**|
 | tcga_to_meta_mbatch        |[tcga_meta_mbatch.sh](scripts/tcga_meta_mbatch.sh), [tcga_to_meta_mbatch.py](scripts/tcga_to_meta_mbatch.py), [mbatch_ebnplus.R](scripts/mbatch_ebnplus.R)|**N/A**|
-| tcga_to_meta_rotate        |[cross_cohort_transform.py](scripts/cross_cohort_transform.py)|[fig32_umap_alignment.py](figures/fig32_umap_alignment.py), [fig33_transform_prediction_sankey.py](figures/fig33_transform_prediction_sankey.py)|
+| tcga_to_meta_rotate        |[cross_cohort_transform.py](scripts/cross_cohort_transform.py)|[cross_cohort_umap.py](figures/cross_cohort_umap.py), [cross_cohort_sankey.py](figures/cross_cohort_sankey.py)|
 | rna_to_rppa_rotate         |     |     |
 | meth_to_rna_rotate         |     |     |
 | meth_to_rppa_rotate        |     |     |
-| rna_to_rppa_rotate_curve   |[cross_modality_curve.py](scripts/cross_modality_curve.py)|[fig41_f1_recognition_by_cancer.py](figures/fig41_f1_recognition_by_cancer.py), [fig42_ffnn_comparison.py](figures/fig42_ffnn_comparison.py)|
-| rna_to_rppa_ffnn_curve     |[cross_modality_curve.py](scripts/cross_modality_curve.py)|[fig41_f1_recognition_by_cancer.py](figures/fig41_f1_recognition_by_cancer.py), [fig42_ffnn_comparison.py](figures/fig42_ffnn_comparison.py)|
+| rna_to_rppa_rotate_curve   |[cross_modality_curve.py](scripts/cross_modality_curve.py)|[cross_modality_by_cancer.py](figures/cross_modality_by_cancer.py), [cross_modality_ffnn_vs_rotation.py](figures/cross_modality_ffnn_vs_rotation.py)|
+| rna_to_rppa_ffnn_curve     |[cross_modality_curve.py](scripts/cross_modality_curve.py)|[cross_modality_by_cancer.py](figures/cross_modality_by_cancer.py), [cross_modality_ffnn_vs_rotation.py](figures/cross_modality_ffnn_vs_rotation.py)|
 
 
 > **Note:** Some experiments, particularly cross-modal and FFNN training, are computationally expensive. We recommend allocating approximately 65 GB of GPU memory to provide a comfortable ceiling for HM450 (methylation) FFNN training and RNA ↔ RPPA learning curves.
 
 > **Note:** GPU nondeterminism may prevent bit-exact reproducibility across runs, even with seeds fixed elsewhere in the pipeline. If this is problematic, consider adding `torch.manual_seed(123)` and `torch.use_deterministic_algorithms(True)`.
 
-> **Note:** Figure script names (e.g., `fig21_...`) use working figure numbers, which may not match the text. Once figures and stats are finalized, these scripts and the table above will be renamed to match the final figure numbering and/or outputs.
-
 **Reference script:** [generate_embeddings.py](scripts/generate_embeddings.py) is not part of any experiment above. It encodes a dataset with a trained model and writes the embeddings (samples × latent dims) to a TSV. Run `cd scripts && ./generate_embeddings.py -h` for more information. 
 
 # License
-...
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for more details.
 
 # Maintainers
 Current Maintainers:

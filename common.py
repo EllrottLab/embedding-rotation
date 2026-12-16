@@ -531,6 +531,10 @@ def print_table(header, rows, indent=2):
         print((" " * indent + "  ".join(cells)).rstrip())
     print()
 
+def outfile_arg(value):
+    '''argparse type for figure -o/--outfile: the string "None" becomes None (no save) instead of a file named None.svg.'''
+    return None if value == "None" else value
+
 def outfile_save(fig, outfile, dpi = 300, bbox_inches = "tight", fontmatch = False):
     '''For all figures, creates dir if necessary, then saves to outfile.svg if passed.
         - fontmatch: Re-renders the SVG through cairo, matching plotly font to matplotlib.'''

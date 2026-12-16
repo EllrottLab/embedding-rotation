@@ -23,7 +23,7 @@ def get_args():
     parser.add_argument("-se", "--seeds", nargs="+", type=int, default=[42, 123, 456, 789, 101112] + list(range(1, 21)), help="Seeds to evaluate.")
     parser.add_argument("-ov", "--overlaps", nargs="+", type=int, default=[10, 25, 50, 75, 90], help="Overlap percentages to evaluate.")
     parser.add_argument("-a", "--anchors", type=int, default=400, help="Number of anchors per fold for Procrustes alignment (default: 400).")
-    parser.add_argument("-o", "--outfile", type=str, default="../results/imputation/tcga_imputation_overlap_rmsd.json", help="Path to JSON file to write output to.")
+    parser.add_argument("-o", "--outfile", type=str, default="../results/gene_split_impute/tcga_imputation_overlap_rmsd.json", help="Path to JSON file to write output to.")
     parser.add_argument("--savestats", action="store_true", help="Save the per-overlap significance stats as TSV to ../results/reported_stats (flag).")
     return parser.parse_args()
 

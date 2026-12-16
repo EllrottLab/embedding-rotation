@@ -146,15 +146,15 @@ DATA_GEN_SCRIPTS=(
     )
 
 FIGURE_SCRIPTS=(
-    figures/fig21_rmsd_recognition_by_dim.py
-    figures/fig22_accuracy_by_anchor.py
-    figures/fig23_rmsd_recognition_by_cancer.py
-    figures/fig24_reconstruction_performance.py
-    figures/fig_betascan.py
-    figures/fig32_umap_alignment.py
-    figures/fig33_transform_prediction_sankey.py
-    figures/fig41_f1_recognition_by_cancer.py
-    figures/fig42_ffnn_comparison.py
+    figures/gene_split_by_dim.py
+    figures/rotation_by_anchor.py
+    figures/gene_split_by_cancer.py
+    figures/gene_split_reconstruction_by_gene.py
+    figures/gene_split_by_beta.py
+    figures/cross_cohort_umap.py
+    figures/cross_cohort_sankey.py
+    figures/cross_modality_by_cancer.py
+    figures/cross_modality_ffnn_vs_rotation.py
     )
 
 for f in "${DATA_GEN_SCRIPTS[@]}" "${FIGURE_SCRIPTS[@]}"; do
@@ -197,12 +197,12 @@ job_crossmod_b=$(submit_packed 2 crossmod_ffnn_b 6-00:00:00 32G 8 "$(crossmod_cm
 
 job_short=$(submit_packed 3 short_data 1-00:00:00 96G 16 \
     "pancan_perf|cd $REPO_ROOT/scripts && ./gene_split_transform.py -m ../models/genesplit -o ../results/gene_split" \
-    "betascan_data|cd $REPO_ROOT/scripts && ./gene_split_betascan.py -s 42 123 456 789 101112 -b 0 1e-6 1e-5 1e-4 1e-3 1e-2 1e-1 1 -d 512 -m ../models/betascan -g ../models/genesplit -a 400 -o ../results/beta_scan" \
+    "betascan_data|cd $REPO_ROOT/scripts && ./gene_split_betascan.py -s 42 123 456 789 101112 -b 0 1e-6 1e-5 1e-4 1e-3 1e-2 1e-1 1 -d 512 -m ../models/betascan -g ../models/genesplit -a 400 -o ../results/gene_split_betascan" \
     "metabric_lc|cd $REPO_ROOT/scripts && ./cross_cohort_curve.py -m ../models/allmodels -o ../results/cross_cohort/transformation_alignment_learning_curve_brca.json" \
-    "impute_overlap|cd $REPO_ROOT/scripts && ./gene_split_impute.py -m ../models/imputation -d 512 -o ../results/imputation/tcga_imputation_overlap_rmsd.json --savestats" \
-    "seed_rotate|cd $REPO_ROOT/scripts && ./tcga_seed_rotate.py -m ../models/seed_models -d 512 -o ../results/seed_alignment --savestats" \
+    "impute_overlap|cd $REPO_ROOT/scripts && ./gene_split_impute.py -m ../models/imputation -d 512 -o ../results/gene_split_impute/tcga_imputation_overlap_rmsd.json --savestats" \
+    "seed_rotate|cd $REPO_ROOT/scripts && ./tcga_seed_rotate.py -m ../models/seed_models -d 512 -o ../results/tcga_seed_rotate --savestats" \
     "tcga_meta_linear|cd $REPO_ROOT/scripts && ./cross_cohort_transform_linear.py -m ../models/allmodels -o ../results/cross_cohort/tcga_metabric_rotation_vs_linear_rmsd.json -td 512 -md 256 --savestats" \
-    "fig32_umap|cd $REPO_ROOT/figures && ./fig32_umap_alignment.py --dim-tm 512 --dim-mt 256 --dim-joint 1024 -m ../models/allmodels -c 400 -o ./svgs/fig32_umap_alignment.svg --savestats")
+    "cross_cohort_umap|cd $REPO_ROOT/figures && ./cross_cohort_umap.py --dim-tm 512 --dim-mt 256 --dim-joint 1024 -m ../models/allmodels -c 400 -o ./svgs/cross_cohort_umap.svg --savestats")
 
 # Not Gated ->> LONG_GPU_PARTITION
 job_genesplit_lc=$(submit_job "genesplit_lc" "$LONG_GPU_PARTITION" 4-00:00:00 24G 1 "" \
@@ -220,40 +220,40 @@ job_crossmod_merge=$(submit_job "crossmod_merge" "$FIG_PARTITION" "$FIG_TIME" "$
 # Figures —> Gated on data-gen job
 echo "===== Figures: Gene Split =====" >&2
 
-submit_job "fig21_input" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_pancan" \
-    "cd $REPO_ROOT/figures && ./fig21_rmsd_recognition_by_dim.py -j ../results/gene_split/tcga_genesplit.{d}.json -t ../results/gene_split/tcga_genesplit_rmsd.{d}.tsv -o ./svgs/fig21_rmsd_recognition_by_dim.svg --savestats --run_sigtesting" > /dev/null
+submit_job "gene_split_by_dim_input" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_pancan" \
+    "cd $REPO_ROOT/figures && ./gene_split_by_dim.py -j ../results/gene_split/tcga_genesplit.{d}.json -t ../results/gene_split/tcga_genesplit_rmsd.{d}.tsv -o ./svgs/gene_split_by_dim.svg --savestats --run_sigtesting" > /dev/null
 
-submit_job "fig21_embedding" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_pancan" \
-    "cd $REPO_ROOT/figures && ./fig21_rmsd_recognition_by_dim.py -j ../results/gene_split/tcga_genesplit_nodecode.{d}.json -t ../results/gene_split/tcga_genesplit_rmsd.{d}.tsv -o ./svgs/fig21_rmsd_recognition_by_dim.svg --embedding --savestats" > /dev/null
+submit_job "gene_split_by_dim_embedding" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_pancan" \
+    "cd $REPO_ROOT/figures && ./gene_split_by_dim.py -j ../results/gene_split/tcga_genesplit_nodecode.{d}.json -t ../results/gene_split/tcga_genesplit_rmsd.{d}.tsv -o ./svgs/gene_split_by_dim.svg --embedding --savestats" > /dev/null
 
-submit_job "fig22" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_genesplit_lc" \
-    "cd $REPO_ROOT/figures && ./fig22_accuracy_by_anchor.py -j ../results/gene_split/tcga_genesplit_alignment_learning_curve.json -o ./svgs/fig22_accuracy_by_anchor.svg -d 512 -a 400 -y 0.35 0.775 --savestats" > /dev/null
+submit_job "rotation_by_anchor_tcga_genesplit" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_genesplit_lc" \
+    "cd $REPO_ROOT/figures && ./rotation_by_anchor.py -j ../results/gene_split/tcga_genesplit_alignment_learning_curve.json -o ./svgs/rotation_by_anchor_tcga_genesplit.svg -d 512 -a 400 -y 0.35 0.775 --savestats" > /dev/null
 
-submit_job "fig23" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_pancan" \
-    "cd $REPO_ROOT/figures && ./fig23_rmsd_recognition_by_cancer.py -d 512 -r ../results/gene_split/ -o ./svgs/fig23_rmsd_recognition_by_cancer.svg --savestats" > /dev/null
+submit_job "gene_split_by_cancer" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_pancan" \
+    "cd $REPO_ROOT/figures && ./gene_split_by_cancer.py -d 512 -r ../results/gene_split/ -o ./svgs/gene_split_by_cancer.svg --savestats" > /dev/null
 
-submit_job "fig24" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_pancan" \
-    "cd $REPO_ROOT/figures && ./fig24_reconstruction_performance.py -d 512 -t ../results/gene_split/tcga_genesplit_gene_reconstruction.{d}.tsv" > /dev/null
+submit_job "gene_split_reconstruction_by_gene" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_pancan" \
+    "cd $REPO_ROOT/figures && ./gene_split_reconstruction_by_gene.py -d 512 -t ../results/gene_split/tcga_genesplit_gene_reconstruction.{d}.tsv" > /dev/null
 
-submit_job "fig_betascan" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_betascan" \
-    "cd $REPO_ROOT/figures && ./fig_betascan.py -r ../results/beta_scan -o ./svgs/fig_betascan.svg --savestats" > /dev/null
+submit_job "gene_split_by_beta" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_betascan" \
+    "cd $REPO_ROOT/figures && ./gene_split_by_beta.py -r ../results/gene_split_betascan -o ./svgs/gene_split_by_beta.svg --savestats" > /dev/null
 
 echo "===== Figures: Cross Cohort =====" >&2
 
-submit_job "fig31_tcga_meta" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_metabric_lc" \
-    "cd $REPO_ROOT/figures && ./fig22_accuracy_by_anchor.py -j ../results/cross_cohort/tcga_to_meta_alignment_learning_curve_brca.json -sj ../results/cross_cohort/meta_to_tcga_alignment_learning_curve_brca.json -d 512 -a 400 -y 0.45 0.875 --title 'TCGA Transformed to Metabric' -o ./svgs/fig31_tcga_meta_brca.svg --savestats" > /dev/null
+submit_job "rotation_by_anchor_tcga_to_meta_brca" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_metabric_lc" \
+    "cd $REPO_ROOT/figures && ./rotation_by_anchor.py -j ../results/cross_cohort/tcga_to_meta_alignment_learning_curve_brca.json -sj ../results/cross_cohort/meta_to_tcga_alignment_learning_curve_brca.json -d 512 -a 400 -y 0.45 0.875 --title 'TCGA Transformed to Metabric' -o ./svgs/rotation_by_anchor_tcga_to_meta_brca.svg --savestats" > /dev/null
 
-submit_job "fig31_meta_tcga" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_metabric_lc" \
-    "cd $REPO_ROOT/figures && ./fig22_accuracy_by_anchor.py -j ../results/cross_cohort/meta_to_tcga_alignment_learning_curve_brca.json -sj ../results/cross_cohort/tcga_to_meta_alignment_learning_curve_brca.json -d 256 -a 400 -y 0.45 0.875 --title 'Metabric Transformed to TCGA' -o ./svgs/fig31_meta_tcga_brca.svg --savestats" > /dev/null
+submit_job "rotation_by_anchor_meta_to_tcga_brca" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_metabric_lc" \
+    "cd $REPO_ROOT/figures && ./rotation_by_anchor.py -j ../results/cross_cohort/meta_to_tcga_alignment_learning_curve_brca.json -sj ../results/cross_cohort/tcga_to_meta_alignment_learning_curve_brca.json -d 256 -a 400 -y 0.45 0.875 --title 'Metabric Transformed to TCGA' -o ./svgs/rotation_by_anchor_meta_to_tcga_brca.svg --savestats" > /dev/null
 
-# fig32 -> short_data GPU
+# cross_cohort_umap (+ cross_cohort_sankey) -> short_data GPU
 echo "===== Figures: Cross Modality =====" >&2
 
-submit_job "fig41" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_crossmod_merge" \
-    "cd $REPO_ROOT/figures && ./fig41_f1_recognition_by_cancer.py -r ../results/cross_modality/ --proj_anchors 400 --nn_anchors 4000 -o svgs/fig41_f1_recognition_by_cancer.svg --savestats" > /dev/null
+submit_job "cross_modality_by_cancer" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_crossmod_merge" \
+    "cd $REPO_ROOT/figures && ./cross_modality_by_cancer.py -r ../results/cross_modality/ --proj_anchors 400 --nn_anchors 4000 -o svgs/cross_modality_by_cancer.svg --savestats" > /dev/null
 
-submit_job "fig42" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_crossmod_merge" \
-    "cd $REPO_ROOT/figures && ./fig42_ffnn_comparison.py -r ../results/cross_modality/ -o svgs/fig42_ffnn_comparison.svg --savestats" > /dev/null
+submit_job "cross_modality_ffnn_vs_rotation" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$job_crossmod_merge" \
+    "cd $REPO_ROOT/figures && ./cross_modality_ffnn_vs_rotation.py -r ../results/cross_modality/ -o svgs/cross_modality_ffnn_vs_rotation.svg --savestats" > /dev/null
 
 if [[ "$MODE" == "test" ]]; then
     echo >&2

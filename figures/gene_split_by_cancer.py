@@ -15,7 +15,7 @@ from matplotlib.cm import ScalarMappable
 from matplotlib.ticker import MaxNLocator
 from matplotlib import colormaps
 sys.path.append(os.path.abspath(".."))
-from common import load_tcga_types, json_to_df, outfile_save, get_plot_options, set_ylabel_margin, fmt_num, fmt_p, print_header, print_table
+from common import load_tcga_types, json_to_df, outfile_save, outfile_arg, get_plot_options, set_ylabel_margin, fmt_num, fmt_p, print_header, print_table
 import matplotlib.pyplot as plt
 import urllib.request
 
@@ -23,11 +23,11 @@ def get_args():
     parser = argparse.ArgumentParser(description="Takes output from gene_split_transform.py, formats data, and creates transform RMSD and BA relative to baseline by cancer type plot.")
     parser.add_argument("-d", "--dim", type=int, default=512, help="Latent dimension to evaluate, matching benchmarking_figures.ipynb's best_dim (Ex: 1024).")
     parser.add_argument("-r", "--resultsdir", type=str, default="../results/gene_split/", help="Directory containing json and tsv result files (Ex: ../results).")
-    parser.add_argument("-o", "--outfile", type=str, default="../figures/svgs/fig23_rmsd_recognition_by_cancer.svg", help="Path to save the figure (default: None -> No Save).")
+    parser.add_argument("-o", "--outfile", type=outfile_arg, default="../figures/svgs/gene_split_by_cancer.svg", help="Path to save the figure (None -> No Save).")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
     return parser.parse_args()
 
-def prepare_data_23(
+def prepare_data(
         dim:int = 1024,
         resultsdir:str = "../results/gene_split",
         jsonbase:str = "tcga_genesplit",
@@ -135,13 +135,13 @@ def prepare_data_23(
     if savestats:
         if not os.path.exists("../benchmarking_stats"):
             os.makedirs("../benchmarking_stats")
-        stats_long.to_csv("../benchmarking_stats/fig23_rmsd_recognition_by_cancer_stats.tsv", sep="\t", index=False)
-        print("Saved ../benchmarking_stats/fig23_rmsd_recognition_by_cancer_stats.tsv")
+        stats_long.to_csv("../benchmarking_stats/gene_split_by_cancer_stats.tsv", sep="\t", index=False)
+        print("Saved ../benchmarking_stats/gene_split_by_cancer_stats.tsv")
 
     return stats_long
 
-def test_23_global(stats_long: pd.DataFrame, savestats=False):
-    '''Significance test per seed (not per tissue) as Procrustes rotation is computed once per (seed, fold). Tissue is not independent for rotation. df: stats_long from prepare_data_23'''
+def test_global(stats_long: pd.DataFrame, savestats=False):
+    '''Significance test per seed (not per tissue) as Procrustes rotation is computed once per (seed, fold). Tissue is not independent for rotation. df: stats_long from prepare_data'''
     seed_overall = stats_long.groupby("seed")[["delta_ba", "delta_ba_set2comp", "test_ba", "test_ba_set2comp", "recon_rmsd_target"]].mean()
     rot_diffs = seed_overall["delta_ba"] - seed_overall["delta_ba_set2comp"]
     t_rot, p_rot = stats.ttest_rel(seed_overall["delta_ba"], seed_overall["delta_ba_set2comp"])
@@ -171,7 +171,7 @@ def test_23_global(stats_long: pd.DataFrame, savestats=False):
     c = results["ceiling"]
     r = results["rotation_vs_reconstruction"]
     ceiling = c["test_ba_mean"]
-    print_header("fig23  global significance, transform ΔBA", unit="genesplit seed", n=len(seed_overall), spread="SE", p_adj=f"holm({len(test_keys)})")
+    print_header("gene_split_by_cancer  global significance, transform ΔBA", unit="genesplit seed", n=len(seed_overall), spread="SE", p_adj=f"holm({len(test_keys)})")
     summary_rows = [["native ceiling BA", fmt_num(ceiling), fmt_num(c["test_ba_se"]), ""]]
     if not np.isclose(ceiling, c["test_ba_set2comp_mean"]): # Same classifiers/test sets by construction, only shown if they diverge
         summary_rows.append(["native ceiling BA, recon target", fmt_num(c["test_ba_set2comp_mean"]), fmt_num(c["test_ba_set2comp_se"]), ""])
@@ -190,37 +190,37 @@ def test_23_global(stats_long: pd.DataFrame, savestats=False):
         os.makedirs("../results/reported_stats", exist_ok=True)
         test_cols = ["n", "diff", "diff_se", "t", "p", "p_holm", "cohen_d"]
         tests_df = pd.DataFrame([{"comparison": k, **{col: results[k][col] for col in test_cols}} for k in test_keys])
-        tests_df.to_csv("../results/reported_stats/fig23_rmsd_recognition_by_cancer_global_test.tsv", sep="\t", index=False)
-        print("Saved ../results/reported_stats/fig23_rmsd_recognition_by_cancer_global_test.tsv")
+        tests_df.to_csv("../results/reported_stats/gene_split_by_cancer_global_test.tsv", sep="\t", index=False)
+        print("Saved ../results/reported_stats/gene_split_by_cancer_global_test.tsv")
         summary_df = pd.DataFrame([
             {"quantity": "native_ceiling_ba", "mean": c["test_ba_mean"], "se": c["test_ba_se"]},
             {"quantity": "native_ceiling_ba_set2comp", "mean": c["test_ba_set2comp_mean"], "se": c["test_ba_set2comp_se"]},
             {"quantity": "transform_delta_ba", "mean": r["delta_ba_mean"], "se": r["delta_ba_se"]},
             {"quantity": "reconstruction_delta_ba", "mean": r["delta_ba_set2comp_mean"], "se": r["delta_ba_set2comp_se"]},
             {"quantity": "baseline_rmsd", "mean": results["baseline_rmsd"]["mean"], "se": results["baseline_rmsd"]["se"]}])
-        summary_df.to_csv("../results/reported_stats/fig23_rmsd_recognition_by_cancer_global_summary.tsv", sep="\t", index=False)
-        print("Saved ../results/reported_stats/fig23_rmsd_recognition_by_cancer_global_summary.tsv")
+        summary_df.to_csv("../results/reported_stats/gene_split_by_cancer_global_summary.tsv", sep="\t", index=False)
+        print("Saved ../results/reported_stats/gene_split_by_cancer_global_summary.tsv")
 
-        by_tissue = stats_long.groupby("tissue").agg( # Per-tissue mean +/- SD across seeds, as plotted in create_figure_23
+        by_tissue = stats_long.groupby("tissue").agg( # Per-tissue mean +/- SD across seeds, as plotted in create_figure
             n=("delta_ba", "size"),
             delta_ba_mean=("delta_ba", "mean"), delta_ba_std=("delta_ba", "std"),
             rmsd_mean=("transform_rmsd", "mean"), rmsd_std=("transform_rmsd", "std"),
             test_ba_mean=("test_ba", "mean"), test_ba_std=("test_ba", "std"))
         by_tissue = by_tissue.sort_values("test_ba_mean", ascending=False).reset_index()
-        by_tissue.to_csv("../results/reported_stats/fig23_rmsd_recognition_by_cancer_by_tissue.tsv", sep="\t", index=False)
-        print("Saved ../results/reported_stats/fig23_rmsd_recognition_by_cancer_by_tissue.tsv")
+        by_tissue.to_csv("../results/reported_stats/gene_split_by_cancer_summary.tsv", sep="\t", index=False)
+        print("Saved ../results/reported_stats/gene_split_by_cancer_summary.tsv")
 
     return seed_overall, results
 
-def create_figure_23(
+def create_figure(
         df: pd.DataFrame,
-        outfile = None, #"../figures/svgs/fig23_rmsd_recognition_by_cancer.svg",
+        outfile = None, #"../figures/svgs/gene_split_by_cancer.svg",
         color_a = "#d62728",
         color_b = "#1f77b4",
         color_c = "#2ca02c"):
 
     '''Creates RMSD and BA relative to baseline by cancer type plot.
-        - df: stats_long from prepare_data_23'''
+        - df: stats_long from prepare_data'''
 
     opts = get_plot_options()
     FS_LABEL = plt.rcParams["axes.labelsize"]
@@ -350,11 +350,11 @@ def create_figure_23(
 
 def main():
     args = get_args()
-    stats_long = prepare_data_23(dim=args.dim, resultsdir=args.resultsdir, savestats=args.savestats)
-    create_figure_23(df = stats_long, outfile=args.outfile)
+    stats_long = prepare_data(dim=args.dim, resultsdir=args.resultsdir, savestats=args.savestats)
+    create_figure(df = stats_long, outfile=args.outfile)
 
     if args.savestats:
-        test_23_global(stats_long, savestats=True)
+        test_global(stats_long, savestats=True)
 
 if __name__ == "__main__":
     main()

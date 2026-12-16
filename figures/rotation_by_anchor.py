@@ -11,12 +11,12 @@ from matplotlib.lines import Line2D
 import seaborn as sns
 from scipy import stats
 sys.path.append(os.path.abspath(".."))
-from common import outfile_save, pad_canvas_for_legend, get_plot_options, set_ylabel_margin, fmt_num, fmt_p, print_header, print_table
+from common import outfile_save, outfile_arg, pad_canvas_for_legend, get_plot_options, set_ylabel_margin, fmt_num, fmt_p, print_header, print_table
 
 def get_args():
     parser = argparse.ArgumentParser(description="Takes output from learning curve scripts, formats data, and creates alignment learning curve figure (for anchors in procrustes alignment)")
     parser.add_argument("-j", "--jsonpath", type=str, default="../results/gene_split/tcga_genesplit_alignment_learning_curve.json", help="Path to the json files output from gene_split_curve.py (Ex: ../results/tcga_genesplit_alignment_learning_curve.json).")
-    parser.add_argument("-o", "--outfile", type=str, default="../figures/svgs/fig22_accuracy_by_anchor.svg", help="Path to save the figure or None to skip. (Ex: ../figures/svgs/fig22_accuracy_by_anchor.svg).")
+    parser.add_argument("-o", "--outfile", type=outfile_arg, default="../figures/svgs/rotation_by_anchor_tcga_genesplit.svg", help="Path to save the figure (None -> No Save).")
     parser.add_argument("-d", "--dim", type=int, default=None, help="Latent dimension to focus plot on (default: None, no highlight).")
     parser.add_argument("-a", "--anchors", type=int, default=None, help="Anchor count to label on the focused dim's curve (requires --dim; default: None, no label).")
     parser.add_argument("-y", "--ylim", nargs=2, type=float, default=[0.375, 0.875], help="Y-axis limits as two floats, low high (default: 0.375 0.75).")
@@ -44,6 +44,10 @@ def load_learning_curve(jsonpath: str):
     df = pd.DataFrame(rows)
     df.attrs["chance_ba"] = doc.get("chance_ba")
     return df, benchmark_ba, benchmark_ba_nodecode, seed_benchmark_ba, seed_benchmark_ba_nodecode
+
+def run_label(jsonpath: str):
+    '''Output file label from the learning curve JSON name (Ex: tcga_to_meta_alignment_learning_curve_brca.json -> tcga_to_meta_brca).'''
+    return os.path.basename(jsonpath).removesuffix(".json").replace("_alignment_learning_curve", "")
 
 def seed_values(seed_dict, seeds):
     '''Per-seed reference values from a {seed: value} JSON dict (str keys), ordered to match seeds (int) for tests paired by seed.'''
@@ -223,19 +227,19 @@ def report_lcu_stats(
                       f"{r['t']:.2f}", r["n"] - 1, fmt_p(r["p"]), f"{r['cohen_d']:.2f}"] for r in test_rows])
 
     if savestats:
-        stat_name = os.path.basename(jsonpath).removesuffix('.json')
+        label = run_label(jsonpath)
         if statpath is None:
-            statpath = f"../results/reported_stats/{stat_name}_stats_by_anchor.tsv"
+            statpath = f"../results/reported_stats/rotation_by_anchor_{label}_summary.tsv"
         os.makedirs(os.path.dirname(statpath), exist_ok=True)
         table.to_csv(statpath, sep="\t", index=False)
         print(f"Saved {statpath}")
         if test_rows:
-            tests_path = os.path.join(os.path.dirname(statpath), f"{stat_name}_tests.tsv")
+            tests_path = os.path.join(os.path.dirname(statpath), f"rotation_by_anchor_{label}_tests.tsv")
             pd.DataFrame(test_rows).to_csv(tests_path, sep="\t", index=False)
             print(f"Saved {tests_path}")
     return table
 
-def prepare_data_22(
+def prepare_data(
         jsonpath: str = "../results/gene_split/tcga_genesplit_alignment_learning_curve.json",
         savestats: bool = False,
         statpath = None,
@@ -257,7 +261,7 @@ def prepare_data_22(
 
     if savestats:
         if statpath is None:
-            statpath = f"../benchmarking_stats/{os.path.basename(jsonpath).removesuffix('.json')}_accuracy_by_anchor.tsv"
+            statpath = f"../benchmarking_stats/rotation_by_anchor_{run_label(jsonpath)}_stats.tsv"
         dim_mean_anchor.to_csv(statpath, sep="\t", index=False)
         print(f"Saved {statpath}")
 
@@ -355,7 +359,7 @@ def main():
     source_seed_benchmark_ba_nodecode = None
     if args.source_jsonpath is not None:
         _, _, _, source_seed_benchmark_ba, source_seed_benchmark_ba_nodecode = load_learning_curve(args.source_jsonpath)
-    dim_mean_anchor, ovr_mean_anchor, benchmark_ba = prepare_data_22(jsonpath=args.jsonpath, savestats=args.savestats, source_seed_benchmark_ba=source_seed_benchmark_ba, source_seed_benchmark_ba_nodecode=source_seed_benchmark_ba_nodecode)
+    dim_mean_anchor, ovr_mean_anchor, benchmark_ba = prepare_data(jsonpath=args.jsonpath, savestats=args.savestats, source_seed_benchmark_ba=source_seed_benchmark_ba, source_seed_benchmark_ba_nodecode=source_seed_benchmark_ba_nodecode)
     df = dim_mean_anchor
     create_figure(df, outfile=args.outfile, benchmark_ba=benchmark_ba, dim=args.dim, anchors=args.anchors, ylim=args.ylim, title=args.title)
 

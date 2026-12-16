@@ -10,17 +10,17 @@ import matplotlib.pyplot as plt
 from matplotlib.transforms import blended_transform_factory
 from matplotlib.ticker import MultipleLocator, FormatStrFormatter
 sys.path.append(os.path.abspath(".."))
-from common import json_to_df, pad_canvas_for_legend, get_plot_options, set_ylabel_margin, fmt_num, print_header, print_table, outfile_save
+from common import json_to_df, pad_canvas_for_legend, get_plot_options, set_ylabel_margin, fmt_num, print_header, print_table, outfile_save, outfile_arg
 
 def get_args():
     parser = argparse.ArgumentParser(description="Takes output from gene_split_betascan.py, formats data, and creates betascan performance plot.")
-    parser.add_argument("-r", "--results-dir", type=str, default="../results/beta_scan", help="Directory containing betascan JSON and TSV files.")
+    parser.add_argument("-r", "--results-dir", type=str, default="../results/gene_split_betascan", help="Directory containing betascan JSON and TSV files.")
     parser.add_argument("-m", "--mu-path", type=str, default="../models/betascan/TCGA-SETA-RNA-VAE-{dim}-{seed}-B{beta}.model.latent_mu.tsv", help="Path template for latent mu TSV files (default: ../models/betascan/TCGA-SETA-RNA-VAE-{dim}-{seed}-B{beta}.model.latent_mu.tsv).")
-    parser.add_argument("-o", "--outfile", type=str, default=None, help="Path to save the figure (default: ../figures/svgs/fig_betascan.svg).")
+    parser.add_argument("-o", "--outfile", type=outfile_arg, default="../figures/svgs/gene_split_by_beta.svg", help="Path to save the figure (None -> No Save).")
     parser.add_argument("--savestats", action="store_true", help="Save the betascan summary table as TSV to ../benchmarking_stats (flag).")
     return parser.parse_args()
 
-def calc_active_units(dim=512, # Potential feature added after og betascan, only reason outside of the main betascan_plot_prep() functiom/loop
+def calc_active_units(dim=512, # Potential feature added after og betascan, only reason outside of the main prepare_data() functiom/loop
     betas = ["0", "1e-6", "1e-5", "1e-4", "1e-3", "1e-2", "1e-1", "1"],
     seeds = ["42", "123", "456", "789", "101112"],
     mu_path="../models/betascan/TCGA-SETA-RNA-VAE-{dim}-{seed}-B{beta}.model.latent_mu.tsv",
@@ -40,7 +40,7 @@ def calc_active_units(dim=512, # Potential feature added after og betascan, only
 
     return pd.DataFrame(records, index=None).set_index("beta")
 
-def betascan_plot_prep(results_dir, mu_path = "../models/betascan/TCGA-SETA-RNA-VAE-{dim}-{seed}-B{beta}.model.latent_mu.tsv"):
+def prepare_data(results_dir, mu_path = "../models/betascan/TCGA-SETA-RNA-VAE-{dim}-{seed}-B{beta}.model.latent_mu.tsv"):
     """ Prepares combined and means DataFrames keyed by beta string, sorted by float value for betascan performance plots."""
     json_files = glob.glob(os.path.join(results_dir, "betascan_nodecode.*.json"))
     betas = sorted([os.path.basename(f).removeprefix("betascan_nodecode.").removesuffix(".json") for f in json_files], key=float)
@@ -63,7 +63,7 @@ def betascan_plot_prep(results_dir, mu_path = "../models/betascan/TCGA-SETA-RNA-
     means = pd.merge(means, active, left_index=True, right_index=True)
     return combined, means
 
-def plot_betascan(
+def create_figure(
     combined,
     means,
     outfile=None,
@@ -87,7 +87,7 @@ def plot_betascan(
     rmsd_stds = combined.groupby("beta")[["alignment_rmsd", "recon_rmsd_target"]].std().loc[betas]  # Across the 5 genesplit seeds (independent VAE retrains)
     ba_stds = combined.groupby("beta")[["transfer_test_ba", "test_ba"]].std().loc[betas]
 
-    print_header("fig_betascan  β sweep", unit="genesplit seed", n=len(seeds), spread="SD")
+    print_header("gene_split_by_beta  β sweep", unit="genesplit seed", n=len(seeds), spread="SD")
     print_table(["β", "AlnErr", "SD", "RecErr", "SD", "TransferBA", "SD", "CeilingBA", "SD", "ActiveUnits", "SD"],
                 [[b,
                   fmt_num(rmsd_means.loc[b, "alignment_rmsd"]), fmt_num(rmsd_stds.loc[b, "alignment_rmsd"]),
@@ -110,8 +110,8 @@ def plot_betascan(
             "ceiling_ba_std": ba_stds.loc[betas, "test_ba"].values,
             "active_units_mean": means.loc[betas, "units_active"].values,
             "active_units_std": means.loc[betas, "units_active_std"].values})
-        table.to_csv("../benchmarking_stats/fig_betascan_summary.tsv", sep="\t", index=False)
-        print("Saved ../benchmarking_stats/fig_betascan_summary.tsv")
+        table.to_csv("../benchmarking_stats/gene_split_by_beta_stats.tsv", sep="\t", index=False)
+        print("Saved ../benchmarking_stats/gene_split_by_beta_stats.tsv")
 
     fig, (ax1, ax3) = plt.subplots(2, 1, figsize=(BASE_W, BASE_H), sharex=True, gridspec_kw={"hspace": 0})
     ax2 = ax1.twinx()
@@ -221,9 +221,8 @@ def plot_betascan(
 
 def main():
     args = get_args()
-    combined, means = betascan_plot_prep(args.results_dir, args.mu_path)
-    outfile = args.outfile or os.path.join("../figures/svgs", "fig_betascan.svg")
-    plot_betascan(combined, means, outfile=outfile, savestats=args.savestats)
+    combined, means = prepare_data(args.results_dir, args.mu_path)
+    create_figure(combined, means, outfile=args.outfile, savestats=args.savestats)
 
 if __name__ == "__main__":
     main()

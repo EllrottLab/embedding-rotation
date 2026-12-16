@@ -8,12 +8,12 @@ from matplotlib.ticker import FormatStrFormatter
 import os
 import sys
 sys.path.append(os.path.abspath(".."))
-from common import outfile_save, pad_canvas_for_legend, get_plot_options, set_ylabel_margin, fmt_num, print_header, print_table
+from common import outfile_save, outfile_arg, pad_canvas_for_legend, get_plot_options, set_ylabel_margin, fmt_num, print_header, print_table
 
 def get_args():
     parser = argparse.ArgumentParser(description="Generates FFNN vs Rotation cross-modality comparison figure (curve). ")
     parser.add_argument("-r", "--resultsdir", default = "../results/cross_modality/", help = "Path for results directory (Default: '../results/cross_modality/').")
-    parser.add_argument("-o", "--outfile", default="./svgs/fig42_ffnn_comparison.svg", help="Output path for figure (None -> No Save).")
+    parser.add_argument("-o", "--outfile", type=outfile_arg, default="./svgs/cross_modality_ffnn_vs_rotation.svg", help="Output path for figure, _ba and _rmsd are appended (None -> No Save).")
     parser.add_argument("--savestats", action="store_true", help="Save the comparison stats as TSV (flag).")
     parser.add_argument("-a", "--rotanchors", type=int, default=400, help="Anchor count to report Rotation stats at (Default: 400).")
     parser.add_argument("-f", "--ffnnanchors", type=int, default=4000, help="Anchor count to report FFNN stats at (Default: 4000).")  # Should probably be cut and set to max
@@ -137,8 +137,8 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
                 if floor_val is not None:
                     row[f"floor_{metric}"] = floor_val
                 rows.append(row)
-        pd.DataFrame(rows).to_csv(f"../benchmarking_stats/fig42_ffnn_comparison_stats.{metric}.tsv", sep="\t", index=False)
-        print(f"Saved ../benchmarking_stats/fig42_ffnn_comparison_stats.{metric}.tsv")
+        pd.DataFrame(rows).to_csv(f"../benchmarking_stats/cross_modality_ffnn_vs_rotation_{metric}_stats.tsv", sep="\t", index=False)
+        print(f"Saved ../benchmarking_stats/cross_modality_ffnn_vs_rotation_{metric}_stats.tsv")
 
     all_vals = pd.concat([rppa_rot_seed, rna_rot_seed, rppa_nn_seed, rna_nn_seed,
                            rppa_rot_nd_seed, rna_rot_nd_seed, rppa_nn_nd_seed, rna_nn_nd_seed])
@@ -244,7 +244,7 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
         ax.set_xticks(range(0, 5001, 1000))
         ax.grid(axis="y", color="lightgrey", alpha=0.5)
 
-    print_header(f"fig42  rotation vs FFNN, {metric_label}", unit="seed", spread="SE")
+    print_header(f"cross_modality_ffnn_vs_rotation  rotation vs FFNN, {metric_label}", unit="seed", spread="SE")
     print_table(["direction", "method", "anchors", metric_label, "SE", "corr", "SE"], summary_rows)
     if crossover_rows:
         print("crossover (rotation BA = FFNN BA)")
@@ -255,8 +255,8 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
 
     if savestats:
         os.makedirs("../results/reported_stats", exist_ok=True)
-        pd.DataFrame(reported_rows).to_csv(f"../results/reported_stats/fig42_ffnn_comparison_reported_stats.{metric}.tsv", sep="\t", index=False)
-        print(f"Saved ../results/reported_stats/fig42_ffnn_comparison_reported_stats.{metric}.tsv")
+        pd.DataFrame(reported_rows).to_csv(f"../results/reported_stats/cross_modality_ffnn_vs_rotation_{metric}_summary.tsv", sep="\t", index=False)
+        print(f"Saved ../results/reported_stats/cross_modality_ffnn_vs_rotation_{metric}_summary.tsv")
 
     ax_rppa.yaxis.set_major_formatter(FormatStrFormatter("%.2f")) # Shared y (sharey), matches the 2-decimal ticks of the other figures
     ax_rppa.set_xlabel("Anchors or Training Set Size", fontsize=FS_LABEL, x=1.0) # x=1.0 centers it under both panels (shared edge)
@@ -275,22 +275,24 @@ def render_ffnn_comparison(resultsdir, metric, ylabel, outfile, rot_anchors, ffn
     outfile_save(fig, outfile, bbox_inches=None)
     return fig
 
-def create_figure_42(resultsdir, outfile, rot_anchors=400, ffnn_anchors=4000, savestats=False, panel_height=1.85):
+def create_figure(resultsdir, outfile, rot_anchors=400, ffnn_anchors=4000, savestats=False, panel_height=1.85):
     if resultsdir is None:
         resultsdir = "../results/cross_modality/"
 
-    fig_ba = render_ffnn_comparison(resultsdir, "ba", "Subtype Recognition (BA)", outfile, rot_anchors, ffnn_anchors, savestats, panel_height=panel_height)
+    ba_outfile = outfile
     rmsd_outfile = outfile
     if outfile is not None:
         base, ext = os.path.splitext(outfile)
+        ba_outfile = f"{base}_ba{ext}"
         rmsd_outfile = f"{base}_rmsd{ext}"
+    fig_ba = render_ffnn_comparison(resultsdir, "ba", "Subtype Recognition (BA)", ba_outfile, rot_anchors, ffnn_anchors, savestats, panel_height=panel_height)
     fig_rmsd = render_ffnn_comparison(resultsdir, "rmsd", "Transform Error (RMSD)", rmsd_outfile, rot_anchors, ffnn_anchors, savestats, panel_height=panel_height)
 
     return fig_ba, fig_rmsd
 
 def main():
     args = get_args()
-    create_figure_42(resultsdir=args.resultsdir, outfile=args.outfile, rot_anchors=args.rotanchors, ffnn_anchors=args.ffnnanchors, savestats=args.savestats)
+    create_figure(resultsdir=args.resultsdir, outfile=args.outfile, rot_anchors=args.rotanchors, ffnn_anchors=args.ffnnanchors, savestats=args.savestats)
 
 if __name__ == "__main__":
     main()

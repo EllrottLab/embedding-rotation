@@ -7,7 +7,7 @@ import os
 np.random.seed(123)
 sys.path.append(os.path.abspath(".."))
 sys.path.append(os.path.abspath("../.."))
-from common import outfile_save, get_brca_subtype_colors, get_brca_subtype_order, get_plot_options
+from common import outfile_save, outfile_arg, get_brca_subtype_colors, get_brca_subtype_order, get_plot_options
 import scripts.cross_cohort_transform as cross_cohort_transform
 from sklearn.preprocessing import StandardScaler
 import argparse
@@ -34,7 +34,7 @@ def get_args():
     parser.add_argument("--dim-joint", type=int, default=512, help="Dimension for the joint row (default = 512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Directory where the built models live (default = ../models/allmodels)")
     parser.add_argument("-c", "--count", default=400, help="Number of Anchors to Use for Alignment (default = 400).")
-    parser.add_argument("-o", "--outfile", default="./svgs/fig32_umap_alignment.svg", help="Path to save the figure. (None -> No Save)")
+    parser.add_argument("-o", "--outfile", type=outfile_arg, default="./svgs/cross_cohort_umap.svg", help="Path to save the figure, cross_cohort_sankey_<direction>.svg files are saved next to it (None -> No Save).")
     parser.add_argument("--savestats", action="store_true", help="Save the per-sample UMAP coordinates/labels and annotated BA values as TSV to ../benchmarking_stats (flag).")
     return parser.parse_args()
 
@@ -82,7 +82,7 @@ def scatter_cohort(ax, coords, cohort_labels, title, overlay_order=('TCGA', 'MET
     #ax.grid(True, color="lightgray", linewidth=0.5, zorder=0)
     return handles
 
-def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, count=None, outfile="./svgs/fig32_umap_alignment.svg", savestats=False):
+def create_figure(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, count=None, outfile="./svgs/cross_cohort_umap.svg", savestats=False):
     """Creates a 3x2 UMAP figure for cross cohort transformations"""
     data_mt = cross_cohort_transform.load_cohort_data(dim=dim_mt, models_dir=models_dir, brca=True)
     data_tm = cross_cohort_transform.load_cohort_data(dim=dim_tm, models_dir=models_dir, brca=True)
@@ -164,8 +164,8 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
         coords_df = pd.concat([
             pd.DataFrame({"panel": name, "x": coords[:, 0], "y": coords[:, 1], "label": np.array(labels)})
             for name, coords, labels in panels], ignore_index=True)
-        coords_df.to_csv("../benchmarking_stats/fig32_umap_alignment_coords.tsv", sep="\t", index=False)
-        print("Saved ../benchmarking_stats/fig32_umap_alignment_coords.tsv")
+        coords_df.to_csv("../benchmarking_stats/cross_cohort_umap_coords.tsv", sep="\t", index=False)
+        print("Saved ../benchmarking_stats/cross_cohort_umap_coords.tsv")
 
         # n = samples in the panel's cohort (target for true/gene_ceiling, source for rot/decoded); the true and gene_ceiling BAs are scored on a 20% holdout of it
         ba_df = pd.DataFrame([
@@ -177,8 +177,8 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
             {"panel": "tcga_rot", "ba": stats_mt["nodecode_ba"], "n": stats_mt["n_source"]},
             {"panel": "tcga_decoded", "ba": stats_mt["decoded_ba"], "n": stats_mt["n_source"]},
             {"panel": "tcga_gene_ceiling", "ba": stats_mt["benchmark_ba"], "n": stats_mt["n_target"]}])
-        ba_df.to_csv("../benchmarking_stats/fig32_umap_alignment_ba.tsv", sep="\t", index=False)
-        print("Saved ../benchmarking_stats/fig32_umap_alignment_ba.tsv")
+        ba_df.to_csv("../benchmarking_stats/cross_cohort_umap_ba.tsv", sep="\t", index=False)
+        print("Saved ../benchmarking_stats/cross_cohort_umap_ba.tsv")
 
     opts = get_plot_options()
     COL_GAP_IN = opts["thirdwidth_gap"]
@@ -280,17 +280,17 @@ def create_figure32(dim_mt: int, dim_tm: int, dim_joint: int, models_dir: str, c
     
     outfile_save(fig, outfile)
 
-    # Sankeys from this run's predictions so they match the UMAP. Local import, fig33 imports constants from this module
-    import fig33_transform_prediction_sankey
+    # Sankeys from this run's predictions so they match the UMAP. Local import, cross_cohort_sankey imports constants from this module
+    import cross_cohort_sankey
     for direction, pred_df in [("meta_to_tcga", pred_mt), ("tcga_to_meta", pred_tm)]:
-        sankey_outfile = os.path.join(os.path.dirname(outfile), f"fig33_transform_{direction}_sankey.svg") if outfile else None
-        fig33_transform_prediction_sankey.create_figure_33(pred_df, outfile=sankey_outfile, transformation=direction, savestats=savestats)
+        sankey_outfile = os.path.join(os.path.dirname(outfile), f"cross_cohort_sankey_{direction}.svg") if outfile else None
+        cross_cohort_sankey.create_figure(pred_df, outfile=sankey_outfile, transformation=direction, savestats=savestats)
     return fig
 
 def main():
     args = get_args()
-    return create_figure32(dim_mt=args.dim_mt, dim_tm=args.dim_tm, dim_joint=args.dim_joint,
-                            count=args.count, models_dir=args.models_dir, outfile=args.outfile, savestats=args.savestats)
+    return create_figure(dim_mt=args.dim_mt, dim_tm=args.dim_tm, dim_joint=args.dim_joint,
+                         count=args.count, models_dir=args.models_dir, outfile=args.outfile, savestats=args.savestats)
 
 if __name__ == "__main__":
     main()

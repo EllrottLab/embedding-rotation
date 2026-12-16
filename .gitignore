@@ -18,3 +18,4 @@ figures/logs/
 .RData
 .Rhistory
 bmeg_credentials.json
+.junk/

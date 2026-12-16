@@ -14,18 +14,18 @@ from matplotlib.cm import ScalarMappable
 from matplotlib.ticker import MaxNLocator
 from matplotlib import colormaps
 sys.path.append(os.path.abspath(".."))
-from common import outfile_save, get_plot_options, set_ylabel_margin
+from common import outfile_save, outfile_arg, get_plot_options, set_ylabel_margin
 
 def get_args():
-    parser = argparse.ArgumentParser(description="Per-cancer FFNN vs Projection subtype recognition (BA) relative to the true-data baseline, comparable to 2.3's bottom panels (no RMSD). Both transformation directions are stacked in one figure.")
+    parser = argparse.ArgumentParser(description="Per-cancer FFNN vs Projection subtype recognition (BA) relative to the true-data baseline, comparable to gene_split_by_cancer.py's bottom panels (no RMSD). Both transformation directions are stacked in one figure.")
     parser.add_argument("-r", "--resultsdir", default="../results/cross_modality/", help="Path for results directory (Default: '../results/cross_modality/').")
     parser.add_argument("--proj_anchors", type=int, default=400, help="Anchor count to use for the Projection method's per-cancer snapshot (Default: 400).")
     parser.add_argument("--nn_anchors", type=int, default=4000, help="Anchor count to use for the FFNN method's per-cancer snapshot (Default: 4000, the largest tested).")
-    parser.add_argument("-o", "--outfile", default="./svgs/fig41_f1_recognition_by_cancer.svg", help="Output path for figure (None -> No Save).")
+    parser.add_argument("-o", "--outfile", type=outfile_arg, default="./svgs/cross_modality_by_cancer.svg", help="Output path for figure (None -> No Save).")
     parser.add_argument("--savestats", action="store_true", help="Save the comparison stats as TSV (flag).")
     return parser.parse_args()
 
-def prepare_data_41(direction, resultsdir="../results/cross_modality/", proj_anchors=400, nn_anchors=4000, savestats=False):
+def prepare_data(direction, resultsdir="../results/cross_modality/", proj_anchors=400, nn_anchors=4000, savestats=False):
     '''
     Prepares per-cancer Delta BA (FFNN and Projection vs true-data baseline) for a single cross-modality direction.
         - direction: "rna_to_rppa" or "rppa_to_rna"
@@ -65,21 +65,21 @@ def prepare_data_41(direction, resultsdir="../results/cross_modality/", proj_anc
     if savestats:
         if not os.path.exists("../benchmarking_stats"):
             os.makedirs("../benchmarking_stats")
-        delta_df.to_csv(f"../benchmarking_stats/fig41_f1_recognition_by_cancer_{direction}_stats.tsv", sep="\t", index=False)
-        print(f"Saved ../benchmarking_stats/fig41_f1_recognition_by_cancer_{direction}_stats.tsv")
-        baseline_ba.rename("baseline_ba").to_csv(f"../benchmarking_stats/fig41_f1_recognition_by_cancer_{direction}_baseline.tsv", sep="\t")
-        print(f"Saved ../benchmarking_stats/fig41_f1_recognition_by_cancer_{direction}_baseline.tsv")
+        delta_df.to_csv(f"../benchmarking_stats/cross_modality_by_cancer_{direction}_stats.tsv", sep="\t", index=False)
+        print(f"Saved ../benchmarking_stats/cross_modality_by_cancer_{direction}_stats.tsv")
+        baseline_ba.rename("baseline_ba").to_csv(f"../benchmarking_stats/cross_modality_by_cancer_{direction}_baseline.tsv", sep="\t")
+        print(f"Saved ../benchmarking_stats/cross_modality_by_cancer_{direction}_baseline.tsv")
 
     return delta_df, baseline_ba, direction_label
 
 def compute_block_dims(n_tissues):
-    '''Height (inches) of one direction's [main panel, baseline strip] block, as used by create_figure_41.'''
+    '''Height (inches) of one direction's [main panel, baseline strip] block, as used by create_figure.'''
     opts = get_plot_options()
     PLOT_W = opts["fullwidth"]
-    FIG23_PLOT_H = 3.5  # fig23's own figure height, split across its 2 main panels + 1 strip
-    cell_width_in = PLOT_W / n_tissues  # exact: axes width is pinned to PLOT_W by the left/right margins in create_figure_41
-    height_strip = cell_width_in  # square strip cells, matching fig23
-    height_main = (FIG23_PLOT_H - cell_width_in) / 2  # matches fig23's own per-panel height
+    GENE_SPLIT_PLOT_H = 3.5  # gene_split_by_cancer's own figure height, split across its 2 main panels + 1 strip
+    cell_width_in = PLOT_W / n_tissues  # exact: axes width is pinned to PLOT_W by the left/right margins in create_figure
+    height_strip = cell_width_in  # square strip cells, matching gene_split_by_cancer
+    height_main = (GENE_SPLIT_PLOT_H - cell_width_in) / 2  # matches gene_split_by_cancer's own per-panel height
     return height_main, height_strip
 
 def create_block(fig, delta_df, baseline_ba, direction_label, tissues, proj_anchors, nn_anchors,
@@ -166,15 +166,15 @@ def create_block(fig, delta_df, baseline_ba, direction_label, tissues, proj_anch
 
     return ax_delta
 
-def create_figure_41(
+def create_figure(
         direction_data,
         proj_anchors,
         nn_anchors,
         outfile=None,
         color_proj="#1f77b4",
         color_nn="#f669b3"):
-    '''Creates per-cancer Delta BA (Projection and FFNN vs true-data baseline) with a Mean BA heatmap strip, comparable to fig23's bottom two panels (no RMSD).
-        - direction_data: list of (delta_df, baseline_ba, direction_label) tuples from prepare_data_41, one per direction.'''
+    '''Creates per-cancer Delta BA (Projection and FFNN vs true-data baseline) with a Mean BA heatmap strip, comparable to gene_split_by_cancer's bottom two panels (no RMSD).
+        - direction_data: list of (delta_df, baseline_ba, direction_label) tuples from prepare_data, one per direction.'''
 
     opts = get_plot_options()
     MARGIN = opts["ylabel_margin"]
@@ -230,7 +230,7 @@ def create_figure_41(
 def main():
     args = get_args()
     direction_data = [
-        prepare_data_41(
+        prepare_data(
             direction=direction,
             resultsdir=args.resultsdir,
             proj_anchors=args.proj_anchors,
@@ -238,7 +238,7 @@ def main():
             savestats=args.savestats)
         for direction in ["rna_to_rppa", "rppa_to_rna"]]
 
-    create_figure_41(
+    create_figure(
         direction_data,
         proj_anchors=args.proj_anchors,
         nn_anchors=args.nn_anchors,
