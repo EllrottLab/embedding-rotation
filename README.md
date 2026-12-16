@@ -97,7 +97,7 @@ nextflow run builders/build_impute_models.nf --outdir models/imputation/
 ---
 # Experiment Table
 
-All experiments beyond the initial setup and model building, above, can be completed via [run_pipeline.sh](run_pipeline.sh) or via [Makefile](Makefile) (**Currently Unavailable**). Note that running individual scripts from the table below with unique configurations may alter seed consumption and produce different results than those reported. Many scripts listed below possess default arguments that differ from the reported configurations. See run_pipeline.sh or refer to the preprint for the exact arguments used.
+All experiments beyond the initial setup and model building, above, can be completed via [run_pipeline.sh](run_pipeline.sh). Note that running individual scripts from the table below with unique configurations may alter seed consumption and produce different results than those reported. Many scripts listed below possess default arguments that differ from the reported configurations. See run_pipeline.sh or refer to the preprint for the exact arguments used.
 
 [run_pipeline.sh](run_pipeline.sh) submits each step as a SLURM job, with figures gated on respective data production. To run, set your cluster's settings as environment variables first (listed at top of script):
 
