@@ -2,6 +2,7 @@
 # Fetches and preps all data, then checks with test_fetch.py. Manual steps are described in prep/README.md
 # Usage: ./run_setup.sh [--test|--local]   (flags: scripts/slurm_common.sh)
 # Requires data/gdan_labels.tsv and bmeg_credentials.json (manual downloads, see README.md)
+# Set FETCH_GIGAPATH=1 to also pull the 141 GB of Prov-GigaPath tile embeddings
 
 set -euo pipefail
 export PYTHONUNBUFFERED=1 # ORdering
@@ -10,6 +11,15 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STAGE=setup
 source "$REPO_ROOT/scripts/slurm_common.sh" # Cluster settings, LOGDIR, submit_job, submit_packed
 cd "$REPO_ROOT"
+
+BULKFORMER_ZENODO=15744294
+declare -A BULKFORMER_DRIVE_IDS=(
+    [37M]=1qY2qaXfKfDot9EMcOF9gr8T0jghrH7km
+    [50M]=12ZYGYrZIQJyodaVicrJpnY_8_JG-hamK
+    [93M]=1s_3XoMaHiBfxi5C8D3bgwwzNrihafaIk
+    [127M]=1-5AdgIpkm8dOm9tuwOXcqS1sUyGN6vHg
+    [147M]=1UtqN_vCh3669Fs-GU5CTE7F7UnuQCAzN
+)
 
 [[ -f data/gdan_labels.tsv ]] || { echo "Missing data/gdan_labels.tsv (manual download, see README.md)" >&2; exit 1; }
 [[ -f bmeg_credentials.json || -f data/tcga.normal.hugo.tsv ]] || { echo "Missing bmeg_credentials.json (see README.md)" >&2; exit 1; }
@@ -75,6 +85,39 @@ if start_step "METABRIC Fetch and Prep" data/metabric.hugo.tsv; then
     bash prep/metabric_download.sh 2>&1 | indent
     tar -xzf data/brca_metabric.tar.gz -C data/ 2>&1 | indent
     ./prep/metabric_fix_rna.py data/brca_metabric/data_mrna_illumina_microarray.txt data/metabric.hugo.tsv 2>&1 | indent
+    current=""
+fi
+
+if start_step "BulkFormer Clone" external/BulkFormer/utils/BulkFormer.py; then
+    git clone --depth 1 https://github.com/KangBoming/BulkFormer.git external/BulkFormer 2>&1 | indent
+    current=""
+fi
+
+if start_step "BulkFormer Resources" external/BulkFormer/data/esm2_feature_concat.pt; then
+    mkdir -p external/BulkFormer/data
+    for resource in G_tcga.pt G_tcga_weight.pt interested_gene_list.pt bulkformer_gene_info.csv esm2_feature_concat.pt; do
+        echo "fetching $resource" | indent
+        curl -sSfL --retry 3 -o "external/BulkFormer/data/$resource" \
+            "https://zenodo.org/records/$BULKFORMER_ZENODO/files/$resource?download=1" 2>&1 | indent
+    done
+    current=""
+fi
+
+if start_step "BulkFormer Checkpoints" external/BulkFormer/model/bulkformer_147M.pt; then
+    mkdir -p external/BulkFormer/model
+    python -c "import gdown" 2>/dev/null || { echo "Needs gdown (pip install gdown); checkpoints are Google Drive only" >&2; exit 1; }
+    for scale in "${!BULKFORMER_DRIVE_IDS[@]}"; do
+        target="external/BulkFormer/model/bulkformer_${scale}.pt"
+        if [[ ! -f "$target" ]]; then
+            echo "fetching bulkformer_${scale}.pt" | indent
+            python -m gdown "${BULKFORMER_DRIVE_IDS[$scale]}" -O "$target" 2>&1 | indent
+        fi
+    done
+    current=""
+fi
+
+if [[ -n "${FETCH_GIGAPATH:-}" ]] && start_step "GigaPath Tile Embeddings" data/gigapath_tile_embeddings; then
+    (cd scripts && ./extract_gigapath_tile_embeddings.py) 2>&1 | indent
     current=""
 fi
 

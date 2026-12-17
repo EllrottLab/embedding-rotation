@@ -9,7 +9,9 @@
 - [Data Availability & Setup](#data-availability--setup)
 - [Model Availability](#model-availability)
   - [Building Models](#building-models)
+  - [Foundation Model Embeddings](#foundation-model-embeddings)
 - [Experiment Table](#experiment-table)
+  - [Cross-Modality Matrix](#cross-modality-matrix)
 - [Running All Stages](#running-all-stages)
 - [License](#license)
 - [Maintainers](#maintainers)
@@ -48,8 +50,11 @@ All TCGA modalities (RNA, RPPA, HM450) are primary tumor samples only, one sampl
 
 [`run_setup.sh`](run_setup.sh) fetches and prepares all data from [GDC](https://gdc.cancer.gov/developers/gdc-application-programming-interface-api), [BMEG](https://bmeg.io), and [cBioPortal](https://www.cbioportal.org/study/summary?id=brca_metabric), then checks it with [`test_fetch.py`](prep/test_fetch.py) and builds the TCGA RNA ∩ RPPA ∩ HM450 sample index ([`build_tcga_isect_index.py`](scripts/build_tcga_isect_index.py)). Each step and its expected outputs are described in [prep/README.md](prep/README.md), provided as a reference if automated setup fails.
 
+Setup will also clone [BulkFormer](https://github.com/KangBoming/BulkFormer) into `external/` and also fetch its resources from [Zenodo](https://zenodo.org/records/15744294) (~120 MB) and its five checkpoints from Google Drive via `gdown` (1.45 GB). Set `FETCH_GIGAPATH=1` to additionally pull the Prov-GigaPath tile embeddings (141 GB) into `data/gigapath_tile_embeddings/` with [`extract_gigapath_tile_embeddings.py`](scripts/extract_gigapath_tile_embeddings.py); these are needed only for the `gigapath_attn` source. Existing files are skipped on both paths.
+> **Note:** since BulkFormer checkpoints are from google drive, gdown may fail so you will need to download and move the five `bulkformer_<scale>.pt` files listed in [`run_setup.sh`](run_setup.sh) by hand into `external/BulkFormer/model/` and rerun.
+
 ## Manual Prerequisites
-Two files must be in place before running setup.
+Two files must be in place before running setup, and a third before the cross-modality matrix experiment.
 
 **Cancer-type labels** (`data/gdan_labels.tsv`): Download `gdan_labels.tsv` from the [CCG-TMP-2022 publication page](https://gdc.cancer.gov/about-data/publications/CCG-TMP-2022) using the [GDC Data Transfer Tool](https://gdc.cancer.gov/access-data/gdc-data-transfer-tool), and save it to `data/`. The file has 2 tab-separated columns and no header: 
 - A 12-character TCGA patient barcode 
@@ -59,6 +64,11 @@ Two files must be in place before running setup.
 ```bash
 echo '{"OauthEmail":"myemail@gmail.com","OauthAccessToken":"some_long_code","OauthExpires":another_code} ' > bmeg_credentials.json
 ```
+
+**Prov-GigaPath slide embeddings** (`data/provgigapath_embeddings_with_metadata.parquet`): needed for the `gigapath` source of the [cross-modality matrix](#cross-modality-matrix). Slide-level Prov-GigaPath embeddings for TCGA are fetched from the Waldron Lab image-features bucket via [imageTCGAutils](https://bioconductor.org/packages/release/bioc/html/imageTCGAutils.html) and joined to TCGA-CDR clinical columns. Three columns are used:
+- `filename` - slide ID
+- `embedding` — per-layer vectors
+- `_PATIENT` — TCGA patient barcode
 
 With these in place, each stage below can be run on its own, or all stages can be chained at once: see [Running All Stages](#running-all-stages).
 
@@ -104,6 +114,16 @@ nextflow run builders/build_impute_models.nf --outdir models/imputation/
 
 [`run_build.sh`](run_build.sh) submits all six builders as SLURM jobs, with resources measured on H200 GPUs: the long builds (impute, gene split, betascan) share one GPU, the small RNA/RPPA builds share another, and each HM450 latent dim gets its own job. Set the cluster settings listed at the top of [scripts/slurm_common.sh](scripts/slurm_common.sh) first, then review the plan with `./run_build.sh --test` and submit with `./run_build.sh`.
 
+## Foundation Model Embeddings
+The `gigapath*` and `bf*` sources of the [cross-modality matrix](#cross-modality-matrix) use pretrained foundational model encoders. `run_build.sh` will run both:
+
+| Script | Outputs | Notes |
+|-|-|-|
+| [generate_bulkformer_embeddings.py](scripts/generate_bulkformer_embeddings.py) | `data/tcga.rna_tumor.bulkformer<scale>.embeddings.tsv` | One per scale (37M, 50M, 93M, 127M, 147M); encodes `data/tcga.tumor.hugo.tsv` |
+| [train_gigapath_attention_mil.py](scripts/train_gigapath_attention_mil.py) | `data/gigapath_attn/seed<seed>_fold<fold>.embeddings.tsv` | One per fold (0, 1, 2); attention pooling over tile bags |
+
+The attention-MIL jobs are submitted only when `FETCH_GIGAPATH=1` to ensure tile embeddings are fetched. Mean-pooled `gigapath` source is from the parquet in [Manual Prerequisites](#manual-prerequisites).
+
 ---
 # Experiment Table
 
@@ -139,6 +159,30 @@ export R_MODULE=<R module>    # If cluster loads R via modules; otherwise R on P
 > **Note:** Some experiments, particularly cross-modal and FFNN training, are computationally expensive. We recommend allocating approximately 65 GB of GPU memory to provide a comfortable ceiling for HM450 (methylation) FFNN training and RNA ↔ RPPA learning curves.
 
 > **Note:** GPU nondeterminism may prevent bit-exact reproducibility across runs, even with seeds fixed elsewhere in the pipeline. If this is problematic, consider adding `torch.manual_seed(123)` and `torch.use_deterministic_algorithms(True)`.
+
+## Cross-Modality Matrix
+Every ordered source to target pair across ten embedding sources: the three AE-isect omics (`rna`, `rppa`, `meth`), the five BulkFormer scales (`bf37m`, `bf50m`, `bf93m`, `bf127m`, `bf147m`), and two WSI sources (`gigapath` mean-pooled, `gigapath_attn` attention-pooled). Pairs are enumerated by [cross_modality_matrix_list_pairs.py](scripts/cross_modality_matrix_list_pairs.py) and [cross_modality_matrix_list_ffnn_pairs.py](scripts/cross_modality_matrix_list_ffnn_pairs.py), one job per source per condition. Requires the [parquet](#manual-prerequisites) and the [foundation model embeddings](#foundation-model-embeddings).
+
+| Condition | Script | Results |
+|-|-|-|
+| Rotation + scaling | [cross_modality_matrix_transform.py](scripts/cross_modality_matrix_transform.py) | `results/crossmod_matrix/` |
+| Rotation, centered | [cross_modality_matrix_transform_centered.py](scripts/cross_modality_matrix_transform_centered.py) | `results/crossmod_matrix/centered/` |
+| No rotation (baseline) | `..._transform.py --no-rotation` | `results/crossmod_matrix/no_rotation/` |
+| FFNN | `..._transform.py --ffnn anchors` | `results/crossmod_matrix/` |
+| Input space, FFNN | [cross_modality_matrix_raw_ffnn.py](scripts/cross_modality_matrix_raw_ffnn.py) | `results/crossmod_matrix/` |
+| Input space, rotation | [cross_modality_matrix_raw_rotation.py](scripts/cross_modality_matrix_raw_rotation.py) | `results/crossmod_matrix/` |
+
+[cross_modality_matrix_combine.py](scripts/cross_modality_matrix_combine.py) then collects every per-pair parquet into one table, which all figures read:
+
+| Figure | Panel |
+|-|-|
+| [cross_modality_matrix_by_space.py](figures/cross_modality_matrix_by_space.py) | 4E, embedding vs input space |
+| [cross_modality_matrix_heatmap.py](figures/cross_modality_matrix_heatmap.py) | 5A, 5B |
+| [cross_modality_matrix_umap.py](figures/cross_modality_matrix_umap.py) | 5C, 5D, 5E |
+| [cross_modality_matrix_gigapath.py](figures/cross_modality_matrix_gigapath.py) | 5F |
+| `..._heatmap_{omics,bulkformer,full}.py`, `..._heatmap_delta.py`, `..._rotation_gain.py`, `..._heatmap_{omics,bulkformer}_norotation.py` | Per-source matrices and baseline variants |
+
+> **Note:** While most of these can be run with 64gb of system memory, the methylation input space runs require 128GB to reliably complete.
 
 **Reference script:** [generate_embeddings.py](scripts/generate_embeddings.py) is not part of any experiment above. It encodes a dataset with a trained model and writes the embeddings (samples × latent dims) to a TSV. Run `cd scripts && ./generate_embeddings.py -h` for more information. 
 

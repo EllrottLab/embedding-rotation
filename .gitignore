@@ -19,3 +19,6 @@ figures/logs/
 .Rhistory
 bmeg_credentials.json
 .junk/
+figures/tables/
+external/
+.DS_Store

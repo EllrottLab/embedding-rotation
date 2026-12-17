@@ -32,6 +32,22 @@ for dim in 64 128 256 512 768 1024 1280; do # ~5-6.5 h per dim, alternating lane
     lane=$(( lane == 3 ? 2 : 3 ))
 done
 
+# BulkFormer embeddings; run_setup.sh fetches the checkpoints and resources first
+lane=4
+for scale in 37M 50M 93M 127M 147M; do
+    jobs+=("$(submit_packed $lane bulkformer_$scale 1-00:00:00 64G 8 \
+        "bulkformer_$scale|cd $REPO_ROOT/scripts && ./generate_bulkformer_embeddings.py --scale $scale -o $REPO_ROOT/data")")
+    lane=$(( lane == 4 ? 5 : 4 ))
+done
+
+# GigaPath attention-MIL, one model per fold. Needs FETCH_GIGAPATH=1 during setup for the tiles
+if [[ -n "${FETCH_GIGAPATH:-}" ]]; then
+    for fold in 0 1 2; do
+        jobs+=("$(submit_packed 6 gigapath_attn_$fold 1-00:00:00 64G 6 \
+            "gigapath_attn_$fold|cd $REPO_ROOT/scripts && ./train_gigapath_attention_mil.py --fold $fold")")
+    done
+fi
+
 [[ "$LOCAL" -eq 0 ]] && clean_ids "$(IFS=:; echo "${jobs[*]}")" # IDs for run_experiments.sh --after
 
 if [[ "$MODE" == "test" ]]; then

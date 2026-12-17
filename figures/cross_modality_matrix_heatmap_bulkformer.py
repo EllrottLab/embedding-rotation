@@ -1,0 +1,76 @@
+#!/usr/bin/env python
+#BulkFormer-only cross-modality BA matrix (raw BA, not delta). Off-diagonal = transfer BA after rotating source into target, diagonal = native BA of the target embedding.
+
+import argparse
+import os
+
+import numpy as np
+import pandas as pd
+
+from cross_modality_matrix_plotting import outfile_arg, plot_heatmaps, shared_norm
+
+MODALITY_ORDER = ["bf37m", "bf50m", "bf93m", "bf127m", "bf147m"]
+LABELS = {"bf37m": "BF-37M", "bf50m": "BF-50M", "bf93m": "BF-93M", "bf127m": "BF-127M", "bf147m": "BF-147M"}
+
+
+def get_args():
+    parser = argparse.ArgumentParser(description="BulkFormer-only cross-modality BA matrix with native BA on the diagonal.")
+    parser.add_argument("-r", "--results", default="../results/crossmod_matrix/crossmod_matrix_results.parquet", help="Combined results parquet from combine_crossmod_results.py.")
+    parser.add_argument("-c", "--condition", default="procrustes_centered", help="Which condition column value to use.")
+    parser.add_argument("-o", "--outfile", type=outfile_arg, default="./svgs/cross_modality_matrix_heatmap_bulkformer.svg", help="Output path for figure (None -> No Save).")
+    parser.add_argument("-t", "--table", type=outfile_arg, default="./tables/cross_modality_matrix_heatmap_bulkformer.csv", help="Output path for the raw-number CSV (None -> No Save).")
+    parser.add_argument("--match-size", action="store_true", help="Fixed 3x3 in square axes and a fixed page size shared with the companion matrix so they sit side by side (cells scale to fit, text size unchanged).")
+    return parser.parse_args()
+
+
+def build_tables(df, condition):
+    df = df[(df["condition"] == condition) & df["source"].isin(MODALITY_ORDER) & df["target"].isin(MODALITY_ORDER)].copy()
+    df["delta_ba"] = df["transfer_test_balanced"] - df["test_balanced"]
+
+    # Mean over tissues/folds within a seed first, so the SD reflects seed-to-seed variation.
+    per_seed = df.groupby(["source", "target", "seed"])[["transfer_test_balanced", "test_balanced", "delta_ba"]].mean()
+    pair = per_seed.groupby(["source", "target"]).agg(["mean", "std"])
+    pair.columns = [f"{m}_{s}" for m, s in pair.columns]
+    pair = pair.rename(columns={
+        "transfer_test_balanced_mean": "transfer_ba", "transfer_test_balanced_std": "transfer_ba_sd",
+        "test_balanced_mean": "native_ba", "test_balanced_std": "native_ba_sd",
+        "delta_ba_mean": "delta_ba", "delta_ba_std": "delta_ba_sd"}).reset_index()
+
+    # Native BA depends only on the target, pooled over every source pairing.
+    native = df.groupby(["target", "seed"])["test_balanced"].mean().groupby("target").agg(["mean", "std"])
+
+    mat = pd.DataFrame(np.nan, index=MODALITY_ORDER, columns=MODALITY_ORDER)
+    sd = pd.DataFrame(np.nan, index=MODALITY_ORDER, columns=MODALITY_ORDER)
+    for _, r in pair.iterrows():
+        mat.loc[r["source"], r["target"]] = r["transfer_ba"]
+        sd.loc[r["source"], r["target"]] = r["transfer_ba_sd"]
+    for t in MODALITY_ORDER:
+        mat.loc[t, t] = native.loc[t, "mean"]
+        sd.loc[t, t] = native.loc[t, "std"]
+    return mat, sd, pair, native
+
+
+def plot_matrix(mat, sd, outfile, match_size=False):
+    return plot_heatmaps([(mat, sd, "Source")], shared_norm(mat), LABELS, "Target", outfile, match_size=match_size)
+
+
+def main():
+    args = get_args()
+    df = pd.read_parquet(args.results)
+    mat, sd, pair, native = build_tables(df, args.condition)
+
+    print("BA matrix (rows = source, cols = target, diagonal = native BA):")
+    print(mat.round(3).to_string())
+    print("\nNative BA per target (mean/sd over seeds):")
+    print(native.round(4).to_string())
+
+    if args.table is not None:
+        os.makedirs(os.path.dirname(args.table) or ".", exist_ok=True)
+        pair.to_csv(args.table, index=False)
+        print(f"\nwrote {len(pair)} rows -> {args.table}")
+
+    plot_matrix(mat, sd, args.outfile, args.match_size)
+
+
+if __name__ == "__main__":
+    main()
