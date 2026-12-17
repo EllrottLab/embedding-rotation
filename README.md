@@ -17,12 +17,13 @@
 ---
 # Introduction
 
-This repository contains code to learn deterministic transformations that map one autoencoder embedding space onto another, along with the pipelines that reproduce the results in our preprint.
+This repository contains code/pipelines to learn deterministic transformations that map one autoencoder embedding space onto another.
 
 Each alignment transform is composed of an orthogonal rotation, uniform scaling, and translation. Because these preserve relative distances and angles between points in the latent space, the autoencoder‑based framework can simultaneously perform alignment, batch correction, and signal imputation across disparate omics modalities. 
- 
+
 We validate the approach on publicly available multi-platform transcriptomic datasets. The results suggest that rotation-based inter-embedding mappings provide a principled, generalizable strategy for harmonizing heterogeneous high‑dimensional biological data.
-- Visit bioRxiv for the preprint of this work (open access): In Progress
+
+- The pipelines here reproduce the results within the preprint of this work (bioRxiv open access): In Progress
 
 - Built on **[Embedding Kit](https://github.com/embedding-kit/embedding-kit)**.
 
@@ -51,7 +52,7 @@ All TCGA modalities (RNA, RPPA, HM450) are primary tumor samples only, one sampl
 ## Manual Prerequisites
 Two files must be in place before running setup.
 
-**Cancer-type labels** (`data/gdan_labels.tsv`): Download `gdan_labels.tsv` from the [CCG-TMP-2022 publication page](https://gdc.cancer.gov/about-data/publications/CCG-TMP-2022) using the [GDC Data Transfer Tool](https://gdc.cancer.gov/access-data/gdc-data-transfer-tool), and save it to `data/`. The file has 2 tab-separated columns and no header: 
+**Cancer-type labels** (`data/gdan_labels.tsv`): Download `gdan_labels.tsv` from the [CCG-TMP-2022 publication page](https://gdc.cancer.gov/about-data/publications/CCG-TMP-2022) using the [GDC Data Transfer Tool](https://gdc.cancer.gov/access-data/gdc-data-transfer-tool), and save it to a new directory, `data/`. The file has 2 tab-separated columns and no header: 
 - A 12-character TCGA patient barcode 
 - A `<TISSUE>_<subtype>` label (e.g. `TCGA-RZ-AB0B	UVM_1`). 
 
@@ -60,11 +61,11 @@ Two files must be in place before running setup.
 echo '{"OauthEmail":"myemail@gmail.com","OauthAccessToken":"some_long_code","OauthExpires":another_code} ' > bmeg_credentials.json
 ```
 
-With these in place, each stage below can be run on its own, or all stages can be chained at once: see [Running All Stages](#running-all-stages).
-
 ## Setup
-Set the cluster settings listed at the top of [scripts/slurm_common.sh](scripts/slurm_common.sh), then submit setup as one CPU job (24 h, 32 GB):
+Setup runs as one CPU job (24 h, 32 GB). Set cluster settings first (all options at the top of [scripts/slurm_common.sh](scripts/slurm_common.sh)):
 ```bash
+export GPU_PARTITION=<gpu partition> CPU_PARTITION=<cpu partition> SLURM_ACCOUNT=<account>
+export R_MODULE=<R module>    # If cluster loads R via modules; otherwise R on PATH
 ./run_setup.sh --test # print the job without submitting
 ./run_setup.sh
 ```
@@ -102,15 +103,20 @@ nextflow run builders/build_impute_models.nf --outdir models/imputation/
 ```
 > **Note:**  the builder scripts may need revision so as not to exceed available computational resources, particularly HM450 (`build_models.nf`), which requires ~30 GB of GPU memory and ~5-6.5 h per latent dim. By default, each builder trains one model at a time. This can be changed with `--max_forks <n>` (or `MAX_FORKS=<n>` with `run_build.sh`). Please review these settings prior to building models.
 
-[`run_build.sh`](run_build.sh) submits all six builders as SLURM jobs, with resources measured on H200 GPUs: the long builds (impute, gene split, betascan) share one GPU, the small RNA/RPPA builds share another, and each HM450 latent dim gets its own job. Set the cluster settings listed at the top of [scripts/slurm_common.sh](scripts/slurm_common.sh) first, then review the plan with `./run_build.sh --test` and submit with `./run_build.sh`.
+Optionally, [`run_build.sh`](run_build.sh) submits all six builders as SLURM jobs. As configured, the long builds (impute, gene split, betascan) share one GPU, the small RNA/RPPA builds share another, and each HM450 latent dim gets its own job. Set cluster settings first (all options at the top of [scripts/slurm_common.sh](scripts/slurm_common.sh)):
+```bash
+export GPU_PARTITION=<gpu partition> CPU_PARTITION=<cpu partition> SLURM_ACCOUNT=<account>
+export R_MODULE=<R module>    # If cluster loads R via modules; otherwise R on PATH
+./run_build.sh --test
+./run_build.sh
+```
 
 ---
 # Experiment Table
 
 All experiments beyond the initial setup and model building, above, can be completed via [run_experiments.sh](run_experiments.sh). Note that running individual scripts from the table below with unique configurations may alter seed consumption and produce different results than those reported. Many scripts listed below possess default arguments that differ from the reported configurations. See run_experiments.sh or refer to the preprint for the exact arguments used.
 
-[run_experiments.sh](run_experiments.sh) submits each step as a SLURM job, with figures gated on respective data production. To run, set your cluster's settings as environment variables first (listed at top of [scripts/slurm_common.sh](scripts/slurm_common.sh)):
-
+[run_experiments.sh](run_experiments.sh) submits each step as a SLURM job, with figures gated on respective data production. Set cluster settings first (all options at the top of [scripts/slurm_common.sh](scripts/slurm_common.sh)):
 ```bash
 export GPU_PARTITION=<gpu partition> CPU_PARTITION=<cpu partition> SLURM_ACCOUNT=<account>
 export R_MODULE=<R module>    # If cluster loads R via modules; otherwise R on PATH
@@ -144,9 +150,10 @@ export R_MODULE=<R module>    # If cluster loads R via modules; otherwise R on P
 
 ---
 # Running All Stages
-Each stage has one script: [`run_setup.sh`](run_setup.sh) (data), [`run_build.sh`](run_build.sh) (models), [`run_experiments.sh`](run_experiments.sh) (results and figures, see [Experiment Table](#experiment-table)). By default each submits SLURM jobs, so set your cluster settings first (listed at the top of [scripts/slurm_common.sh](scripts/slurm_common.sh)):
+Each stage has one script: [`run_setup.sh`](run_setup.sh) (data), [`run_build.sh`](run_build.sh) (models), [`run_experiments.sh`](run_experiments.sh) (results and figures, see [Experiment Table](#experiment-table)). Set cluster settings first (all options at the top of [scripts/slurm_common.sh](scripts/slurm_common.sh)):
 ```bash
 export GPU_PARTITION=<gpu partition> CPU_PARTITION=<cpu partition> SLURM_ACCOUNT=<account>
+export R_MODULE=<R module>    # If cluster loads R via modules; otherwise R on PATH
 ```
 With the [Manual Prerequisites](#manual-prerequisites) in place, chain the stages so each waits for the previous one to succeed:
 ```bash
