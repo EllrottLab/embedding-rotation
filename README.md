@@ -1,7 +1,7 @@
 
 
 <h1 align="center">Embedding Rotation</h1>
-<h3 align="center">Alignment of embedding spaces using linear transformation to enable multi-modal cancer data projection</h3>
+<h2 align="center">Alignment of embedding spaces using linear transformation to enable multi-modal cancer data projection</h2>
 
 # Table of Contents
 - [Introduction](#introduction)
@@ -10,14 +10,21 @@
 - [Model Availability](#model-availability)
   - [Building Models](#building-models)
 - [Experiment Table](#experiment-table)
+- [Running All Stages](#running-all-stages)
 - [License](#license)
 - [Maintainers](#maintainers)
 
 ---
 # Introduction
-...
 
-Visit BioRxiv for the preprint of this work (open access):
+This repository contains code to learn deterministic transformations that map one autoencoder embedding space onto another, along with the pipelines that reproduce the results in our preprint.
+
+Each alignment transform is composed of an orthogonal rotation, uniform scaling, and translation. Because these preserve relative distances and angles between points in the latent space, the autoencoder‑based framework can simultaneously perform alignment, batch correction, and signal imputation across disparate omics modalities. 
+ 
+We validate the approach on publicly available multi-platform transcriptomic datasets. The results suggest that rotation-based inter-embedding mappings provide a principled, generalizable strategy for harmonizing heterogeneous high‑dimensional biological data.
+- Visit bioRxiv for the preprint of this work (open access): In Progress
+
+- Built on **[Embedding Kit](https://github.com/embedding-kit/embedding-kit)**.
 
 # Install
 ## Install Python Dependencies
@@ -30,7 +37,7 @@ mamba activate embedding-rotation
 
 ## Install R Dependencies (MBatch)
 Required only for the [MBatch EBN+](https://github.com/MD-Anderson-Bioinformatics/BatchEffectsPackage/tree/2024-05-29-1000) baseline ([`tcga_to_meta_mbatch.py`](scripts/tcga_to_meta_mbatch.py)). Requires R 4.4.2. Note this installs into the personal R library, not the conda/mamba env.
-```
+```bash
 module load R/4.4.2   # HPC w/ env modules; otherwise use R 4.4.2 install
 Rscript requirements.R
 ```
@@ -39,7 +46,7 @@ Rscript requirements.R
 
 All TCGA modalities (RNA, RPPA, HM450) are primary tumor samples only, one sample per patient. Though data appears to be provided via GitLFS, this is not yet available.
 
-[`setup_data.sh`](prep/setup_data.sh) fetches and prepares all data from [GDC](https://gdc.cancer.gov/developers/gdc-application-programming-interface-api), [BMEG](https://bmeg.io), and [cBioPortal](https://www.cbioportal.org/study/summary?id=brca_metabric), then checks it with [`test_fetch.py`](prep/test_fetch.py) and builds the TCGA RNA ∩ RPPA ∩ HM450 sample index ([`build_tcga_isect_index.py`](scripts/build_tcga_isect_index.py)). Each step and its expected outputs are described in [prep/README.md](prep/README.md), provided as a reference if automated setup fails.
+[`run_setup.sh`](run_setup.sh) fetches and prepares all data from [GDC](https://gdc.cancer.gov/developers/gdc-application-programming-interface-api), [BMEG](https://bmeg.io), and [cBioPortal](https://www.cbioportal.org/study/summary?id=brca_metabric), then checks it with [`test_fetch.py`](prep/test_fetch.py) and builds the TCGA RNA ∩ RPPA ∩ HM450 sample index ([`build_tcga_isect_index.py`](scripts/build_tcga_isect_index.py)). Each step and its expected outputs are described in [prep/README.md](prep/README.md), provided as a reference if automated setup fails.
 
 ## Manual Prerequisites
 Two files must be in place before running setup.
@@ -53,12 +60,15 @@ Two files must be in place before running setup.
 echo '{"OauthEmail":"myemail@gmail.com","OauthAccessToken":"some_long_code","OauthExpires":another_code} ' > bmeg_credentials.json
 ```
 
+With these in place, each stage below can be run on its own, or all stages can be chained at once: see [Running All Stages](#running-all-stages).
+
 ## Setup
-From the repo root, with the `embedding-rotation` env active (add `--account`/`--partition` as your cluster requires):
+Set the cluster settings listed at the top of [scripts/slurm_common.sh](scripts/slurm_common.sh), then submit setup as one CPU job (24 h, 32 GB):
 ```bash
-mkdir -p logs && sbatch --output=logs/setup_data_%j.log --time=24:00:00 --mem=32G prep/setup_data.sh
+./run_setup.sh --test # print the job without submitting
+./run_setup.sh
 ```
-Without Slurm, run `bash prep/setup_data.sh`. Steps whose outputs already exist are skipped, so an interrupted run can be resubmitted to resume.
+Without Slurm, activate the `embedding-rotation` env and run `./run_setup.sh --local`. Steps whose outputs already exist are skipped, so an interrupted run can be resubmitted to resume.
 
 # Model Availability
 All constructed models are available for download at [LINK]() (In Progress). Models can also be built using their respective model_builder Nextflow script. Refer to [Building Models](#building-models) for instructions.
@@ -90,22 +100,22 @@ nextflow run builders/build_gene_split_models.nf --outdir models/genesplit/
 nextflow run builders/build_betascan_models.nf --outdir models/betascan/
 nextflow run builders/build_impute_models.nf --outdir models/imputation/
 ```
-> **Note:**  the builder scripts may need revision so as not to exceed available computational resources, particularly HM450 (`build_models.nf`), which requires ~30 GB of GPU memory and ~5-6.5 h per latent dim. By default, each builder trains one model at a time. This can be changed with `--max_forks <n>` (or `MAX_FORKS=<n>` with `build_all_models.sh`). Please review these settings prior to building models.
+> **Note:**  the builder scripts may need revision so as not to exceed available computational resources, particularly HM450 (`build_models.nf`), which requires ~30 GB of GPU memory and ~5-6.5 h per latent dim. By default, each builder trains one model at a time. This can be changed with `--max_forks <n>` (or `MAX_FORKS=<n>` with `run_build.sh`). Please review these settings prior to building models.
 
-[`build_all_models.sh`](build_all_models.sh) combines these builders, running in turn, into a single script. However, we recommend submitting each builder as its own job. Running all six in sequence is time intensive, and models differ widely in their compute needs.
+[`run_build.sh`](run_build.sh) submits all six builders as SLURM jobs, with resources measured on H200 GPUs: the long builds (impute, gene split, betascan) share one GPU, the small RNA/RPPA builds share another, and each HM450 latent dim gets its own job. Set the cluster settings listed at the top of [scripts/slurm_common.sh](scripts/slurm_common.sh) first, then review the plan with `./run_build.sh --test` and submit with `./run_build.sh`.
 
 ---
 # Experiment Table
 
-All experiments beyond the initial setup and model building, above, can be completed via [run_pipeline.sh](run_pipeline.sh). Note that running individual scripts from the table below with unique configurations may alter seed consumption and produce different results than those reported. Many scripts listed below possess default arguments that differ from the reported configurations. See run_pipeline.sh or refer to the preprint for the exact arguments used.
+All experiments beyond the initial setup and model building, above, can be completed via [run_experiments.sh](run_experiments.sh). Note that running individual scripts from the table below with unique configurations may alter seed consumption and produce different results than those reported. Many scripts listed below possess default arguments that differ from the reported configurations. See run_experiments.sh or refer to the preprint for the exact arguments used.
 
-[run_pipeline.sh](run_pipeline.sh) submits each step as a SLURM job, with figures gated on respective data production. To run, set your cluster's settings as environment variables first (listed at top of script):
+[run_experiments.sh](run_experiments.sh) submits each step as a SLURM job, with figures gated on respective data production. To run, set your cluster's settings as environment variables first (listed at top of [scripts/slurm_common.sh](scripts/slurm_common.sh)):
 
 ```bash
 export GPU_PARTITION=<gpu partition> CPU_PARTITION=<cpu partition> SLURM_ACCOUNT=<account>
-export R_MODULE=<R module>   # only if your cluster loads R via environment modules; otherwise R must be on PATH
-./run_pipeline.sh --test # test
-./run_pipeline.sh
+export R_MODULE=<R module>    # If cluster loads R via modules; otherwise R on PATH
+./run_experiments.sh --test   # test
+./run_experiments.sh
 ```
 
 | Exp Name                       |Analysis Script(s)|Figure(s)/ Stats|
@@ -131,6 +141,28 @@ export R_MODULE=<R module>   # only if your cluster loads R via environment modu
 > **Note:** GPU nondeterminism may prevent bit-exact reproducibility across runs, even with seeds fixed elsewhere in the pipeline. If this is problematic, consider adding `torch.manual_seed(123)` and `torch.use_deterministic_algorithms(True)`.
 
 **Reference script:** [generate_embeddings.py](scripts/generate_embeddings.py) is not part of any experiment above. It encodes a dataset with a trained model and writes the embeddings (samples × latent dims) to a TSV. Run `cd scripts && ./generate_embeddings.py -h` for more information. 
+
+---
+# Running All Stages
+Each stage has one script: [`run_setup.sh`](run_setup.sh) (data), [`run_build.sh`](run_build.sh) (models), [`run_experiments.sh`](run_experiments.sh) (results and figures, see [Experiment Table](#experiment-table)). By default each submits SLURM jobs, so set your cluster settings first (listed at the top of [scripts/slurm_common.sh](scripts/slurm_common.sh)):
+```bash
+export GPU_PARTITION=<gpu partition> CPU_PARTITION=<cpu partition> SLURM_ACCOUNT=<account>
+```
+With the [Manual Prerequisites](#manual-prerequisites) in place, chain the stages so each waits for the previous one to succeed:
+```bash
+setup=$(./run_setup.sh)
+builds=$(./run_build.sh --after "$setup")
+./run_experiments.sh --after "$builds"
+```
+Without SLURM, activate the env and run `./run_setup.sh --local && ./run_build.sh --local && ./run_experiments.sh --local`. Jobs then run one at a time; the largest need ~30 GB (HM450 builds) to ~65 GB (cross-modality FFNN) of GPU memory. With downloaded models in place, skip `run_build.sh`.
+
+### Flags (all stages): 
+```bash
+--test          # Dry run 
+--local         # Run without SLURM 
+--after <ids>   # Wait on job id 
+--only <names>  # Run only the named jobs (as listed by `--test`)
+```
 
 # License
 This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for more details.

@@ -1,19 +1,25 @@
 #!/bin/bash
-
 # Fetches and preps all data, then checks with test_fetch.py. Manual steps are described in prep/README.md
-#
-# From repo root with the embedding-rotation env active:
-#   SLURM: mkdir -p logs && sbatch --output=logs/setup_data_%j.log --time=24:00:00 --mem=32G prep/setup_data.sh
-#   Without SLURM: bash prep/setup_data.sh
-#
+# Usage: ./run_setup.sh [--test|--local]   (flags: scripts/slurm_common.sh)
 # Requires data/gdan_labels.tsv and bmeg_credentials.json (manual downloads, see README.md)
 
 set -euo pipefail
 export PYTHONUNBUFFERED=1 # ORdering
 
-[[ -f prep/setup_data.sh ]] || { echo "Run from the repo root" >&2; exit 1; }
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STAGE=setup
+source "$REPO_ROOT/scripts/slurm_common.sh" # Cluster settings, LOGDIR, submit_job, submit_packed
+cd "$REPO_ROOT"
+
 [[ -f data/gdan_labels.tsv ]] || { echo "Missing data/gdan_labels.tsv (manual download, see README.md)" >&2; exit 1; }
 [[ -f bmeg_credentials.json || -f data/tcga.normal.hugo.tsv ]] || { echo "Missing bmeg_credentials.json (see README.md)" >&2; exit 1; }
+
+# Submit self as one job that reruns with --local
+if [[ "$LOCAL" -eq 0 || "$MODE" == "test" ]]; then
+    submit_job "setup_data" "$CPU_PARTITION" 24:00:00 32G 0 "" "cd $REPO_ROOT && ./run_setup.sh --local"
+    [[ "$MODE" == "test" ]] && echo "      --test complete: no jobs submitted." >&2
+    exit 0
+fi
 
 mkdir -p data/raw
 

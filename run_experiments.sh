@@ -1,134 +1,26 @@
 #!/bin/bash
-
 # Runs the full embedding-rotation post-AE (nf) pipeline
-#
-# Usage:
-#   ./run_pipeline.sh          submit the real pipeline w figure jobs gated on their data-gen job via --dependency=afterok)
-#   ./run_pipeline.sh --test   dry run (no serious compute)
-#                
-# Monitor a real run with: squeue -u $USER
+# Usage: ./run_experiments.sh [--test|--local|--after <ids>|--only <names>]   (flags: scripts/slurm_common.sh)
+# Monitor with: squeue -u $USER
 
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LOGDIR="$REPO_ROOT/logs"
-mkdir -p "$LOGDIR"
+STAGE=experiments
+source "$REPO_ROOT/scripts/slurm_common.sh"
 
-# Cluster settings
-#   GPU_PARTITION        (required) partition for the packed multi-day GPU lanes
-#   CPU_PARTITION        (required) partition for the CPU-only merge and figure jobs
-#   LONG_GPU_PARTITION   single-GPU multi-day job (gene split learning curve). Default: GPU_PARTITION
-#   SHORT_GPU_PARTITION  single-GPU ~1 h job (MBatch). Default: GPU_PARTITION
-#   SLURM_ACCOUNT        passed as --account only if set
-#   SBATCH_EXTRA         extra sbatch flags added to every job (Ex: "--nice=1000")
-#   R_MODULE             environment module loaded for the MBatch job (Ex: R/4.4.2). Skipped if unset (R already on PATH)
-#   CONDA_ENV            Default: embedding-rotation
-
-: "${GPU_PARTITION:?Set GPU_PARTITION (see the cluster settings at the top of run_pipeline.sh)}"
-: "${CPU_PARTITION:?Set CPU_PARTITION (see the cluster settings at the top of run_pipeline.sh)}"
-LONG_GPU_PARTITION="${LONG_GPU_PARTITION:-$GPU_PARTITION}"
-SHORT_GPU_PARTITION="${SHORT_GPU_PARTITION:-$GPU_PARTITION}"
-SLURM_ACCOUNT="${SLURM_ACCOUNT:-}"
-read -ra SBATCH_EXTRA_ARGS <<< "${SBATCH_EXTRA:-}"
-R_MODULE="${R_MODULE:-}"
-CONDA_ENV="${CONDA_ENV:-embedding-rotation}"
-
-MODE="run"
-[[ "${1:-}" == "--test" ]] && MODE="test"
 #Cheap
 FIG_PARTITION="$CPU_PARTITION"
 FIG_TIME="01:00:00"
 FIG_MEM="32G"
 FIG_GPUS=""
 
-submit_job() {
-    local job_name="$1" partition="$2" time_limit="$3" mem="$4" gpus="$5" dependency="$6" command="$7" constraint="${8:-}"
-
-    if [[ "$MODE" == "test" ]]; then
-        {
-            echo "      [$job_name] depends_on ${dependency:-<none>}"
-        } >&2
-        echo "      <$job_name>"
-        return 0
-    fi
-
-    local script_file
-    script_file="$(mktemp "$LOGDIR/${job_name}_XXXXXX.sbatch")"
-    {
-        echo "#!/bin/bash"
-        echo "#SBATCH --job-name=$job_name"
-        [[ -n "$SLURM_ACCOUNT" ]] && echo "#SBATCH --account=$SLURM_ACCOUNT"
-        echo "#SBATCH --partition=$partition"
-        echo "#SBATCH --time=$time_limit"
-        echo "#SBATCH --mem=$mem"
-        echo "#SBATCH --cpus-per-task=2"
-        [[ "$gpus" -gt 0 ]] && echo "#SBATCH --gres=gpu:$gpus"
-        [[ -n "$constraint" ]] && echo "#SBATCH --constraint=$constraint"
-        echo "#SBATCH --output=$LOGDIR/${job_name}_%j.out.log"
-        echo "#SBATCH --error=$LOGDIR/${job_name}_%j.err.log"
-        echo
-        echo "mamba activate $CONDA_ENV"
-        echo "set -e"
-        echo "$command"
-    } > "$script_file"
-
-    local args=(--parsable "${SBATCH_EXTRA_ARGS[@]}")
-    [[ -n "$dependency" ]] && args+=(--dependency="afterok:$dependency")
-    local jobid
-    jobid=$(sbatch "${args[@]}" "$script_file")
-    rm -f "$script_file"
-    echo "submitted $job_name -> job $jobid (depends on: ${dependency:-none})" >&2
-    echo "$jobid"
-    }
-
-submit_packed() { # lane job_name time mem cpus "name|command" ...
-    local lane=$1 job_name=$2 time_limit=$3 mem=$4 cpus=$5; shift 5
-
-    if [[ "$MODE" == "test" ]]; then
-        echo "      [lane$lane $job_name] $GPU_PARTITION $time_limit $mem cpus:$cpus  runs: $(printf '%s ' "${@%%|*}")" >&2
-        echo "      <$job_name>"
-        return 0
-    fi
-
-    local script_file pair name cmd
-    script_file="$(mktemp "$LOGDIR/${job_name}_XXXXXX.sbatch")"
-    {
-        echo "#!/bin/bash"
-        echo "#SBATCH --job-name=pipeline_lane$lane"
-        [[ -n "$SLURM_ACCOUNT" ]] && echo "#SBATCH --account=$SLURM_ACCOUNT"
-        echo "#SBATCH --partition=$GPU_PARTITION"
-        echo "#SBATCH --gres=gpu:1"
-        echo "#SBATCH --time=$time_limit"
-        echo "#SBATCH --mem=$mem"
-        echo "#SBATCH --cpus-per-task=$cpus"
-        echo "#SBATCH --dependency=singleton"
-        echo "#SBATCH --output=$LOGDIR/${job_name}_%j.out.log"
-        echo "#SBATCH --error=$LOGDIR/${job_name}_%j.err.log"
-        echo
-        echo "mamba activate $CONDA_ENV"
-        echo "pids=()"
-        for pair in "$@"; do
-            name=${pair%%|*}; cmd=${pair#*|}
-            echo "($cmd) > $LOGDIR/${name}_\$SLURM_JOB_ID.log 2>&1 & pids+=(\$!)"
-        done
-        echo "status=0"
-        echo "for p in \"\${pids[@]}\"; do wait \$p || status=1; done"
-        echo "exit \$status"
-    } > "$script_file"
-
-    local jobid
-    jobid=$(sbatch --parsable "${SBATCH_EXTRA_ARGS[@]}" "$script_file")
-    rm -f "$script_file"
-    echo "submitted $job_name (lane$lane) -> job $jobid" >&2
-    echo "$jobid"
-    }
-
-
 echo "===== Checking That Model Dirs And Scripts Exist (always run) =====" >&2
 FAIL=0
 
+[[ -n "$AFTER" ]] && echo "      Skipping model dir check (--after: models are built upstream)" >&2
 for d in models/genesplit models/betascan models/allmodels models/seed_models models/imputation; do
-    if [[ ! -d "$REPO_ROOT/$d" ]]; then
+    if [[ -z "$AFTER" && ! -d "$REPO_ROOT/$d" ]]; then
         echo "      MISSING model dir: $d" >&2
         FAIL=1
     fi
@@ -260,6 +152,9 @@ submit_job "cross_modality_ffnn_vs_rotation" "$FIG_PARTITION" "$FIG_TIME" "$FIG_
 if [[ "$MODE" == "test" ]]; then
     echo >&2
     echo "      --test complete: no jobs submitted." >&2
+elif [[ "$LOCAL" -eq 1 ]]; then
+    echo >&2
+    echo "      All jobs finished." >&2
 else
     echo >&2
     echo "      All jobs submitted. Monitor with: squeue -u \$USER" >&2
