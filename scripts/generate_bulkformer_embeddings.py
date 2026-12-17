@@ -114,7 +114,7 @@ def get_args():
 def main():
     args = get_args()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    torch.set_num_threads(os.cpu_count())
+    torch.set_num_threads(len(os.sched_getaffinity(0)))  # CPUs allocated to this job, not the whole node
 
     print(f"Loading BulkFormer-{args.scale}...")
     model = load_bulkformer(args.scale, device)

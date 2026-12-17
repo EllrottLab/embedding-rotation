@@ -67,7 +67,7 @@ echo '{"OauthEmail":"myemail@gmail.com","OauthAccessToken":"some_long_code","Oau
 
 **Prov-GigaPath slide embeddings** (`data/provgigapath_embeddings_with_metadata.parquet`): needed for the `gigapath` source of the [cross-modality matrix](#cross-modality-matrix). Slide-level Prov-GigaPath embeddings for TCGA are fetched from the Waldron Lab image-features bucket via [imageTCGAutils](https://bioconductor.org/packages/release/bioc/html/imageTCGAutils.html) and joined to TCGA-CDR clinical columns. Three columns are used:
 - `filename` - slide ID
-- `embedding` — per-layer vectors
+- `embedding` - per-layer vectors
 - `_PATIENT` — TCGA patient barcode
 
 With these in place, each stage below can be run on its own, or all stages can be chained at once: see [Running All Stages](#running-all-stages).
@@ -112,13 +112,14 @@ nextflow run builders/build_impute_models.nf --outdir models/imputation/
 ```
 > **Note:**  the builder scripts may need revision so as not to exceed available computational resources, particularly HM450 (`build_models.nf`), which requires ~30 GB of GPU memory and ~5-6.5 h per latent dim. By default, each builder trains one model at a time. This can be changed with `--max_forks <n>` (or `MAX_FORKS=<n>` with `run_build.sh`). Please review these settings prior to building models.
 
-[`run_build.sh`](run_build.sh) submits all six builders as SLURM jobs, with resources measured on H200 GPUs: the long builds (impute, gene split, betascan) share one GPU, the small RNA/RPPA builds share another, and each HM450 latent dim gets its own job. Set the cluster settings listed at the top of [scripts/slurm_common.sh](scripts/slurm_common.sh) first, then review the plan with `./run_build.sh --test` and submit with `./run_build.sh`.
+[`run_build.sh`](run_build.sh) submits all six builders, plus the [embedding jobs](#foundation-model-embeddings) below, as SLURM jobs, with resources measured on H200 GPUs: the long builds (impute, gene split, betascan) share one GPU, the small RNA/RPPA builds share another, and each HM450 latent dim gets its own job. Set the cluster settings listed at the top of [scripts/slurm_common.sh](scripts/slurm_common.sh) first, then review the plan with `./run_build.sh --test` and submit with `./run_build.sh`.
 
 ## Foundation Model Embeddings
-The `gigapath*` and `bf*` sources of the [cross-modality matrix](#cross-modality-matrix) use pretrained foundational model encoders. `run_build.sh` will run both:
+The `gigapath*` and `bf*` sources of the [cross-modality matrix](#cross-modality-matrix) use pretrained foundational model encoders. `run_build.sh` will run both, along with the AE-isect embeddings for the `rna`, `meth`, and `rppa` sources:
 
 | Script | Outputs | Notes |
 |-|-|-|
+| [generate_embeddings.py](scripts/generate_embeddings.py) `-i` | `data/tcga.<modality>.isect.<dim>.embeddings.tsv` | One per modality (rna, hm450, rppa) and dim (64-1280); encodes the RNA ∩ RPPA ∩ HM450 samples after the AE builds finish |
 | [generate_bulkformer_embeddings.py](scripts/generate_bulkformer_embeddings.py) | `data/tcga.rna_tumor.bulkformer<scale>.embeddings.tsv` | One per scale (37M, 50M, 93M, 127M, 147M); encodes `data/tcga.tumor.hugo.tsv` |
 | [train_gigapath_attention_mil.py](scripts/train_gigapath_attention_mil.py) | `data/gigapath_attn/seed<seed>_fold<fold>.embeddings.tsv` | One per fold (0, 1, 2); attention pooling over tile bags |
 
@@ -184,7 +185,7 @@ Every ordered source to target pair across ten embedding sources: the three AE-i
 
 > **Note:** While most of these can be run with 64gb of system memory, the methylation input space runs require 128GB to reliably complete.
 
-**Reference script:** [generate_embeddings.py](scripts/generate_embeddings.py) is not part of any experiment above. It encodes a dataset with a trained model and writes the embeddings (samples × latent dims) to a TSV. Run `cd scripts && ./generate_embeddings.py -h` for more information. 
+**Reference script:** [generate_embeddings.py](scripts/generate_embeddings.py) is used by `run_build.sh` only for the [AE-isect embeddings](#foundation-model-embeddings). It encodes a dataset with a trained model and writes the embeddings (samples × latent dims) to a TSV. Run `cd scripts && ./generate_embeddings.py -h` for more information. 
 
 ---
 # Running All Stages
@@ -198,7 +199,7 @@ setup=$(./run_setup.sh)
 builds=$(./run_build.sh --after "$setup")
 ./run_experiments.sh --after "$builds"
 ```
-Without SLURM, activate the env and run `./run_setup.sh --local && ./run_build.sh --local && ./run_experiments.sh --local`. Jobs then run one at a time; the largest need ~30 GB (HM450 builds) to ~65 GB (cross-modality FFNN) of GPU memory. With downloaded models in place, skip `run_build.sh`.
+Without SLURM, activate the env and run `./run_setup.sh --local && ./run_build.sh --local && ./run_experiments.sh --local`. Jobs then run one at a time; the largest need ~30 GB (HM450 builds) to ~65 GB (cross-modality FFNN) of GPU memory. With downloaded models in place, still run `run_build.sh` for the [embedding jobs](#foundation-model-embeddings); finished models are skipped.
 
 ### Flags (all stages): 
 ```bash

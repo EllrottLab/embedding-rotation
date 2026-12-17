@@ -14,7 +14,7 @@ from cross_modality_matrix_plotting import outfile_arg, BA_RANGE, omics_labels, 
 
 def get_args():
     parser = argparse.ArgumentParser(description="RNA/Meth/RPPA/BF-93M no-rotation BA matrix and Procrustes-vs-no-rotation table (reference).")
-    parser.add_argument("-r", "--results", default="../results/crossmod_matrix/crossmod_matrix_results.parquet", help="Combined results parquet from combine_crossmod_results.py (must include no_rotation rows for these pairs).")
+    parser.add_argument("-r", "--results", default="../results/crossmod_matrix/crossmod_matrix_results.parquet", help="Combined results parquet from cross_modality_matrix_combine.py (must include no_rotation rows for these pairs).")
     parser.add_argument("-c", "--condition", default="procrustes_centered", help="Which rotation condition to compare against no_rotation.")
     parser.add_argument("-d", "--isect-dim", type=int, default=512, help="Shared dim for RNA/Meth/RPPA (BF-93M is fixed at 512).")
     parser.add_argument("-o", "--outfile", type=outfile_arg, default="./svgs/cross_modality_matrix_heatmap_omics_norotation.svg", help="Output path for figure (None -> No Save).")

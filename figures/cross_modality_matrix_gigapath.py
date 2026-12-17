@@ -17,7 +17,7 @@ FIXED_LABELS = {"bf93m": "BF-93M", "gigapath": "GigaPath", "gigapath_attn": "Gig
 
 def get_args():
     parser = argparse.ArgumentParser(description="GigaPath/GigaPath-attn cross-modality BA motif: transfer BA in/out of the two WSI embeddings only.")
-    parser.add_argument("-r", "--results", default="../results/crossmod_matrix/crossmod_matrix_results.parquet", help="Combined results parquet from combine_crossmod_results.py.")
+    parser.add_argument("-r", "--results", default="../results/crossmod_matrix/crossmod_matrix_results.parquet", help="Combined results parquet from cross_modality_matrix_combine.py.")
     parser.add_argument("-c", "--condition", default="procrustes_centered", help="Which condition column value to use.")
     parser.add_argument("-d", "--isect-dim", type=int, default=512, help="Shared dim for RNA/Meth/RPPA (default: 512; BF-93M is fixed at 512, GigaPath at 768).")
     parser.add_argument("-o", "--outfile", type=outfile_arg, default="./svgs/cross_modality_matrix_gigapath.svg", help="Output path for figure (None -> No Save).")

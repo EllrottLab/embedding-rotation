@@ -81,7 +81,7 @@ def bar_layout(conds):
 
 def get_args():
     parser = argparse.ArgumentParser(description="FFNN vs Rotation transfer BA in embedding space and input space, grouped by target, with each space's native BA as its ceiling.")
-    parser.add_argument("-r", "--results", default="../results/crossmod_matrix/crossmod_matrix_results.parquet", help="Combined results parquet from combine_crossmod_results.py.")
+    parser.add_argument("-r", "--results", default="../results/crossmod_matrix/crossmod_matrix_results.parquet", help="Combined results parquet from cross_modality_matrix_combine.py.")
     parser.add_argument("-d", "--isect-dim", type=int, default=512, help="Shared dim for RNA/Meth/RPPA (BF-93M is fixed at 512).")
     parser.add_argument("-o", "--outfile", type=outfile_arg, default="./svgs/cross_modality_matrix_by_space.svg", help="Output path for figure (None -> No Save).")
     parser.add_argument("-t", "--table", type=outfile_arg, default="./tables/cross_modality_matrix_by_space.csv", help="Output path for the raw-number CSV (None -> No Save).")

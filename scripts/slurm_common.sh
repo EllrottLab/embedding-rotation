@@ -69,7 +69,7 @@ R_MODULE="${R_MODULE:-}"
 CONDA_ENV="${CONDA_ENV:-embedding-rotation}"
 
 submit_job() {
-    local job_name="$1" partition="$2" time_limit="$3" mem="$4" gpus="$5" dependency="$6" command="$7" constraint="${8:-}"
+    local job_name="$1" partition="$2" time_limit="$3" mem="$4" gpus="$5" dependency="$6" command="$7" constraint="${8:-}" cpus="${9:-2}"
     selected "$job_name" || return 0
     dependency=$(clean_ids "$dependency")
     dependency="${dependency:-$AFTER}" # --after reaches root jobs only
@@ -97,7 +97,7 @@ submit_job() {
         echo "#SBATCH --partition=$partition"
         echo "#SBATCH --time=$time_limit"
         echo "#SBATCH --mem=$mem"
-        echo "#SBATCH --cpus-per-task=2"
+        echo "#SBATCH --cpus-per-task=$cpus"
         [[ "$gpus" -gt 0 ]] && echo "#SBATCH --gres=gpu:$gpus"
         [[ -n "$constraint" ]] && echo "#SBATCH --constraint=$constraint"
         echo "#SBATCH --output=$LOGDIR/${job_name}_%j.out.log"

@@ -16,7 +16,6 @@ sys.path.append(os.path.abspath(".."))
 import common
 import cross_modality_matrix_common as cc
 
-BASEDIR = Path(__file__).parent
 DEVICE = get_device()
 
 
@@ -159,7 +158,7 @@ def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
                                source_dim=source_dim, target_dim=target_dim,
                                padded=padded, condition=condition_name)
         # One file per (pair, dims, condition) keeps concurrent SLURM array tasks
-        # from racing on a shared file; combine_crossmod_results.py merges them.
+        # from racing on a shared file; cross_modality_matrix_combine.py merges them.
         parquet_path = Path(output_dir) / f"{tag}.parquet"
         df.to_parquet(parquet_path, index=False)
         print(f"  wrote {len(df)} rows -> {parquet_path}")
