@@ -72,7 +72,7 @@ def fit_and_apply_ffnn(src, tgt, train_ids, seed):
     torch.manual_seed(seed)
     # LayerList.build() auto-appends its own Linear(cur_dim -> output_dim) output layer, so only
     # the hidden layers go here. Including an extra Layer(tgt.shape[1]) (as the embedding-space
-    # script does) builds a redundant hidden layer of that width, THEN the auto-appended output
+    # script once did) builds a redundant hidden layer of that width, THEN the auto-appended output
     # layer on top of it; for a small embedding dim that's unnoticeable, but for raw Meth's
     # 385,475-wide target it's a 385475x385475 Linear layer (~148B params) that OOMs outright.
     model = FFNN(src.shape[1], tgt.shape[1], LayerList([Layer(u) for u in FFNN_HIDDEN]))

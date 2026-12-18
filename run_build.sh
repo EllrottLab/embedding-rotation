@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds every model in the README's Model Names table as SLURM jobs. 
+# Builds every model in the README's Model Names table, plus the cross-modality matrix embeddings, as SLURM jobs.
 # Usage: ./run_build.sh [--test|--local|--after <ids>|--only <names>]   (flags: scripts/slurm_common.sh)
 # Monitor with: squeue -u $USER
 
@@ -21,16 +21,25 @@ jobs+=("$(submit_packed 1 long_builds 7-00:00:00 96G 12 \
     "$(nf_cmd impute build_impute_models.nf imputation)" \
     "$(nf_cmd genesplit build_gene_split_models.nf genesplit)" \
     "$(nf_cmd betascan build_betascan_models.nf betascan)")")
-jobs+=("$(submit_packed 2 allmodels_small 3-00:00:00 112G 16 \
+job_small=$(submit_packed 2 allmodels_small 3-00:00:00 112G 16 \
     "$(nf_cmd rna build_models.nf allmodels --modalities rna)" \
     "$(nf_cmd rna_pancan build_models_tcga_pancancer.nf allmodels)" \
     "$(nf_cmd seed_models build_seed_models.nf seed_models)" \
-    "$(nf_cmd rppa build_models.nf allmodels --modalities rppa)")")
+    "$(nf_cmd rppa build_models.nf allmodels --modalities rppa)")
+jobs+=("$job_small")
+job_hm450=()
 lane=3
 for dim in 64 128 256 512 768 1024 1280; do # ~5-6.5 h per dim, alternating lanes 3/2
-    jobs+=("$(submit_packed $lane hm450_$dim 2-00:00:00 64G 4 "$(nf_cmd hm450_$dim build_models.nf allmodels --modalities hm450 --dims $dim)")")
+    job_hm450+=("$(submit_packed $lane hm450_$dim 2-00:00:00 64G 4 "$(nf_cmd hm450_$dim build_models.nf allmodels --modalities hm450 --dims $dim)")")
     lane=$(( lane == 3 ? 2 : 3 ))
 done
+jobs+=("${job_hm450[@]}")
+
+# AE-isect embeddings for the matrix's rna/meth/rppa sources
+isect_cmd="cd $REPO_ROOT/scripts && for dim in 64 128 256 512 768 1024 1280; do for pair in tcga_rna:rna tcga_meth:hm450 tcga_rppa:rppa; do \
+[[ -f ../data/tcga.\${pair#*:}.isect.\$dim.embeddings.tsv ]] || ./generate_embeddings.py -s \${pair%%:*} -d \$dim -m ../models/allmodels -o ../data -i ../data/tcga_isect_ids.txt; done; done"
+job_isect=$(submit_job "isect_embeddings" "$GPU_PARTITION" 12:00:00 128G 1 "$job_small:$(IFS=:; echo "${job_hm450[*]}")" "$isect_cmd")
+jobs+=("$job_isect")
 
 # BulkFormer embeddings; run_setup.sh fetches the checkpoints and resources first
 lane=4
@@ -40,11 +49,12 @@ for scale in 37M 50M 93M 127M 147M; do
     lane=$(( lane == 4 ? 5 : 4 ))
 done
 
-# GigaPath attention-MIL, one model per fold. Needs FETCH_GIGAPATH=1 during setup for the tiles
+# GigaPath attention-MIL, one model per fold. Needs the tiles from run_setup.sh with FETCH_GIGAPATH=1,
+# and the RNA isect embeddings for the master cohort folds
 if [[ -n "${FETCH_GIGAPATH:-}" ]]; then
     for fold in 0 1 2; do
-        jobs+=("$(submit_packed 6 gigapath_attn_$fold 1-00:00:00 64G 6 \
-            "gigapath_attn_$fold|cd $REPO_ROOT/scripts && ./train_gigapath_attention_mil.py --fold $fold")")
+        jobs+=("$(submit_job "gigapath_attn_$fold" "$GPU_PARTITION" 1-00:00:00 64G 1 "$job_isect" \
+            "cd $REPO_ROOT/scripts && ./train_gigapath_attention_mil.py --fold $fold" "" 6)")
     done
 fi
 

@@ -15,7 +15,7 @@ LABELS = {"bf37m": "BF-37M", "bf50m": "BF-50M", "bf93m": "BF-93M", "bf127m": "BF
 
 def get_args():
     parser = argparse.ArgumentParser(description="BulkFormer-only cross-modality BA matrix with native BA on the diagonal.")
-    parser.add_argument("-r", "--results", default="../results/crossmod_matrix/crossmod_matrix_results.parquet", help="Combined results parquet from combine_crossmod_results.py.")
+    parser.add_argument("-r", "--results", default="../results/crossmod_matrix/crossmod_matrix_results.parquet", help="Combined results parquet from cross_modality_matrix_combine.py.")
     parser.add_argument("-c", "--condition", default="procrustes_centered", help="Which condition column value to use.")
     parser.add_argument("-o", "--outfile", type=outfile_arg, default="./svgs/cross_modality_matrix_heatmap_bulkformer.svg", help="Output path for figure (None -> No Save).")
     parser.add_argument("-t", "--table", type=outfile_arg, default="./tables/cross_modality_matrix_heatmap_bulkformer.csv", help="Output path for the raw-number CSV (None -> No Save).")

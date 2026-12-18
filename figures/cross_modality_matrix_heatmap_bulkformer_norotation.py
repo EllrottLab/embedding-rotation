@@ -14,7 +14,7 @@ from cross_modality_matrix_plotting import outfile_arg, BA_RANGE, plot_heatmaps
 
 def get_args():
     parser = argparse.ArgumentParser(description="BulkFormer no-rotation BA matrix and Procrustes-vs-no-rotation table (reference).")
-    parser.add_argument("-r", "--results", default="../results/crossmod_matrix/crossmod_matrix_results.parquet", help="Combined results parquet from combine_crossmod_results.py (must include no_rotation rows for the BulkFormer pairs).")
+    parser.add_argument("-r", "--results", default="../results/crossmod_matrix/crossmod_matrix_results.parquet", help="Combined results parquet from cross_modality_matrix_combine.py (must include no_rotation rows for the BulkFormer pairs).")
     parser.add_argument("-c", "--condition", default="procrustes_centered", help="Which rotation condition to compare against no_rotation.")
     parser.add_argument("-o", "--outfile", type=outfile_arg, default="./svgs/cross_modality_matrix_heatmap_bulkformer_norotation.svg", help="Output path for figure (None -> No Save).")
     parser.add_argument("-t", "--table", type=outfile_arg, default="./tables/cross_modality_matrix_heatmap_bulkformer_norotation.csv", help="Output path for the raw-number CSV (None -> No Save).")
@@ -29,7 +29,7 @@ def build_tables(df, condition, order=None, isect_dim=None):
     df = df[df["condition"].isin([condition, "no_rotation"])]
     have = df[df["condition"] == "no_rotation"][["source", "target"]].drop_duplicates()
     if len(have) < len(order) * (len(order) - 1):
-        raise SystemExit(f"Only {len(have)} of {len(order) * (len(order) - 1)} pairs have no_rotation rows; run the matching scripts/run_crossmod_norotation_*.sbatch, then combine_crossmod_results.py.")
+        raise SystemExit(f"Only {len(have)} of {len(order) * (len(order) - 1)} pairs have no_rotation rows; run the crossmod_matrix_norotation_* jobs in run_experiments.sh, then cross_modality_matrix_combine.py.")
 
     per_seed = df.groupby(["source", "target", "condition", "seed"])["transfer_test_balanced"].mean().unstack("condition")
     per_seed["gain"] = per_seed[condition] - per_seed["no_rotation"]

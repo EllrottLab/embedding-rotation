@@ -88,6 +88,15 @@ if start_step "METABRIC Fetch and Prep" data/metabric.hugo.tsv; then
     current=""
 fi
 
+echo "===== Verifying Data ====="
+./prep/test_fetch.py 2>&1 | indent
+
+if start_step "Sample Intersection" data/tcga_isect_ids.txt; then
+    (cd scripts && ./build_tcga_isect_index.py) 2>&1 | indent
+    current=""
+fi
+
+# Cross-modality matrix inputs; after the core data so a download failure here leaves it complete
 if start_step "BulkFormer Clone" external/BulkFormer/utils/BulkFormer.py; then
     git clone --depth 1 https://github.com/KangBoming/BulkFormer.git external/BulkFormer 2>&1 | indent
     current=""
@@ -118,14 +127,6 @@ fi
 
 if [[ -n "${FETCH_GIGAPATH:-}" ]] && start_step "GigaPath Tile Embeddings" data/gigapath_tile_embeddings; then
     (cd scripts && ./extract_gigapath_tile_embeddings.py) 2>&1 | indent
-    current=""
-fi
-
-echo "===== Verifying Data ====="
-./prep/test_fetch.py 2>&1 | indent
-
-if start_step "Sample Intersection" data/tcga_isect_ids.txt; then
-    (cd scripts && ./build_tcga_isect_index.py) 2>&1 | indent
     current=""
 fi
 

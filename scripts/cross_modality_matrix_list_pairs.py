@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-# Prints every ordered source/target modality pair, one per line, for the sbatch array driver to index into
+# Prints every ordered source/target modality pair, one per line, for run_experiments.sh to filter by source
 import itertools
 import os
 import sys

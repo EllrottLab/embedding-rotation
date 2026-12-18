@@ -16,3 +16,10 @@ cairosvg==2.9.0
 requests==2.33.1
 gripql==0.8.0
 ipykernel==7.2.0
+pyarrow==21.0.0
+gdown==6.4.2
+torch_geometric==2.6.1
+performer-pytorch==1.1.4
+# torch_sparse match torch 2.11.0 (CUDA 13.0), needed by BulkFormer
+--find-links https://data.pyg.org/whl/torch-2.11.0+cu130.html
+torch_sparse==0.6.18

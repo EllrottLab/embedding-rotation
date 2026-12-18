@@ -20,8 +20,6 @@ sys.path.append(os.path.abspath(".."))
 import common
 import cross_modality_matrix_common as cc
 
-BASEDIR = Path(__file__).parent
-
 
 def get_args():
     parser = argparse.ArgumentParser(description="Direct-transform embedding-space delta-BA for one source->target modality pair.")
@@ -34,7 +32,7 @@ def get_args():
     parser.add_argument("--condition", type=str, default="procrustes_scale", help="Recorded in the output table. The _centered sibling script passes 'procrustes_centered'.")
     parser.add_argument("--isect-dim", type=int, default=None, help="Use this shared dim for RNA/Meth/RPPA instead of the default (sweep all dims for RNA/Meth/RPPA pairs, closest-to-native for pairs with a fixed-dim modality).")
     parser.add_argument("--no-rotation", action="store_true", help="Baseline: score the unrotated (zero-padded) source directly, recorded as condition 'no_rotation'.")
-    parser.add_argument("--ffnn", choices=["anchors", "full_pool"], default=None, help="Baseline: train a direct source->target FFNN per fold instead of Procrustes. Same architecture/optimizer as cross_modality_matrix_transform.py's embedded-space FFNN (5120/1024 hidden, Adam lr=1e-3, 100 epochs). 'anchors' trains on the same --anchors-capped sample used for the Procrustes fit (condition 'ffnn'); 'full_pool' trains on the fold's entire training pool (condition 'ffnn_full_pool').")
+    parser.add_argument("--ffnn", choices=["anchors", "full_pool"], default=None, help="Baseline: train a direct source->target FFNN per fold instead of Procrustes. Same architecture/optimizer as cross_modality_curve.py's embedded-space FFNN (5120/1024 hidden, Adam lr=1e-3, 100 epochs). 'anchors' trains on the same --anchors-capped sample used for the Procrustes fit (condition 'ffnn'); 'full_pool' trains on the fold's entire training pool (condition 'ffnn_full_pool').")
     parser.add_argument("--decoder-dir", type=str, default=None, help="If given and the target has a decoder (rna/meth/rppa), also decode the transform (FFNN prediction or Procrustes rotation) and the true target embedding through the target's VAE decoder, then train/evaluate a second RF classifier in that raw/decoded feature space. Written as a sibling condition '<condition>_decoded'. No-op for no_rotation or BulkFormer/GigaPath targets.")
     return parser.parse_args()
 
@@ -43,7 +41,7 @@ def rotate(source_vals, R, k):
     return source_vals.dot(R) * k
 
 
-FFNN_HIDDEN = [5120, 1024]  # matches cross_modality_matrix_transform.py's embedded_layers
+FFNN_HIDDEN = [5120, 1024]  # matches cross_modality_curve.py's embedded_layers
 FFNN_EPOCHS = 100
 FFNN_DEVICE = get_device()
 
@@ -194,7 +192,7 @@ def run_pair(source, target, source_dim, target_dim, seeds, n_anchors, n_splits,
                                source_dim=source_dim, target_dim=target_dim,
                                padded=padded, condition=condition_name)
         # One file per (pair, dims, condition) keeps concurrent SLURM array tasks
-        # from racing on a shared file; combine_crossmod_results.py merges them.
+        # from racing on a shared file; cross_modality_matrix_combine.py merges them.
         parquet_path = Path(output_dir) / f"{tag}.parquet"
         df.to_parquet(parquet_path, index=False)
         print(f"  wrote {len(df)} rows -> {parquet_path}")
