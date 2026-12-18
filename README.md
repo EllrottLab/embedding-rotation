@@ -24,7 +24,7 @@ Each alignment transform is composed of an orthogonal rotation, uniform scaling,
 
 We validate the approach on publicly available multi-platform transcriptomic datasets. The results suggest that rotation-based inter-embedding mappings provide a principled, generalizable strategy for harmonizing heterogeneous high‑dimensional biological data.
 
-- The pipelines here reproduce the results within the preprint of this work (bioRxiv open access): In Progress
+- The pipelines here reproduce the results within the preprint of this work: **[https://doi.org/10.64898/2026.12.16.774647](https://doi.org/10.64898/2026.12.16.774647)**
 
 - Built on **[Embedding Kit](https://github.com/embedding-kit/embedding-kit)**.
 
@@ -80,7 +80,7 @@ export R_MODULE=<R module>    # If cluster loads R via modules; otherwise R on P
 Without Slurm, activate the `embedding-rotation` env and run `./run_setup.sh --local`. Steps whose outputs already exist are skipped, so an interrupted run can be resubmitted to resume.
 
 # Model Availability
-All constructed models are available for download at [LINK]() (In Progress). Models can also be built using their respective model_builder Nextflow script. Refer to [Building Models](#building-models) for instructions.
+Models will be available on Zenodo soon. In the meantime, they are available upon request, or can be built using their respective model_builder Nextflow script. Refer to [Building Models](#building-models) for instructions.
 
 **Model name format**: `<Source>-[Subset]-<Modality>-<AE|VAE>-<Latent Dim>-[Seed]-[Variable]`, e.g. `TCGA-RNA-AE-512`.
 
