@@ -141,6 +141,11 @@ else
     done
 fi
 
+if start_step "GigaPath Slide Embeddings" data/provgigapath_embeddings_with_metadata.parquet; then
+    (cd scripts && ./build_provgigapath_parquet.py) 2>&1 | indent
+    current=""
+fi
+
 if [[ -n "${FETCH_GIGAPATH:-}" ]] && start_step "GigaPath Tile Embeddings" data/gigapath_tile_embeddings/.complete; then
     (cd scripts && ./extract_gigapath_tile_embeddings.py) 2>&1 | indent
     touch data/gigapath_tile_embeddings/.complete

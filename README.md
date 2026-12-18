@@ -35,7 +35,7 @@ The [environment.yml](environment.yml) creates the `embedding-rotation` conda/ma
 mamba env create -f environment.yml   
 mamba activate embedding-rotation
 ```
-> **Note:** `torch==2.11.0` installs the default CUDA 13.0 build. If your GPU driver doesn't support CUDA 13.0, install the matching [PyTorch build](https://pytorch.org/get-started/previous-versions/) after creating the env.
+> **Note:** `torch==2.10.0+cu126` is pinned since `torch_sparse` (needed by BulkFormer), only has wheels for specific torch/CUDA pairs. If your driver needs a different CUDA version, install matching [PyTorch build](https://pytorch.org/get-started/previous-versions/) and the `torch_sparse`/`torch_scatter` wheels from [here](https://data.pyg.org/whl/) after creating the env.
 
 ## Install R Dependencies (MBatch)
 Required only for the [MBatch EBN+](https://github.com/MD-Anderson-Bioinformatics/BatchEffectsPackage/tree/2024-05-29-1000) baseline ([`tcga_to_meta_mbatch.py`](scripts/tcga_to_meta_mbatch.py)). Requires R 4.4.2. Note this installs into the personal R library, not the conda/mamba env.
@@ -50,10 +50,10 @@ All TCGA modalities (RNA, RPPA, HM450) are primary tumor samples only, one sampl
 
 [`run_setup.sh`](run_setup.sh) fetches and prepares all data from [GDC](https://gdc.cancer.gov/developers/gdc-application-programming-interface-api), [BMEG](https://bmeg.io), and [cBioPortal](https://www.cbioportal.org/study/summary?id=brca_metabric), then checks it with [`test_fetch.py`](prep/test_fetch.py) and builds the TCGA RNA ∩ RPPA ∩ HM450 sample index ([`build_tcga_isect_index.py`](scripts/build_tcga_isect_index.py)). Each step and its expected outputs are described in [prep/README.md](prep/README.md), provided as a reference if automated setup fails.
 
-Setup also clones [BulkFormer](https://github.com/KangBoming/BulkFormer) into `external/`, fetches its resources from [Zenodo](https://zenodo.org/records/15744294) (~120 MB), and fetches its five checkpoints from Google Drive via `gdown` (1.45 GB). If `gdown` fails, download the five `bulkformer_<scale>.pt` files listed in [`run_setup.sh`](run_setup.sh) by hand into `external/BulkFormer/model/` and rerun. Set `FETCH_GIGAPATH=1` to also pull the Prov-GigaPath tile embeddings (141 GB) into `data/gigapath_tile_embeddings/` with [`extract_gigapath_tile_embeddings.py`](scripts/extract_gigapath_tile_embeddings.py); these are needed only for the `gigapath_attn` source.
+Setup also clones [BulkFormer](https://github.com/KangBoming/BulkFormer) into `external/`, fetches its resources from [Zenodo](https://zenodo.org/records/15744294) (~120 MB), and fetches its five checkpoints from Google Drive via `gdown` (1.45 GB). If `gdown` fails, download the five `bulkformer_<scale>.pt` files listed in [`run_setup.sh`](run_setup.sh) by hand into `external/BulkFormer/model/` and rerun. Setup then builds `data/provgigapath_embeddings_with_metadata.parquet` with [`build_provgigapath_parquet.py`](scripts/build_provgigapath_parquet.py), which fetches 10,537 slide-level files (around 450MB) from the Waldron Lab image-features bucket and joins them to the [Xena TCGA survival table](https://xenabrowser.net/datapages/?dataset=Survival_SupplementalTable_S1_20171025_xena_sp) via patient barcode (this is the `gigapath` source). Set `FETCH_GIGAPATH=1` to also pull the Prov-GigaPath tile embeddings (141 GB) into `data/gigapath_tile_embeddings/` with [`extract_gigapath_tile_embeddings.py`](scripts/extract_gigapath_tile_embeddings.py); needed only for `gigapath_attn` source.
 
 ## Manual Prerequisites
-Two files must be in place before running setup, and a third before the cross-modality matrix experiment.
+Two files must be in place before running setup.
 
 **Cancer-type labels** (`data/gdan_labels.tsv`): Download `gdan_labels.tsv` from the [CCG-TMP-2022 publication page](https://gdc.cancer.gov/about-data/publications/CCG-TMP-2022) using the [GDC Data Transfer Tool](https://gdc.cancer.gov/access-data/gdc-data-transfer-tool), and save it to a new directory, `data/`. The file has 2 tab-separated columns and no header: 
 - A 12-character TCGA patient barcode 
@@ -63,11 +63,6 @@ Two files must be in place before running setup, and a third before the cross-mo
 ```bash
 echo '{"OauthEmail":"myemail@gmail.com","OauthAccessToken":"some_long_code","OauthExpires":another_code} ' > bmeg_credentials.json
 ```
-
-**Prov-GigaPath slide embeddings** (`data/provgigapath_embeddings_with_metadata.parquet`): needed for the `gigapath` source of the [cross-modality matrix experiments](#experiment-table). Slide-level Prov-GigaPath embeddings for TCGA are fetched from the Waldron Lab image-features bucket via [imageTCGAutils](https://bioconductor.org/packages/release/bioc/html/imageTCGAutils.html) and joined to TCGA-CDR clinical columns. Three columns are used:
-- `filename` - slide ID
-- `embedding` - per-layer vectors
-- `_PATIENT` - TCGA patient barcode
 
 ## Setup
 Setup runs as one CPU job (24 h, 32 GB). Set cluster settings first (all options at the top of [scripts/slurm_common.sh](scripts/slurm_common.sh)):
