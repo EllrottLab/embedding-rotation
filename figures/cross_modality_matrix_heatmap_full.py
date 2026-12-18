@@ -6,7 +6,7 @@ import argparse
 import numpy as np
 import pandas as pd
 
-from cross_modality_matrix_plotting import outfile_arg, make_norm, omics_labels, plot_heatmaps
+from cross_modality_matrix_plotting import outfile_arg, shared_norm, omics_labels, plot_heatmaps
 import cross_modality_matrix_common as cc
 
 MODALITY_ORDER = ["rna", "meth", "rppa", "bf93m", "gigapath", "gigapath_attn"]
@@ -74,7 +74,7 @@ def native_ba(df, isect_dim, condition, already_filtered=False):
 
 
 def plot_matrix(mat, sd, labels, outfile):
-    return plot_heatmaps([(mat, sd, "Source")], make_norm(mat), labels, "Target", outfile)
+    return plot_heatmaps([(mat, sd, "Source")], shared_norm(mat), labels, "Target", outfile)
 
 
 def main():
