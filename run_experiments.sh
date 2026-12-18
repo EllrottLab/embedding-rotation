@@ -181,7 +181,7 @@ skipped() { [[ " ${MATRIX_SKIP[*]} " == *" $1 "* ]]; }
 # One job per source modality; pairs targeting a skipped source are dropped
 matrix_cmd() {
     local lister=$1 script=$2 source=$3 outdir=$4; shift 4
-    echo "cd $REPO_ROOT/scripts && ./$lister | awk -v s=$source -v skip='${MATRIX_SKIP[*]}' 'BEGIN { split(skip, x, \" \"); for (i in x) drop[x[i]] } \$1 == s && !(\$2 in drop)' | while read -r src tgt; do ./$script -s \"\$src\" -t \"\$tgt\" -o $outdir $*; done"
+    echo "set -o pipefail; cd $REPO_ROOT/scripts && ./$lister | awk -v s=$source -v skip='${MATRIX_SKIP[*]}' 'BEGIN { split(skip, x, \" \"); for (i in x) drop[x[i]] } \$1 == s && !(\$2 in drop)' | { status=0; while read -r src tgt; do ./$script -s \"\$src\" -t \"\$tgt\" -o $outdir $* || status=1; done; exit \$status; }"
 }
 
 pairs_cmd() {
@@ -189,7 +189,7 @@ pairs_cmd() {
     local quoted=""
     local pair
     for pair in "$@"; do quoted+="\"$pair\" "; done
-    echo "export PYTORCH_ALLOC_CONF=expandable_segments:True; cd $REPO_ROOT/scripts && for pair in $quoted; do ./$script -s \"\${pair%% *}\" -t \"\${pair##* }\" -o $outdir $extra; done"
+    echo "export PYTORCH_ALLOC_CONF=expandable_segments:True; cd $REPO_ROOT/scripts && { status=0; for pair in $quoted; do ./$script -s \"\${pair%% *}\" -t \"\${pair##* }\" -o $outdir $extra || status=1; done; exit \$status; }"
 }
 
 matrix_jobs=()
@@ -227,13 +227,13 @@ done
 
 # Input space. Raw Meth split off and serialized
 matrix_jobs+=("$(submit_job "crossmod_matrix_raw_ffnn" "$GPU_PARTITION" 8:00:00 64G 1 "" \
-    "$(pairs_cmd cross_modality_matrix_raw_ffnn.py $MATRIX_RESULTS "" "rna rppa" "rppa rna" "bf93m rna" "bf93m rppa")")")
+    "$(pairs_cmd cross_modality_matrix_raw_ffnn.py $MATRIX_RESULTS "" "rna rppa" "rppa rna")")")
 matrix_jobs+=("$(submit_job "crossmod_matrix_raw_ffnn_meth" "$GPU_PARTITION" 1-00:00:00 128G 1 "" \
-    "$(pairs_cmd cross_modality_matrix_raw_ffnn.py $MATRIX_RESULTS "" "rna meth" "meth rna" "meth rppa" "rppa meth" "bf93m meth")")")
+    "$(pairs_cmd cross_modality_matrix_raw_ffnn.py $MATRIX_RESULTS "" "rna meth" "meth rna" "meth rppa" "rppa meth")")")
 matrix_jobs+=("$(submit_job "crossmod_matrix_raw_rotation" "$GPU_PARTITION" 8:00:00 64G 1 "" \
-    "$(pairs_cmd cross_modality_matrix_raw_rotation.py $MATRIX_RESULTS "" "rna rppa" "rppa rna" "bf93m rna" "bf93m rppa" "meth rna" "meth rppa")")")
+    "$(pairs_cmd cross_modality_matrix_raw_rotation.py $MATRIX_RESULTS "" "rna rppa" "rppa rna" "meth rna" "meth rppa")")")
 matrix_jobs+=("$(submit_job "crossmod_matrix_raw_rotation_meth" "$GPU_PARTITION" 1-00:00:00 128G 1 "" \
-    "$(pairs_cmd cross_modality_matrix_raw_rotation.py $MATRIX_RESULTS "" "rna meth" "rppa meth" "bf93m meth")")")
+    "$(pairs_cmd cross_modality_matrix_raw_rotation.py $MATRIX_RESULTS "" "rna meth" "rppa meth")")")
 
 job_matrix_combine=$(submit_job "crossmod_matrix_combine" "$FIG_PARTITION" "$FIG_TIME" "$FIG_MEM" "$FIG_GPUS" "$(clean_ids "$(IFS=:; echo "${matrix_jobs[*]}")")" \
     "cd $REPO_ROOT/scripts && ./cross_modality_matrix_combine.py -i $MATRIX_RESULTS")

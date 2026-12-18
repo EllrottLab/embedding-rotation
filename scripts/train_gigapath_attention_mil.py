@@ -107,6 +107,9 @@ def main():
     device = torch.device(args.device)
     print(f"device: {device}")
 
+    torch.manual_seed(args.seed)
+    np.random.seed(args.seed)
+
     bags = load_case_bags(args.manifest)
     tcga_types = common.load_tcga_types()
     tissue_map = tcga_types.map(lambda x: x.split("_")[0])

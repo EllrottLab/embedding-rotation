@@ -24,7 +24,7 @@ import common
 import cross_modality_matrix_common as cc
 
 TARGET_MODALITIES = ["rna", "meth", "rppa"]
-SOURCE_MODALITIES = ["rna", "meth", "rppa", "bf93m"]
+SOURCE_MODALITIES = ["rna", "meth", "rppa"]
 RAW_FILES = {"rna": "data/tcga.tumor.hugo.tsv", "rppa": "data/rppa.tsv"}
 LOADERS = {"rna": common.load_tcga_rna, "meth": common.load_tcga_meth, "rppa": common.load_tcga_rppa}
 

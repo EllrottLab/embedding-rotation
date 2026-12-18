@@ -269,7 +269,7 @@ def main():
 
     labels = omics_labels(args.isect_dim) | FIXED_LABELS
     plot_comparison(pair, labels, args.outfile, scale=args.scale)
-    vertical_outfile = args.outfile[:-4] + "_vertical.svg" if args.outfile else None
+    vertical_outfile = os.path.splitext(args.outfile)[0] + "_vertical.svg" if args.outfile else None
     plot_comparison_vertical(pair, labels, vertical_outfile, scale=args.scale)
 
 

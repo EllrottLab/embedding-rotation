@@ -97,9 +97,14 @@ if start_step "Sample Intersection" data/tcga_isect_ids.txt; then
 fi
 
 # Cross-modality matrix inputs; after the core data so a download failure here leaves it complete
+# Temp clone, copied in without clobbering fetched checkpoints
 if start_step "BulkFormer Clone" external/BulkFormer/utils/BulkFormer.py; then
-    git clone --depth 1 https://github.com/KangBoming/BulkFormer.git external/BulkFormer 2>&1 | indent
     current=""
+    rm -rf external/BulkFormer.tmp
+    git clone --depth 1 https://github.com/KangBoming/BulkFormer.git external/BulkFormer.tmp 2>&1 | indent
+    mkdir -p external/BulkFormer
+    cp -rn external/BulkFormer.tmp/. external/BulkFormer/
+    rm -rf external/BulkFormer.tmp
 fi
 
 if start_step "BulkFormer Resources" external/BulkFormer/data/esm2_feature_concat.pt; then
@@ -112,21 +117,33 @@ if start_step "BulkFormer Resources" external/BulkFormer/data/esm2_feature_conca
     current=""
 fi
 
-if start_step "BulkFormer Checkpoints" external/BulkFormer/model/bulkformer_147M.pt; then
+checkpoints_present() {
+    local scale
+    for scale in "${!BULKFORMER_DRIVE_IDS[@]}"; do
+        [[ -f "external/BulkFormer/model/bulkformer_${scale}.pt" ]] || return 1
+    done
+}
+
+if checkpoints_present; then
+    echo "===== Skipping BulkFormer Checkpoints (all five present) ====="
+else
+    echo "===== BulkFormer Checkpoints ====="
     mkdir -p external/BulkFormer/model
     python -c "import gdown" 2>/dev/null || { echo "Needs gdown (pip install gdown); checkpoints are Google Drive only" >&2; exit 1; }
     for scale in "${!BULKFORMER_DRIVE_IDS[@]}"; do
         target="external/BulkFormer/model/bulkformer_${scale}.pt"
         if [[ ! -f "$target" ]]; then
             echo "fetching bulkformer_${scale}.pt" | indent
+            current="$target"
             python -m gdown "${BULKFORMER_DRIVE_IDS[$scale]}" -O "$target" 2>&1 | indent
+            current=""
         fi
     done
-    current=""
 fi
 
-if [[ -n "${FETCH_GIGAPATH:-}" ]] && start_step "GigaPath Tile Embeddings" data/gigapath_tile_embeddings; then
+if [[ -n "${FETCH_GIGAPATH:-}" ]] && start_step "GigaPath Tile Embeddings" data/gigapath_tile_embeddings/.complete; then
     (cd scripts && ./extract_gigapath_tile_embeddings.py) 2>&1 | indent
+    touch data/gigapath_tile_embeddings/.complete
     current=""
 fi
 

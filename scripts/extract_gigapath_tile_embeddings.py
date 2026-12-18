@@ -140,6 +140,7 @@ def main():
               f"{len(no_slide_rows)} cases have no matching slide.")
         return
 
+    n_errors = 0
     manifest_path = os.path.join(args.out_dir, "manifest.csv")
     with open(manifest_path, "w", newline="") as fh:
         writer = csv.writer(fh)
@@ -158,10 +159,13 @@ def main():
                 except Exception as exc:
                     slide_name = os.path.basename(key)
                     status, n_tiles, out_path = f"error: {exc}", 0, ""
+                    n_errors += 1
                 writer.writerow([case_barcode, subtype, slide_name, status, n_tiles, out_path])
                 fh.flush()
 
     print(f"{len(jobs)} slides across {len(labels)} cases. Manifest: {manifest_path}")
+    if n_errors:
+        raise SystemExit(f"{n_errors}/{len(jobs)} slides failed; rerun to retry them")
 
 
 if __name__ == "__main__":

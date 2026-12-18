@@ -1,8 +1,6 @@
 #!/usr/bin/env python
 # Raw-to-raw FFNN baseline for the input-space comparison: source raw features -> target raw
 # features directly, no autoencoder anywhere, scored against the real raw target features.
-# BF-93M has no raw space of its own (it's a fixed encoder's output over raw RNA), so its
-# "raw source" is raw RNA, so bf93m pairs intentionally collapse onto the matching rna pairs.
 
 import argparse
 import json
@@ -23,14 +21,9 @@ import common
 import cross_modality_matrix_common as cc
 
 TARGET_MODALITIES = ["rna", "meth", "rppa"]
-SOURCE_MODALITIES = ["rna", "meth", "rppa", "bf93m"]
+SOURCE_MODALITIES = ["rna", "meth", "rppa"]
 
 LOADERS = {"rna": common.load_tcga_rna, "meth": common.load_tcga_meth, "rppa": common.load_tcga_rppa}
-
-
-def resolve_modality(name):
-    """bf93m has no raw space of its own -- its raw stand-in is raw rna."""
-    return "rna" if name == "bf93m" else name
 
 
 def modality_index(name):
@@ -98,13 +91,13 @@ def main():
     # all three unconditionally, including the 19.8GB Meth table even for pairs that never
     # touch it, which is most of why "cheap" pairs were OOMing at memory budgets that were
     # otherwise plenty.
-    needed = {resolve_modality(args.source), resolve_modality(args.target)}
+    needed = {args.source, args.target}
     loaded = {name: LOADERS[name]() for name in needed}
 
-    src_table = loaded[resolve_modality(args.source)]
-    tgt_table = loaded[resolve_modality(args.target)]
+    src_table = loaded[args.source]
+    tgt_table = loaded[args.target]
 
-    # Every pair scores on the same rna/meth/rppa/label cohort, so the four input-space bars stay
+    # Every pair scores on the same rna/meth/rppa/label cohort, so the input-space bars stay
     # comparable to each other and to the embedding-space conditions (which share one isect).
     sample_index = tcgaTypes.index
     for name in LOADERS:

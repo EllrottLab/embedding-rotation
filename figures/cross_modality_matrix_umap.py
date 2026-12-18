@@ -15,7 +15,7 @@ import umap
 sys.path.append(os.path.abspath(".."))
 from common import outfile_arg, outfile_save, get_plot_options, load_tcga_types
 from cross_modality_matrix_plotting import omics_labels, get_label_colors
-from embkit.align import procrustes_scale
+from embkit.align import procrustes_scale_centered
 import cross_modality_matrix_common as cc
 
 FIXED_LABELS = {"bf37m": "BF-37M", "bf50m": "BF-50M", "bf93m": "BF-93M", "bf127m": "BF-127M", "bf147m": "BF-147M",
@@ -27,7 +27,8 @@ np.random.seed(123)
 def get_args():
     parser = argparse.ArgumentParser(description="UMAP of native source/target and source rotated into target space, to show rotation preserves spread (no MSE-style centroid collapse).")
     parser.add_argument("-s", "--source", default="rna", choices=sorted(cc.MODALITY_SPECS), help="Source modality (default: rna).")
-    parser.add_argument("-t", "--target", default="bf93m", choices=sorted(cc.MODALITY_SPECS), help="Target modality (default: bf93m; both are natively 512-dim, so no zero-padding).")
+    parser.add_argument("--target", default="bf93m", choices=sorted(cc.MODALITY_SPECS), help="Target modality (default: bf93m; both are natively 512-dim, so no zero-padding).")
+    parser.add_argument("-r", "--results", default="../results/crossmod_matrix/crossmod_matrix_results.parquet", help="Combined results parquet from cross_modality_matrix_combine.py.")
     parser.add_argument("-d", "--dim", type=int, default=512, help="Shared dim (default: 512, both modalities' native size).")
     parser.add_argument("-a", "--anchors", type=int, default=400, help="Procrustes anchor count, matching the main results' standard anchor budget (default: 400).")
     parser.add_argument("--seed", type=int, default=42, help="Anchor-sampling seed (default: 42, the first of the paper's 5 standard seeds).")
@@ -80,7 +81,7 @@ def measured_legend_height(handles, ncol, **legend_kwargs):
     return height_in
 
 
-def build_figure(source, target, dim, n_anchors, seed, outfile):
+def build_figure(source, target, dim, n_anchors, seed, outfile, results_path):
     src_table = cc.load_modality_table(source, dim=dim)
     tgt_table = cc.load_modality_table(target, dim=dim)
     overlap = src_table.index.intersection(tgt_table.index)
@@ -93,8 +94,9 @@ def build_figure(source, target, dim, n_anchors, seed, outfile):
     anchor_ids = rng.choice(overlap, min(n_anchors, len(overlap)), replace=False)
     held_out = overlap.difference(anchor_ids)
 
-    R, k, _ = procrustes_scale(src_table.loc[anchor_ids].to_numpy(), tgt_table.loc[anchor_ids].to_numpy())
-    src_aligned_heldout = src_table.loc[held_out].to_numpy().dot(R) * k
+    R, k, Xmean, Ymean, _S = procrustes_scale_centered(
+        src_table.loc[anchor_ids].to_numpy(), tgt_table.loc[anchor_ids].to_numpy())
+    src_aligned_heldout = (src_table.loc[held_out].to_numpy() - Xmean).dot(R) * k + Ymean
 
     src_native_arr = src_table.loc[held_out].to_numpy()
     tgt_native_arr = tgt_table.loc[held_out].to_numpy()
@@ -115,7 +117,7 @@ def build_figure(source, target, dim, n_anchors, seed, outfile):
     name_lookup = omics_labels(dim) | FIXED_LABELS
     src_name, tgt_name = name_lookup[source], name_lookup[target]
 
-    results_df = pd.read_parquet("../results/crossmod_matrix/crossmod_matrix_results.parquet")
+    results_df = pd.read_parquet(results_path)
     aligned_ba = transfer_ba(results_df, source, target, dim)
     src_ba = native_ba(results_df, source, dim)
     tgt_ba = native_ba(results_df, target, dim)
@@ -170,7 +172,7 @@ def build_figure(source, target, dim, n_anchors, seed, outfile):
 
 def main():
     args = get_args()
-    build_figure(args.source, args.target, args.dim, args.anchors, args.seed, args.outfile)
+    build_figure(args.source, args.target, args.dim, args.anchors, args.seed, args.outfile, args.results)
 
 
 if __name__ == "__main__":

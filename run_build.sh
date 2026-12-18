@@ -49,12 +49,15 @@ for scale in 37M 50M 93M 127M 147M; do
     lane=$(( lane == 4 ? 5 : 4 ))
 done
 
-# GigaPath attention-MIL, one model per fold. Needs the tiles from run_setup.sh with FETCH_GIGAPATH=1,
-# and the RNA isect embeddings for the master cohort folds
+# GigaPath attention-MIL, one model per seed and fold, matching the seeds the transform scripts
+# load. Needs the tiles from run_setup.sh with FETCH_GIGAPATH=1, and the RNA isect embeddings
+# for the master cohort folds
 if [[ -n "${FETCH_GIGAPATH:-}" ]]; then
-    for fold in 0 1 2; do
-        jobs+=("$(submit_job "gigapath_attn_$fold" "$GPU_PARTITION" 1-00:00:00 64G 1 "$job_isect" \
-            "cd $REPO_ROOT/scripts && ./train_gigapath_attention_mil.py --fold $fold" "" 6)")
+    for seed in 42 123 456 789 101112; do
+        for fold in 0 1 2; do
+            jobs+=("$(submit_job "gigapath_attn_${seed}_$fold" "$GPU_PARTITION" 1-00:00:00 64G 1 "$job_isect" \
+                "cd $REPO_ROOT/scripts && ./train_gigapath_attention_mil.py --seed $seed --fold $fold" "" 6)")
+        done
     done
 fi
 
