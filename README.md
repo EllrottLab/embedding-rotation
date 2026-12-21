@@ -179,7 +179,7 @@ setup=$(./run_setup.sh)
 builds=$(./run_build.sh --after "$setup")
 ./run_experiments.sh --after "$builds"
 ```
-Without SLURM, activate the env and run `./run_setup.sh --local && ./run_build.sh --local && ./run_experiments.sh --local`. Jobs then run one at a time; the largest need ~30 GB (HM450 builds) to ~65 GB (cross-modality FFNN) of GPU memory. With downloaded models in place, still run `run_build.sh` for the [embedding jobs](#cross-modality-matrix-embeddings); finished models are skipped.
+Without SLURM, activate the env and run `./run_setup.sh --local && ./run_build.sh --local && ./run_experiments.sh --local`. Jobs then run one at a time; the largest need ~30 GB (HM450 builds) to ~65 GB (cross-modality FFNN) of GPU memory. With downloaded models in place, still run `run_build.sh` for the [embedding jobs](#cross-modality-matrix-embeddings), the gene split data files, and the betascan latent mu ([generate_betascan_mu.py](scripts/generate_betascan_mu.py)), none of which are in the download; finished models are skipped.
 
 ### Flags (all stages): 
 ```bash

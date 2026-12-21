@@ -41,6 +41,9 @@ isect_cmd="cd $REPO_ROOT/scripts && for dim in 64 128 256 512 768 1024 1280; do 
 job_isect=$(submit_job "isect_embeddings" "$GPU_PARTITION" 12:00:00 128G 1 "$job_small:$(IFS=:; echo "${job_hm450[*]}")" "$isect_cmd")
 jobs+=("$job_isect")
 
+# Betascan set A latent mu for gene_split_by_beta.py; train-vae writes these, so this only fills them in for downloaded models
+jobs+=("$(submit_job "betascan_mu" "$GPU_PARTITION" 01:00:00 32G 1 "${jobs[0]}" "cd $REPO_ROOT/scripts && ./generate_betascan_mu.py")")
+
 # BulkFormer embeddings; run_setup.sh fetches the checkpoints and resources first
 lane=4
 for scale in 37M 50M 93M 127M 147M; do
