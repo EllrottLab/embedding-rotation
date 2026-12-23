@@ -2,7 +2,7 @@
 # Fetches and preps all data, then checks with test_fetch.py. Manual steps are described in prep/README.md
 # Usage: ./run_setup.sh [--test|--local]   (flags: scripts/slurm_common.sh)
 # Requires data/gdan_labels.tsv and bmeg_credentials.json (manual downloads, see README.md)
-# Set FETCH_GIGAPATH=1 to also pull the 141 GB of Prov-GigaPath tile embeddings
+# Set FETCH_GIGAPATH=1 to also pull the 141 GB of Prov-GigaPath tile embeddings, FETCH_MODELS=all (or a comma list of archives) to download the trained models from Zenodo
 
 set -euo pipefail
 export PYTHONUNBUFFERED=1 # ORdering
@@ -21,10 +21,32 @@ declare -A BULKFORMER_DRIVE_IDS=(
     [147M]=1UtqN_vCh3669Fs-GU5CTE7F7UnuQCAzN
 )
 
+# Trained models on Zenodo
+declare -A MODEL_ZENODO=(
+    [cross_modality]="25507346 9ac447b37272478297bb5554445e42ee"
+    [cross_cohort]="25506390 627a8ef1f6dc40f3696387cccaf33d5f"
+    [seed_rotation]="25507535 fa947365755ec2c36e76ba7cea3182f7"
+    [gene_split]="25507801 3cb56f7781f5cb42390ccfa658f9d6db"
+    [betascan]="25507927 75be595972e7482892fca79b4e06fe60"
+    [imputation_O10]="25508029 45aa0256f8f4713c8dcf175a45e3c611"
+    [imputation_O25]="25508029 e17919f1410aa5b1b24076a260638011"
+    [imputation_O50]="25508029 56a9768bd2e08dd050d68eaab58521ad"
+    [imputation_O75]="25508029 e85a704076c6970f1d163e9a56b6a23f"
+    [imputation_O90]="25508029 5a5199b0bdda657a69aab2415bd20d80"
+)
+fetch_archives=()
+if [[ "${FETCH_MODELS:-}" == all ]]; then
+    mapfile -t fetch_archives < <(printf '%s\n' "${!MODEL_ZENODO[@]}" | sort)
+elif [[ -n "${FETCH_MODELS:-}" ]]; then
+    IFS=, read -ra fetch_archives <<< "$FETCH_MODELS"
+fi
+for archive in "${fetch_archives[@]}"; do # Checked up front so a typo fails before the long data steps
+    [[ -n "${MODEL_ZENODO[$archive]:-}" ]] || { echo "Unknown FETCH_MODELS archive: $archive (choose from: all $(printf '%s\n' "${!MODEL_ZENODO[@]}" | sort | tr '\n' ' '))" >&2; exit 1; }
+done
+
 [[ -f data/gdan_labels.tsv ]] || { echo "Missing data/gdan_labels.tsv (manual download, see README.md)" >&2; exit 1; }
 [[ -f bmeg_credentials.json || -f data/tcga.normal.hugo.tsv ]] || { echo "Missing bmeg_credentials.json (see README.md)" >&2; exit 1; }
 
-# Submit self as one job that reruns with --local
 if [[ "$LOCAL" -eq 0 || "$MODE" == "test" ]]; then
     submit_job "setup_data" "$CPU_PARTITION" 24:00:00 32G 0 "" "cd $REPO_ROOT && ./run_setup.sh --local"
     [[ "$MODE" == "test" ]] && echo "      --test complete: no jobs submitted." >&2
@@ -151,5 +173,20 @@ if [[ -n "${FETCH_GIGAPATH:-}" ]] && start_step "GigaPath Tile Embeddings" data/
     touch data/gigapath_tile_embeddings/.complete
     current=""
 fi
+
+# Trained models last, so the data steps finish even if a large download fails. A partial tar is removed on failure
+for archive in "${fetch_archives[@]}"; do
+    read -r record md5 <<< "${MODEL_ZENODO[$archive]}"
+    if start_step "Models: $archive" "models/.fetched_$archive"; then
+        mkdir -p models
+        current="models/$archive.tar"
+        curl -sSfL --retry 3 -o "$current" "https://zenodo.org/records/$record/files/$archive.tar?download=1" 2>&1 | indent
+        echo "$md5  $current" | md5sum -c 2>&1 | indent
+        tar -xf "$current" 2>&1 | indent
+        rm -f "$current"
+        touch "models/.fetched_$archive"
+        current=""
+    fi
+done
 
 echo "===== Setup Complete ====="

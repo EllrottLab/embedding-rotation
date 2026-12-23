@@ -65,7 +65,7 @@ echo '{"OauthEmail":"myemail@gmail.com","OauthAccessToken":"some_long_code","Oau
 ```
 
 ## Setup
-Setup runs as one CPU job (24 h, 32 GB). Set cluster settings first (all options at the top of [scripts/slurm_common.sh](scripts/slurm_common.sh)):
+Setup runs as one CPU job (24 h, 32 GB). Set cluster settings first (all options at the top of [`scripts/slurm_common.sh`](scripts/slurm_common.sh)):
 ```bash
 export GPU_PARTITION=<gpu partition> CPU_PARTITION=<cpu partition> SLURM_ACCOUNT=<account>
 export R_MODULE=<R module>    # If cluster loads R via modules; otherwise R on PATH
@@ -75,21 +75,28 @@ export R_MODULE=<R module>    # If cluster loads R via modules; otherwise R on P
 Without Slurm, activate the `embedding-rotation` env and run `./run_setup.sh --local`. Steps whose outputs already exist are skipped, so an interrupted run can be resubmitted to resume.
 
 # Model Availability
-Models will be available on Zenodo soon. In the meantime, they are available upon request, or can be built using their respective model_builder Nextflow script. Refer to [Building Models](#building-models) for instructions.
+Trained models are on the [Embedding Rotation Zenodo](https://zenodo.org/communities/embedding-rotation/), one record per experiment (table below). To download them during setup, set `FETCH_MODELS` when running [`run_setup.sh`](run_setup.sh):
+```bash
+FETCH_MODELS=all ./run_setup.sh                          # every archive (~300 GB)
+FETCH_MODELS=cross_cohort,seed_rotation ./run_setup.sh   # only the archives you need
+```
+Each archive is checked against its md5 and extracted into `models/`. To download by hand, grab the `.tar` from its record and run `tar -xf <archive>.tar` from the repo root. With either approach, then run `run_build.sh`. Finished models are skipped, and it regenerates the gene split inputs and betascan latent means, which are not in the archives. Models can also be built from scratch with their builders (see [Building Models](#building-models)).
+
+> **Note:** GigaPath attention-MIL (`gigapath_attn`) fetch updates are pending. Until then, build them with `FETCH_GIGAPATH=1` (see [Data Availability & Setup](#data-availability--setup)).
 
 **Model name format**: `<Source>-[Subset]-<Modality>-<AE|VAE>-<Latent Dim>-[Seed]-[Variable]`, e.g. `TCGA-RNA-AE-512`.
 
-| Model | Experiment | Count | Model Builder |
-|-|-|-|-|
-| `TCGA-RNA-AE-<dim>` | Cross-modality | 7 | [build_models_tcga_pancancer.nf](builders/build_models_tcga_pancancer.nf) |
-| `TCGA-RPPA-AE-<dim>` | Cross-modality | 7 | [build_models.nf](builders/build_models.nf) |
-| `TCGA-METH-AE-<dim>` | Cross-modality | 7 | [build_models.nf](builders/build_models.nf) |
-| `TCGA-BRCA-RNA-AE-<dim>` | Cross-cohort | 7 | [build_models.nf](builders/build_models.nf) |
-| `META-RNA-AE-<dim>` | Cross-cohort | 7 | [build_models.nf](builders/build_models.nf) |
-| `TCGA-BRCA-RNA-AE-<dim>-<seed>` | Seed rotation | 35 | [build_seed_models.nf](builders/build_seed_models.nf) |
-| `TCGA-SET<A\|B>-RNA-AE-<dim>-<seed>` | Gene split | 70 | [build_gene_split_models.nf](builders/build_gene_split_models.nf) |
-| `TCGA-SET<A\|B>-RNA-VAE-512-<seed>-B<β>` | Betascan | 80 | [build_betascan_models.nf](builders/build_betascan_models.nf) |
-| `TCGA-SET<A\|B>-RNA-AE-512-<seed>-O<pct>` | Imputation | 250 | [build_impute_models.nf](builders/build_impute_models.nf) |
+| Model | Experiment | Count | Model Builder | Zenodo Archive |
+|-|-|-|-|-|
+| `TCGA-RNA-AE-<dim>` | Cross-modality | 7 | [build_models_tcga_pancancer.nf](builders/build_models_tcga_pancancer.nf) | [cross_modality](https://doi.org/10.5281/zenodo.25507345) |
+| `TCGA-RPPA-AE-<dim>` | Cross-modality | 7 | [build_models.nf](builders/build_models.nf) | [cross_modality](https://doi.org/10.5281/zenodo.25507345) |
+| `TCGA-METH-AE-<dim>` | Cross-modality | 7 | [build_models.nf](builders/build_models.nf) | [cross_modality](https://doi.org/10.5281/zenodo.25507345) |
+| `TCGA-BRCA-RNA-AE-<dim>` | Cross-cohort | 7 | [build_models.nf](builders/build_models.nf) | [cross_cohort](https://doi.org/10.5281/zenodo.25506389) |
+| `META-RNA-AE-<dim>` | Cross-cohort | 7 | [build_models.nf](builders/build_models.nf) | [cross_cohort](https://doi.org/10.5281/zenodo.25506389) |
+| `TCGA-BRCA-RNA-AE-<dim>-<seed>` | Seed rotation | 35 | [build_seed_models.nf](builders/build_seed_models.nf) | [seed_rotation](https://doi.org/10.5281/zenodo.25507534) |
+| `TCGA-SET<A\|B>-RNA-AE-<dim>-<seed>` | Gene split | 70 | [build_gene_split_models.nf](builders/build_gene_split_models.nf) | [gene_split](https://doi.org/10.5281/zenodo.25507800) |
+| `TCGA-SET<A\|B>-RNA-VAE-512-<seed>-B<β>` | Betascan | 80 | [build_betascan_models.nf](builders/build_betascan_models.nf) | [betascan](https://doi.org/10.5281/zenodo.25507926) |
+| `TCGA-SET<A\|B>-RNA-AE-512-<seed>-O<pct>` | Imputation | 250 | [build_impute_models.nf](builders/build_impute_models.nf) | [imputation_O10 … imputation_O90](https://doi.org/10.5281/zenodo.25508028) |
 
 `META` = METABRIC, `METH` = HM450 methylation, `SET<A|B>` = gene-split half, `B<β>` = KL weight, `O<pct>` = gene overlap %.
 
