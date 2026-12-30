@@ -193,7 +193,7 @@ export R_MODULE=<R module>   # only if your cluster loads R via environment modu
 **Reference script:** [generate_embeddings.py](scripts/generate_embeddings.py) is not part of any experiment above. It encodes a dataset with a trained model and writes the embeddings (samples × latent dims) to a TSV. Run `cd scripts && ./generate_embeddings.py -h` for more information. 
 
 # License
-...
+This project is licensed under the [MIT License](LICENSE).
 
 # Maintainers
 Current Maintainers:
