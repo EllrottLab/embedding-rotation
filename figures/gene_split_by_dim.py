@@ -6,7 +6,7 @@ import argparse
 import numpy as np
 import pandas as pd
 sys.path.append(os.path.abspath(".."))
-from common import json_to_df, outfile_save, pad_canvas_for_legend, get_plot_options, set_ylabel_margin, fmt_num, fmt_p, print_header, print_table
+from common import json_to_df, outfile_save, outfile_arg, pad_canvas_for_legend, get_plot_options, set_ylabel_margin, fmt_num, fmt_p, print_header, print_table
 import matplotlib.pyplot as plt
 from matplotlib.transforms import blended_transform_factory
 from scipy import stats
@@ -17,7 +17,7 @@ def get_args():
     parser.add_argument("-d", "--dims", nargs="+", type=int, default=[64, 128, 256, 512, 768, 1024, 1280], help="Latent dimensions to evaluate (Ex: 64, 128, 256, 512, 768, 1024, 1280).")
     parser.add_argument("-j", "--jsonpath", type=str, default="../results/gene_split/tcga_genesplit.{d}.json", help="Path to the json files output from gene_split_transform.py (Ex: ../results/gene_split/tcga_genesplit.{d}.json).")
     parser.add_argument("-t", "--tsvpath", type=str, default="../results/gene_split/tcga_genesplit_rmsd.{d}.tsv", help="Path to the tsv files output from gene_split_transform.py (Ex: ../results/gene_split/tcga_genesplit_rmsd.{d}.tsv).")
-    parser.add_argument("-o", "--outfile", type=str, default="../figures/svgs/fig21_rmsd_recognition_by_dim.svg", help="Path to save the figure (Ex: ../figures/svgs/fig21_rmsd_recognition_by_dim.svg).")
+    parser.add_argument("-o", "--outfile", type=outfile_arg, default="../figures/svgs/gene_split_by_dim.svg", help="Path to save the figure, _input or _embedding is appended (None -> No Save).")
     parser.add_argument("--embedding", action="store_true", help="Flag to indicate the json files passed to the jsonpath argument are from the embedding-space transform (no decoding). Otherwise, assumes the input-space transform (decoded).")
     parser.add_argument("--title", type=str, default=None, help="Plot title (default: None, uses the automatic embedding-space/input-space title).")
     parser.add_argument("--savestats", action="store_true", help="Save the combined stats dataframe (flag).")
@@ -37,7 +37,7 @@ def create_joined_df(json_path:str, tsv_path:str):
         joined = joined.join(counts)
         return joined
 
-def prepare_data_21(dims = [64, 128, 256, 512, 768, 1024, 1280],
+def prepare_data(dims = [64, 128, 256, 512, 768, 1024, 1280],
                  jsonpath = "../results/gene_split/tcga_genesplit.{d}.json",
                  tsvpath = "../results/gene_split/tcga_genesplit_rmsd.{d}.tsv",
                  savestats = False,
@@ -57,23 +57,21 @@ def prepare_data_21(dims = [64, 128, 256, 512, 768, 1024, 1280],
     if savestats:
         if not os.path.exists("../benchmarking_stats"):
             os.makedirs("../benchmarking_stats")
-        if nodecode:
-            stats_path = "../benchmarking_stats/fig21_rmsd_recognition_by_dim_embedding_stats.tsv"
-        else:
-            stats_path = "../benchmarking_stats/fig21_rmsd_recognition_by_dim_stats.tsv"
+        suffix = "embedding" if nodecode else "input"
+        stats_path = f"../benchmarking_stats/gene_split_by_dim_{suffix}_stats.tsv"
         means.to_csv(stats_path, sep="\t")
         print(f"Saved {stats_path}")
 
     return combined, means
 
-def create_figure_21(combined,
-                     means,
-                     outfile = None, #"../figures/svgs/fig21_rmsd_recognition_by_dim.svg",
-                     nodecode:bool = False,
-                     title:str = None,
-                     color_a = "#d62728",
-                     color_b = "#1f77b4",
-                     savestats = False):
+def create_figure(combined,
+                  means,
+                  outfile = None, #"../figures/svgs/gene_split_by_dim.svg",
+                  nodecode:bool = False,
+                  title:str = None,
+                  color_a = "#d62728",
+                  color_b = "#1f77b4",
+                  savestats = False):
     '''Creates dual-axis RMSD and BA vs model latent dim.'''
 
     dims = combined["dim"].unique()
@@ -97,15 +95,15 @@ def create_figure_21(combined,
         rmsd_option = "transform_rmsd"
     stds = combined.groupby("dim")[[rmsd_option, "transfer_test_ba"]].std()  # Across the 5 genesplit seeds (independent VAE retrains)
     floor_by_dim = combined.groupby("dim")["recon_rmsd_target"].agg(["mean", "std"]) # Reconstruction-floor line (full transform only)
+    suffix = "embedding" if nodecode else "input"
 
-    print_header(f"fig21  RMSD and BA by latent dim, {'embedding-space' if nodecode else 'input-space'} transform", unit="genesplit seed", n=len(seeds), spread="SD")
+    print_header(f"gene_split_by_dim  RMSD and BA by latent dim, {'embedding-space' if nodecode else 'input-space'} transform", unit="genesplit seed", n=len(seeds), spread="SD")
     print_table(["dim", "RMSD", "SD", "BA", "SD"],
                 [[d, fmt_num(means.loc[d, rmsd_option]), fmt_num(stds.loc[d, rmsd_option]),
                   fmt_num(means.loc[d, "transfer_test_ba"]), fmt_num(stds.loc[d, "transfer_test_ba"])] for d in dims])
 
     if savestats:
         os.makedirs("../results/reported_stats", exist_ok=True)
-        suffix = "embedding" if nodecode else "input"
         table = pd.DataFrame({
             "dim": dims,
             "rmsd_mean": [means.loc[d, rmsd_option] for d in dims],
@@ -115,7 +113,7 @@ def create_figure_21(combined,
         if not nodecode:
             table["floor_rmsd_mean"] = [floor_by_dim.loc[d, "mean"] for d in dims]
             table["floor_rmsd_std"] = [floor_by_dim.loc[d, "std"] for d in dims]
-        table_path = f"../results/reported_stats/fig21_rmsd_ba_by_dim_{suffix}.tsv"
+        table_path = f"../results/reported_stats/gene_split_by_dim_{suffix}_summary.tsv"
         table.to_csv(table_path, sep="\t", index=False)
         print(f"Saved {table_path}")
 
@@ -147,14 +145,14 @@ def create_figure_21(combined,
     ax1.set_ylim(0.04, 0.2)
     ax2.set_ylim(0.4, 0.8)
     ax1.set_xlabel("Model Latent Dimensions")
+    if outfile is not None:
+        if not outfile.endswith(".svg"):
+            outfile += ".svg"
+        outfile = outfile.replace(".svg", f"_{suffix}.svg")
 
     if nodecode:
         ax1.set_ylabel("Alignment Error (RMSD)", color=color_a)
         ax1.set_title(title if title is not None else "Embedding-Space Transform")
-        if outfile is not None:
-            if not outfile.endswith(".svg"):
-                outfile += ".svg"
-            outfile = outfile.replace(".svg", "_embedding.svg")
 
     else:
         ax1.set_ylabel("Transform Error (RMSD)", color=color_a)
@@ -183,11 +181,11 @@ def create_figure_21(combined,
 
     return fig
 
-def report_fnd_stats(dims = [64, 128, 256, 512, 768, 1024, 1280],
-                               jsonpath_decode = "../results/gene_split/tcga_genesplit.{d}.json",
-                               jsonpath_nodecode = "../results/gene_split/tcga_genesplit_nodecode.{d}.json",
-                               savestats = False):
-    '''Paired (by dim, seed) comparison of transfer BA between the full and nodecode gene-split dim sweeps. Needs both variants, so it can't be derived from a single prepare_data_21/create_figure_21 call.'''
+def report_input_vs_embedding_stats(dims = [64, 128, 256, 512, 768, 1024, 1280],
+                                    jsonpath_decode = "../results/gene_split/tcga_genesplit.{d}.json",
+                                    jsonpath_nodecode = "../results/gene_split/tcga_genesplit_nodecode.{d}.json",
+                                    savestats = False):
+    '''Paired (by dim, seed) comparison of transfer BA between the full and nodecode gene-split dim sweeps. Needs both variants, so it can't be derived from a single prepare_data/create_figure call.'''
 
     def dim_seed_ba(jsonpath_template):
         frames = [json_to_df(jsonpath_template.format(d=d)).assign(dim=d) for d in dims]
@@ -230,7 +228,7 @@ def report_fnd_stats(dims = [64, 128, 256, 512, 768, 1024, 1280],
     for d, p_adj in zip(dim_results.keys(), p_holm):
         dim_results[d]["p_holm"] = p_adj
 
-    print_header("fig21  transfer BA, embedding-space vs input-space transform", unit="genesplit seed", n=n_seeds,
+    print_header("gene_split_by_dim  transfer BA, embedding-space vs input-space transform", unit="genesplit seed", n=n_seeds,
                  contrast="embedding - input (paired)", p_adj=f"holm({len(dim_results)})")
     ceiling_rows = [["input, all dims", fmt_num(ceiling_decode_mean), fmt_num(ceiling_decode_std)]]
     ceiling_rows += [[f"embedding, dim {d}", fmt_num(r["mean"]), fmt_num(r["std"])] for d, r in ceiling_nodecode_by_dim.iterrows()]
@@ -247,22 +245,22 @@ def report_fnd_stats(dims = [64, 128, 256, 512, 768, 1024, 1280],
         os.makedirs("../results/reported_stats", exist_ok=True)
         dim_table = pd.DataFrame([{"dim": d, **r} for d, r in dim_results.items()])
         dim_table = dim_table[["dim", "n", "diff", "diff_se", "t", "p", "p_holm", "ceiling_embedding_mean", "ceiling_embedding_std"]]
-        dim_table.to_csv("../results/reported_stats/fig21_input_vs_embedding_by_dim.tsv", sep="\t", index=False)
-        print("Saved ../results/reported_stats/fig21_input_vs_embedding_by_dim.tsv")
+        dim_table.to_csv("../results/reported_stats/gene_split_by_dim_input_vs_embedding.tsv", sep="\t", index=False)
+        print("Saved ../results/reported_stats/gene_split_by_dim_input_vs_embedding.tsv")
         pooled = pd.DataFrame([{
             "n": n_seeds, "n_pairs": n, "wins": wins,
             "delta_ba": seed_means["delta_ba"].mean(), "delta_ba_se": seed_means["delta_ba"].sem(), "ba_t": t_ba, "ba_p": p_ba,
             "ratio_diff": seed_means["diff_ratio"].mean(), "ratio_diff_se": seed_means["diff_ratio"].sem(), "ratio_t": t_ratio, "ratio_p": p_ratio,
             "ceiling_input_mean": ceiling_decode_mean, "ceiling_input_std": ceiling_decode_std}])
-        pooled.to_csv("../results/reported_stats/fig21_input_vs_embedding_pooled.tsv", sep="\t", index=False)
-        print("Saved ../results/reported_stats/fig21_input_vs_embedding_pooled.tsv")
+        pooled.to_csv("../results/reported_stats/gene_split_by_dim_input_vs_embedding_pooled.tsv", sep="\t", index=False)
+        print("Saved ../results/reported_stats/gene_split_by_dim_input_vs_embedding_pooled.tsv")
 
 def main():
     args = get_args()
-    combined, means = prepare_data_21(dims=args.dims, jsonpath=args.jsonpath, tsvpath=args.tsvpath, savestats=args.savestats, nodecode=args.embedding)
-    create_figure_21(combined, means, outfile = args.outfile, nodecode=args.embedding, title=args.title, savestats=args.savestats)
+    combined, means = prepare_data(dims=args.dims, jsonpath=args.jsonpath, tsvpath=args.tsvpath, savestats=args.savestats, nodecode=args.embedding)
+    create_figure(combined, means, outfile = args.outfile, nodecode=args.embedding, title=args.title, savestats=args.savestats)
     if args.run_sigtesting:
-        report_fnd_stats(dims=args.dims, savestats=args.savestats)
+        report_input_vs_embedding_stats(dims=args.dims, savestats=args.savestats)
 
 if __name__ == "__main__":
     main()

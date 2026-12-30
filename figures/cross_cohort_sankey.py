@@ -9,8 +9,8 @@ import sys
 import os
 sys.path.append(os.path.abspath(".."))
 sys.path.append(os.path.abspath("../.."))
-from common import outfile_save, get_plot_options
-from fig32_umap_alignment import TITLE_GAP_IN, BOTTOM_MARGIN_IN, TEXT_COLOR
+from common import outfile_save, outfile_arg, get_plot_options
+from cross_cohort_umap import TITLE_GAP_IN, BOTTOM_MARGIN_IN, TEXT_COLOR
 import scripts.cross_cohort_transform as cross_cohort_transform
 
 _resolved_font_path = fm.findfont(fm.FontProperties(family=plt.rcParams["font.sans-serif"])) # Not stnd
@@ -22,7 +22,7 @@ def get_args():
     parser.add_argument("-d", "--dim", type=int, default=512, help="Model Size to Load (Default:512).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/allmodels", help="Path to models/data directory")
     parser.add_argument("-t", "--transformation", type=str, choices=["tcga_to_meta", "meta_to_tcga"], default="meta_to_tcga", help="Cross cohort transformation (tcga_to_meta or meta_to_tcga)")
-    parser.add_argument("-o", "--outfile", default = "./svgs/fig33_transform_prediction_sankey.svg", help = "Outpath to save figure to (None -> No Save).")
+    parser.add_argument("-o", "--outfile", type=outfile_arg, default = "./svgs/cross_cohort_sankey_{transformation}.svg", help = "Outpath to save figure to, {transformation} is filled in (None -> No Save).")
     parser.add_argument("--pancancer", action="store_true", help="Use pan-cancer TCGA model (TCGA-RNA-AE) instead of BRCA-only (TCGA-BRCA-RNA-AE, default).")
     parser.add_argument("--savestats", action="store_true", help="Save the prediction stats as TSV (flag).")
     return parser.parse_args()
@@ -134,7 +134,7 @@ def create_sankey(df, color_map, outfile=None, font_size=None, height=None, widt
     PT_TO_PX = 96 / 72
     count_fs = plt.rcParams["xtick.labelsize"] * PT_TO_PX
     node_fs = plt.rcParams["axes.labelsize"] * PT_TO_PX
-    title_fs = plt.rcParams["axes.titlesize"] * PT_TO_PX  # matches fig32's panel-title size
+    title_fs = plt.rcParams["axes.titlesize"] * PT_TO_PX  # matches cross_cohort_umap's panel-title size
     label_gap_px = 10
     annotations = []
 
@@ -190,7 +190,7 @@ def create_sankey(df, color_map, outfile=None, font_size=None, height=None, widt
 
 SANKEY_CORE_PX = get_plot_options()["thirdwidth"] * 96
 
-def create_figure_33(df, outfile=None, transformation: str = "meta_to_tcga", savestats: bool = False):
+def create_figure(df, outfile=None, transformation: str = "meta_to_tcga", savestats: bool = False):
     color_map = {'LumA': '#5F8BFB', 'LumB': '#DC1274', 'Basal': '#E76617', 'Her2': '#F3A808'}
     label_order = ['LumA', 'LumB', 'Her2', 'Basal']
 
@@ -207,8 +207,8 @@ def create_figure_33(df, outfile=None, transformation: str = "meta_to_tcga", sav
     if savestats:
         if not os.path.exists("../benchmarking_stats"):
             os.makedirs("../benchmarking_stats")
-        df.to_csv(f"../benchmarking_stats/fig33_{transformation}_predictions.tsv", sep="\t", index=True)
-        print(f"Saved ../benchmarking_stats/fig33_{transformation}_predictions.tsv")
+        df.to_csv(f"../benchmarking_stats/cross_cohort_sankey_{transformation}_predictions.tsv", sep="\t", index=True)
+        print(f"Saved ../benchmarking_stats/cross_cohort_sankey_{transformation}_predictions.tsv")
 
     return create_sankey(df,
                         color_map=color_map,
@@ -226,7 +226,8 @@ def main():
     data = cross_cohort_transform.load_cohort_data(dim=args.dim, models_dir=args.models_dir, brca=not args.pancancer)
     pred_df, _, _, _ = cross_cohort_transform.generate_predictions(
         direction=args.transformation, data=data, num_anchors=args.anchors)
-    create_figure_33(df=pred_df, outfile=args.outfile, transformation=args.transformation, savestats=args.savestats)
+    outfile = args.outfile.format(transformation=args.transformation) if args.outfile is not None else None
+    create_figure(df=pred_df, outfile=outfile, transformation=args.transformation, savestats=args.savestats)
 
 if __name__ == "__main__":
     main()

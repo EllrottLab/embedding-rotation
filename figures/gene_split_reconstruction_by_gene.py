@@ -16,9 +16,9 @@ def get_args():
     return parser.parse_args()
 
 
-def prepare_data_24(dims: list = [64, 128, 256, 512, 768, 1024, 1280], 
-                    tsvpath: str = "../results/tcga_genesplit_gene_reconstruction.{d}.tsv",
-                    savestats: bool = True):
+def prepare_data(dims: list = [64, 128, 256, 512, 768, 1024, 1280],
+                 tsvpath: str = "../results/tcga_genesplit_gene_reconstruction.{d}.tsv",
+                 savestats: bool = True):
     
     '''Prepares a DataFrame of per-gene mean reconstruction and difference (Across all dims).'''
     all_dims = []
@@ -39,14 +39,14 @@ def prepare_data_24(dims: list = [64, 128, 256, 512, 768, 1024, 1280],
     if savestats:
         if not os.path.exists("../benchmarking_stats"):
             os.makedirs("../benchmarking_stats")
-        result.to_csv("../benchmarking_stats/fig24_reconstruction_performance_stats.tsv", sep="\t", index = True)
-        print("Saved ../benchmarking_stats/fig24_reconstruction_performance_stats.tsv")
+        result.to_csv("../benchmarking_stats/gene_split_reconstruction_by_gene_stats.tsv", sep="\t", index = True)
+        print("Saved ../benchmarking_stats/gene_split_reconstruction_by_gene_stats.tsv")
 
     return result
 
 def main():
     args = get_args()
-    result = prepare_data_24(dims=args.dims, tsvpath=args.tsvpath)
+    result = prepare_data(dims=args.dims, tsvpath=args.tsvpath)
 
 if __name__ == "__main__":
     main()

@@ -27,7 +27,7 @@ def get_args():
     parser.add_argument("-d", "--dim", type=int, default=512, help="Latent dimension to evaluate (default: 512).")
     parser.add_argument("-k", "--folds", type=int, default=5, help="Number of stratified CV folds (default: 5).")
     parser.add_argument("-m", "--models_dir", type=str, default="../models/seed_models", help="Path to models directory")
-    parser.add_argument("-o", "--output_dir", type=str, default="../results/seed_alignment", help="Directory to save results.")
+    parser.add_argument("-o", "--output_dir", type=str, default="../results/tcga_seed_rotate", help="Directory to save results.")
     parser.add_argument("--savestats", action="store_true", help="Save the per-seed/overall stats and paired t-test as TSVs to ../results/reported_stats (flag).")
     return parser.parse_args()
 
@@ -103,8 +103,8 @@ def main():
             print(f"\tFold {fold_i}: ba_base={ba_base:.4f}, ba_rotated={ba_rotated:.4f}")
 
     results_df = pd.DataFrame(rows)[["fold", "seed", "ba_base", "ba_rotated"]]
-    results_df.to_csv(out_dir / f"seed_alignment_ba.{dim}.tsv", sep="\t", index=False) # Only save the final results
-    print(f"Saved {out_dir / f'seed_alignment_ba.{dim}.tsv'}")
+    results_df.to_csv(out_dir / f"tcga_seed_rotate.{dim}.tsv", sep="\t", index=False) # Only save the final results
+    print(f"Saved {out_dir / f'tcga_seed_rotate.{dim}.tsv'}")
 
     ### Formatting and Printing Results ###
     base_rows = results_df[results_df["seed"] == args.base_seed]
@@ -144,13 +144,13 @@ def main():
 
     if args.savestats: # Save relevant stats
         os.makedirs(BASEDIR / "../results/reported_stats", exist_ok=True)
-        combined_stats.to_csv(BASEDIR / "../results/reported_stats/seed_alignment_ba_stats.tsv", sep="\t", index=False)
-        print(f"Saved {BASEDIR / '../results/reported_stats/seed_alignment_ba_stats.tsv'}")
+        combined_stats.to_csv(BASEDIR / "../results/reported_stats/tcga_seed_rotate_summary.tsv", sep="\t", index=False)
+        print(f"Saved {BASEDIR / '../results/reported_stats/tcga_seed_rotate_summary.tsv'}")
 
         global_test = pd.DataFrame([{"comparison": "rotated_vs_base", "t": t_stat, "p": p_value, "n": n_seeds,
                                      "diff_mean": per_seed_stats["diff_mean"].mean(), "diff_se": diff_se, "ci_low": ci_low, "ci_high": ci_high}])
-        global_test.to_csv(BASEDIR / "../results/reported_stats/seed_alignment_ba_global_test.tsv", sep="\t", index=False)
-        print(f"Saved {BASEDIR / '../results/reported_stats/seed_alignment_ba_global_test.tsv'}")
+        global_test.to_csv(BASEDIR / "../results/reported_stats/tcga_seed_rotate_global_test.tsv", sep="\t", index=False)
+        print(f"Saved {BASEDIR / '../results/reported_stats/tcga_seed_rotate_global_test.tsv'}")
 
 if __name__ == "__main__":
     main()

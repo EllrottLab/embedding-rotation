@@ -10,7 +10,6 @@ import matplotlib.pyplot as plt
 from pathlib import Path
 from embkit.preprocessing import ExpMinMaxScaler, MinMaxScaler
 from embkit.files import H5Reader
-from embkit.preprocessing import get_dataset_nonzero_mask
 from sklearn.model_selection import StratifiedKFold
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import balanced_accuracy_score, f1_score, confusion_matrix
@@ -136,11 +135,13 @@ def load_tcga_meth():
     h5f = H5Reader(BASEDIR + "data/tcga_HM450.hdf5", "hm450")
     if not h5f.index.str.match(r"^TCGA-..-....-01").all(): # Index only, before touching the matrix
         raise ValueError("data/tcga_HM450.hdf5 contains non-primary-tumor samples (expected TCGA -01 barcodes only).")
-    mask = get_dataset_nonzero_mask(h5f, 0.05)
+    # Bulk read, masked in memory, for speed
+    data = np.squeeze(np.array(h5f[:]))
+    mask = (data == 0.0).mean(axis=0) < 0.05
     meth_df = pd.DataFrame(
-        np.squeeze(np.array(h5f[:]))[:, mask[0]].astype("float32"),
+        data[:, mask].astype("float32"),
         index=h5f.index,
-        columns=h5f.columns[mask[0]])
+        columns=h5f.columns[mask])
     meth_df = meth_df.rename(index=lambda x: x[:12])
     meth_df = meth_df.loc[~meth_df.index.duplicated(keep="first")]
     return meth_df
@@ -279,17 +280,19 @@ def sample_train_transfer_common_pc(X, y, samples, folds, transfer_frames, seed)
     (train, test) position arrays for samples (e.g. from StratifiedKFold, computed by the caller
     so anchors for transfer_frames can be drawn from each fold's training samples up front).
     transfer_frames[fold_i] is the transferred view of the dataset for that fold.
+    X may be a list of per-fold frames, for embeddings refit per fold.
     Also computes per-class metrics aggregated by tissue type.
     """
 
     scores = []
     for fold_i, (train, test) in enumerate(folds):
-        mb_X = X.loc[samples[train]]
+        Xf = X[fold_i] if isinstance(X, (list, tuple)) else X
+        mb_X = Xf.loc[samples[train]]
         mb_y = y[samples[train]]
         cls = RandomForestClassifier(random_state= int(seed + fold_i))
         cls.fit(mb_X, mb_y)
 
-        preds = cls.predict(X.loc[samples[test]])
+        preds = cls.predict(Xf.loc[samples[test]])
         test_labels = y[samples[test]]
         train_labels = y[samples[train]]
 
@@ -300,7 +303,7 @@ def sample_train_transfer_common_pc(X, y, samples, folds, transfer_frames, seed)
         s_train_balanced = balanced_accuracy_score(train_labels, train_preds)
         s_train_f1 = f1_score(train_labels, train_preds, average="weighted")
 
-        full_preds = cls.predict(X.loc[samples])
+        full_preds = cls.predict(Xf.loc[samples])
         s_full_balanced = balanced_accuracy_score(y[samples], full_preds)
         s_full_f1 = f1_score(y[samples], full_preds, average="weighted")
 
@@ -530,6 +533,10 @@ def print_table(header, rows, indent=2):
         cells = [f"{v:<{w}}" if l else f"{v:>{w}}" for v, w, l in zip(r, widths, left)]
         print((" " * indent + "  ".join(cells)).rstrip())
     print()
+
+def outfile_arg(value):
+    '''argparse type for figure -o/--outfile: the string "None" becomes None (no save) instead of a file named None.svg.'''
+    return None if value == "None" else value
 
 def outfile_save(fig, outfile, dpi = 300, bbox_inches = "tight", fontmatch = False):
     '''For all figures, creates dir if necessary, then saves to outfile.svg if passed.
